@@ -8,22 +8,26 @@ import { flagstoneTexture } from './textures'
 
 // ---------------------------------------------------------------------------------------------
 // Cafeteria (the game's main shop), from the site photos:
-// - the wing east of K: 3-level block (south part) + covered terrace in its north part
-// - shop = small room at the back (west) of the terrace, door + "Cafétéria" letters facing east
-// - terrace roof: grey roof with a red valance on dark posts; red plastic chairs, foosball
-// - red-framed glass stair tower in the middle of the wing's east wall
+// - the wing east of K (3 levels, the stairs) sits south; the cafeteria takes the space north of it
+// - shop = one-storey building against K, door + "Cafétéria" letters facing east
+// - covered terrace in front of the shop: grey roof with a red valance on dark posts; red chairs, foosball
+// - red-framed glass stair towers: middle of the wing's east wall, and the same on H's south wall
 // - wooden lattice pergola north of the wing, stone planters
 // Positions are map pixels on ENSA_MAP.png (see the building outline in CampusBuildings.tsx).
 // ---------------------------------------------------------------------------------------------
 const W = (px: number, py: number) => mapPixelToWorld(px, py)
 const Y = CURB_HEIGHT
 
-const SHOP = { x1: 535, x2: 548, y1: 100, y2: 122 } // shop room (pixels); its east wall is the shop front
-const TERRACE = { x1: 535, x2: 603, y1: 98, y2: 122, height: 3.4 } // north part of the wing, against the 3-level block
-const TOWER = { x: 600, y1: 129, y2: 151, depth: 1.9, height: 12.4 } // middle of the wing's east wall
+const SHOP = { x1: 535, x2: 563, y1: 100, y2: 158, height: 3.8 } // cafeteria building (pixels); its east wall is the shop front
+const TERRACE = { x1: 563, x2: 603, y1: 98, y2: 158, height: 3.4 } // covered terrace in front (east) of the shop
+// Red-framed glass stair towers: attach point = middle of the wall (pixels), facing = which way the glass looks
+const STAIR_TOWERS: { px: [number, number]; facing: 'east' | 'south'; width: number; depth: number; height: number }[] = [
+  { px: [600, 177], facing: 'east', width: 6, depth: 1.9, height: 12.4 }, // the wing east of K (wing = rect 535,160 - 600,195)
+  { px: [238, 540], facing: 'south', width: 6, depth: 1.3, height: 12.4 }, // H, facing the Médiathèque
+]
 const PERGOLA = { x1: 580, y1: 70, x2: 616, y2: 95, height: 2.7 }
-const DOOR = { py: 116, width: 2.2, height: 2.6 } // south part of the shop front (left of the sign, as in the photo)
-const SIGN_PY = 105
+const DOOR = { py: 138, width: 2.2, height: 2.6 } // south part of the shop front (left of the sign, as in the photo)
+const SIGN_PY = 120
 
 /** Where the shop counter is: stand here to open the shop (used by the shop UI later). */
 export const CAFETERIA_SHOP: [number, number, number] = (() => {
@@ -32,7 +36,7 @@ export const CAFETERIA_SHOP: [number, number, number] = (() => {
 })()
 
 const TABLES: [number, number][] = [
-  [558, 106], [571, 116], [596, 116], // terrace
+  [574, 108], [592, 110], [575, 148], [593, 147], // terrace
   [591, 84], [606, 86], // pergola
   [618, 140], // out on the paving (photo 2)
 ]
@@ -199,10 +203,10 @@ function Terrace({ m }: { m: ReturnType<typeof useAssets>['m'] }) {
   const w = x2 - x1
   const d = z2 - z1
   const h = TERRACE.height
-  // Posts along the open east and north edges
+  // Posts along the open east edge, and one on the north edge
   const posts: [number, number][] = [
-    ...[0, 0.5, 1].map((t) => [x2 - 0.2, z1 + 0.2 + (d - 0.4) * t] as [number, number]),
-    ...[0.35, 0.7].map((t) => [x1 + w * t, z1 + 0.2] as [number, number]),
+    ...[0, 0.33, 0.66, 1].map((t) => [x2 - 0.2, z1 + 0.2 + (d - 0.4) * t] as [number, number]),
+    [x1 + w * 0.5, z1 + 0.2],
   ]
   return (
     <>
@@ -210,10 +214,12 @@ function Terrace({ m }: { m: ReturnType<typeof useAssets>['m'] }) {
       {/* Red fabric valance on the open sides */}
       <Box at={[x2, Y + h - 0.2, (z1 + z2) / 2]} size={[0.03, 0.45, d + 0.04]} material={m.valance} />
       <Box at={[(x1 + x2) / 2, Y + h - 0.2, z1]} size={[w, 0.45, 0.03]} material={m.valance} />
+      <Box at={[(x1 + x2) / 2, Y + h - 0.2, z2]} size={[w, 0.45, 0.03]} material={m.valance} />
       <RigidBody type="fixed" colliders={false}>
-        {/* Shop room: one storey under the terrace roof */}
-        <Box at={[(sx1 + sx2) / 2, Y + h / 2, (sz1 + sz2) / 2]} size={[sx2 - sx1, h, sz2 - sz1]} material={m.white} />
-        <CuboidCollider args={[(sx2 - sx1) / 2, h / 2, (sz2 - sz1) / 2]} position={[(sx1 + sx2) / 2, Y + h / 2, (sz1 + sz2) / 2]} />
+        {/* Cafeteria building: one storey, a little taller than the terrace roof */}
+        <Box at={[(sx1 + sx2) / 2, Y + SHOP.height / 2, (sz1 + sz2) / 2]} size={[sx2 - sx1, SHOP.height, sz2 - sz1]} material={m.white} />
+        <Box at={[(sx1 + sx2) / 2, Y + SHOP.height + 0.15, (sz1 + sz2) / 2]} size={[sx2 - sx1 + 0.3, 0.3, sz2 - sz1 + 0.3]} material={m.red} />
+        <CuboidCollider args={[(sx2 - sx1) / 2, SHOP.height / 2, (sz2 - sz1) / 2]} position={[(sx1 + sx2) / 2, Y + SHOP.height / 2, (sz1 + sz2) / 2]} />
         {posts.map(([x, z], i) => (
           <group key={i}>
             <Box at={[x, Y + h / 2, z]} size={[0.16, h, 0.16]} material={m.post} />
@@ -250,31 +256,32 @@ function ShopFront({ m }: { m: ReturnType<typeof useAssets>['m'] }) {
       </group>
       {/* "Cafétéria" letters */}
       <mesh position={[sx, Y + 2.6, z + 0.03]} material={m.sign}>
-        <planeGeometry args={[2.8, 0.53]} />
+        <planeGeometry args={[3.6, 0.68]} />
       </mesh>
     </group>
   )
 }
 
-function StairTower({ m }: { m: ReturnType<typeof useAssets>['m'] }) {
-  const [x1, z1] = W(TOWER.x, TOWER.y1)
-  const [, z2] = W(TOWER.x, TOWER.y2)
-  const x = x1 + TOWER.depth / 2
-  const z = (z1 + z2) / 2
-  const width = z2 - z1
-  const h = TOWER.height
+function StairTower({ m, t }: { m: ReturnType<typeof useAssets>['m']; t: (typeof STAIR_TOWERS)[number] }) {
+  // Built facing +x, then turned to face the wall's outside direction
+  const [ax, az] = W(...t.px)
+  const rot = t.facing === 'east' ? 0 : -Math.PI / 2
+  const out: [number, number] = t.facing === 'east' ? [1, 0] : [0, 1]
+  const h = t.height
   const glass = useMemo(() => {
-    const g = new THREE.PlaneGeometry(width - 1.0, h - 1.4)
+    const g = new THREE.PlaneGeometry(t.width - 1.0, h - 1.4)
     const uv = g.attributes.uv
-    for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) * ((h - 1.4) / 3.2)) // one pane row per ~0.4 floor
+    for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) * ((h - 1.4) / 3.2)) // pane rows
     return g
-  }, [width, h])
+  }, [t.width, h])
   return (
-    <RigidBody type="fixed" colliders={false}>
-      <CuboidCollider args={[TOWER.depth / 2, h / 2, width / 2]} position={[x, Y + h / 2, z]} />
-      <Box at={[x, Y + h / 2, z]} size={[TOWER.depth, h, width]} material={m.red} />
-      <mesh geometry={glass} position={[x + TOWER.depth / 2 + 0.02, Y + (h - 1.4) / 2 + 0.3, z]} rotation-y={Math.PI / 2} material={m.towerGlass} />
-    </RigidBody>
+    <group position={[ax + (out[0] * t.depth) / 2, Y, az + (out[1] * t.depth) / 2]} rotation-y={rot}>
+      <RigidBody type="fixed" colliders={false}>
+        <CuboidCollider args={[t.depth / 2, h / 2, t.width / 2]} position={[0, h / 2, 0]} />
+      </RigidBody>
+      <Box at={[0, h / 2, 0]} size={[t.depth, h, t.width]} material={m.red} />
+      <mesh geometry={glass} position={[t.depth / 2 + 0.02, (h - 1.4) / 2 + 0.3, 0]} rotation-y={Math.PI / 2} material={m.towerGlass} />
+    </group>
   )
 }
 
@@ -379,7 +386,7 @@ function OliveTree({ m, px }: { m: ReturnType<typeof useAssets>['m']; px: [numbe
 }
 
 function Foosball({ m }: { m: ReturnType<typeof useAssets>['m'] }) {
-  const [x, z] = W(585, 110)
+  const [x, z] = W(588, 128)
   const rods = Array.from({ length: 8 }, (_, i) => -0.56 + i * 0.16)
   return (
     <group position={[x, Y, z]}>
@@ -432,7 +439,9 @@ export function Cafeteria() {
     <>
       <ShopFront m={m} />
       <Terrace m={m} />
-      <StairTower m={m} />
+      {STAIR_TOWERS.map((t, i) => (
+        <StairTower key={i} m={m} t={t} />
+      ))}
       <Pergola m={m} lattice={a.lattice} />
       <OliveTree m={m} px={[640, 82]} />
       <Foosball m={m} />

@@ -35,7 +35,7 @@ const BUILDINGS: Building[] = [
   },
   { name: 'F-K link', footprint: rect(298, 150, 367, 210), floors: 3, facade: 'louvers', fascia: 'red' },
   { name: 'K (R+2)', footprint: rect(365, 95, 535, 258), floors: 3, facade: 'louvers', fascia: 'red', canopy: true, sign: { text: 'K', side: 'south' } },
-  { name: 'Cafeteria wing', footprint: rect(535, 122, 600, 157), floors: 3, facade: 'louvers', fascia: 'grey' },
+  { name: 'Cafeteria wing (stairs)', footprint: rect(535, 160, 600, 195), floors: 3, facade: 'louvers', fascia: 'grey' },
   { name: 'H-F link', footprint: rect(165, 276, 245, 349), floors: 3, facade: 'louvers', fascia: 'red' },
   { name: 'H (R+2)', footprint: rect(146, 345, 330, 540), floors: 3, facade: 'louvers', fascia: 'red', canopy: true, sign: { text: 'H', side: 'east' } },
   { name: 'Médiathèque', footprint: rect(146, 600, 330, 785), floors: 2, facade: 'glass', fascia: 'grey', canopy: true },

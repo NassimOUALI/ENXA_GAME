@@ -2,6 +2,7 @@ import { useTexture } from '@react-three/drei'
 import { CuboidCollider, RigidBody } from '@react-three/rapier'
 import * as THREE from 'three'
 import mapUrl from '../../assets/ENSA_MAP.png'
+import { Bikes } from './Bikes'
 import { Cafeteria } from './Cafeteria'
 import { CampusBuildings } from './CampusBuildings'
 import { MAP_SIZE } from './constants'
@@ -38,6 +39,7 @@ export function Campus() {
       <Walls />
       <Parking />
       <Scooters />
+      <Bikes />
       <Vegetation />
       <Lamps />
     </>
