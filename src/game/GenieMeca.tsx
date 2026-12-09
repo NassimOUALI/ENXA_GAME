@@ -32,21 +32,6 @@ function corrugatedTexture() {
   return t
 }
 
-function signTexture() {
-  const c = document.createElement('canvas')
-  c.width = 1024
-  c.height = 128
-  const ctx = c.getContext('2d')!
-  ctx.fillStyle = '#8e1f2b'
-  ctx.font = 'bold 84px "Segoe UI", Arial, sans-serif'
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  ctx.fillText('GÉNIE MÉCANIQUE', 512, 68)
-  const t = new THREE.CanvasTexture(c)
-  t.colorSpace = THREE.SRGBColorSpace
-  return t
-}
-
 export function GenieMeca() {
   const parts = useMemo(() => {
     const [x1, z1] = mapPixelToWorld(GENIE_MECA.x1, GENIE_MECA.y1)
@@ -67,7 +52,6 @@ export function GenieMeca() {
         roof: new THREE.MeshStandardMaterial({ color: '#8d969c', metalness: 0.5, roughness: 0.45, flatShading: true }),
         door: new THREE.MeshStandardMaterial({ map: corrugatedTexture(), metalness: 0.6, roughness: 0.5 }),
         frame: new THREE.MeshStandardMaterial({ color: '#2e3236', metalness: 0.5, roughness: 0.4 }),
-        sign: new THREE.MeshStandardMaterial({ map: signTexture(), transparent: true }),
         hazard: new THREE.MeshStandardMaterial({ color: '#e0b020', roughness: 0.7 }),
       },
     }
@@ -77,7 +61,7 @@ export function GenieMeca() {
   return (
     <>
       <mesh geometry={parts.roof} material={m.roof} castShadow receiveShadow />
-      {/* Big iron door: steel frame, corrugated leaf, yellow bump posts either side */}
+      {/* Big iron door: steel frame, corrugated leaf, yellow bump posts either side (no lettering) */}
       <mesh position={[dx, y + DOOR.height / 2 + 0.15, front + 0.05]} material={m.frame} castShadow>
         <boxGeometry args={[DOOR.width + 0.6, DOOR.height + 0.3, 0.1]} />
       </mesh>
@@ -86,9 +70,6 @@ export function GenieMeca() {
       </mesh>
       <mesh position={[dx, y + DOOR.height + 0.65, front + 0.11]} material={m.frame}>
         <boxGeometry args={[DOOR.width + 0.6, 0.6, 0.5]} />
-      </mesh>
-      <mesh position={[dx, y + DOOR.height + 1.25, front + 0.06]} material={m.sign}>
-        <planeGeometry args={[7, 0.9]} />
       </mesh>
       <RigidBody type="fixed" colliders={false}>
         {[-1, 1].map((side) => (
