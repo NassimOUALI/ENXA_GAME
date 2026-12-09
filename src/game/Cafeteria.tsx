@@ -21,7 +21,7 @@ const Y = CURB_HEIGHT
 const SHOP = { x1: 535, x2: 548, y1: 100, y2: 122 } // shop room (pixels); its east wall is the shop front
 const TERRACE = { x1: 535, x2: 603, y1: 98, y2: 122, height: 3.4 } // north part of the wing, against the 3-level block
 const TOWER = { x: 600, y1: 129, y2: 151, depth: 1.9, height: 12.4 } // middle of the wing's east wall
-const PERGOLA = { x1: 558, y1: 70, x2: 598, y2: 95, height: 2.8 }
+const PERGOLA = { x1: 580, y1: 70, x2: 616, y2: 95, height: 2.7 }
 const DOOR = { py: 116, width: 2.2, height: 2.6 } // south part of the shop front (left of the sign, as in the photo)
 const SIGN_PY = 105
 
@@ -33,7 +33,7 @@ export const CAFETERIA_SHOP: [number, number, number] = (() => {
 
 const TABLES: [number, number][] = [
   [558, 106], [571, 116], [596, 116], // terrace
-  [570, 86], [586, 88], // pergola
+  [591, 84], [606, 86], // pergola
   [618, 140], // out on the paving (photo 2)
 ]
 
@@ -53,13 +53,18 @@ function useAssets() {
     const std = (color: string, extra: Partial<THREE.MeshStandardMaterialParameters> = {}) =>
       new THREE.MeshStandardMaterial({ color, roughness: 0.8, ...extra })
 
+    // Diagonal wooden lattice: weathered red-brown slats with darker edges, transparent gaps
     const lattice = canvas(256, 256, (ctx) => {
-      ctx.strokeStyle = '#7a4a34'
-      ctx.lineWidth = 14
-      for (let i = -256; i <= 512; i += 64) {
-        ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i + 256, 256); ctx.stroke()
-        ctx.beginPath(); ctx.moveTo(i, 256); ctx.lineTo(i + 256, 0); ctx.stroke()
+      const slats = (color: string, width: number) => {
+        ctx.strokeStyle = color
+        ctx.lineWidth = width
+        for (let i = -256; i <= 512; i += 64) {
+          ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i + 256, 256); ctx.stroke()
+          ctx.beginPath(); ctx.moveTo(i, 256); ctx.lineTo(i + 256, 0); ctx.stroke()
+        }
       }
+      slats('#5a3328', 15)
+      slats('#94604d', 10)
     })
     lattice.wrapS = lattice.wrapT = THREE.RepeatWrapping
 
@@ -145,7 +150,10 @@ function useAssets() {
 
     return {
       m: {
-        wood: std('#6e4630'),
+        wood: std('#7f4f3f', { roughness: 0.95 }),
+        woodRoof: std('#8e5a4a', { roughness: 0.95, flatShading: true }),
+        olive: std('#8a9a68', { roughness: 0.9, flatShading: true }),
+        oliveTrunk: std('#7a6a55'),
         post: std('#3b3430', { roughness: 0.6 }),
         roof: std('#7d8286', { metalness: 0.3, roughness: 0.6 }),
         red: std('#c4161c', { roughness: 0.6, emissive: '#c4161c', emissiveIntensity: 0.2 }),
@@ -270,54 +278,103 @@ function StairTower({ m }: { m: ReturnType<typeof useAssets>['m'] }) {
   )
 }
 
+/** Wooden lattice pergola (photo 3): hipped wooden roof, lattice band under it all round,
+ *  framed lattice walls on the north and east sides, open toward the cafeteria and the west. */
 function Pergola({ m, lattice }: { m: ReturnType<typeof useAssets>['m']; lattice: THREE.Texture }) {
   const [x1, z1] = W(PERGOLA.x1, PERGOLA.y1)
   const [x2, z2] = W(PERGOLA.x2, PERGOLA.y2)
   const w = x2 - x1
   const d = z2 - z1
   const h = PERGOLA.height
-  const mats = useMemo(() => {
-    // Lattice repeats every 1.2 m, separate textures per panel size
-    const make = (rw: number, rh: number) => {
-      const t = lattice.clone()
-      t.repeat.set(rw / 1.2, rh / 1.2)
-      t.needsUpdate = true
-      return new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9 })
-    }
-    return { roof: make(w, d), long: make(w, h), short: make(d, h) }
-  }, [lattice, w, d, h])
-  const posts: [number, number][] = [
-    [x1, z1], [x2, z1], [x1, z2], [x2, z2], [(x1 + x2) / 2, z1], [(x1 + x2) / 2, z2],
-  ]
+  const cx = (x1 + x2) / 2
+  const cz = (z1 + z2) / 2
+  const FRIEZE = 0.6 // lattice band under the roof
+  const RAIL = h - FRIEZE // mid rail between the band and the wall panels
+  const makeMat = (rw: number, rh: number) => {
+    const t = lattice.clone()
+    t.repeat.set(rw / 0.9, rh / 0.9)
+    t.needsUpdate = true
+    return new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.95 })
+  }
+  const mats = useMemo(
+    () => ({ bandW: makeMat(w, FRIEZE), bandD: makeMat(d, FRIEZE), wallW: makeMat(w / 3, RAIL - 0.15), wallD: makeMat(d / 2, RAIL - 0.15) }),
+    [lattice, w, d, h],
+  )
+  const xs = [x1, x1 + w / 3, x1 + (2 * w) / 3, x2] // posts every third along the long sides
+  const zs = [z1, cz, z2]
+  const posts: [number, number][] = [...xs.flatMap((x) => [[x, z1], [x, z2]] as [number, number][]), [x1, cz], [x2, cz]]
+  const plane = (pos: [number, number, number], rotY: number, size: [number, number], mat: THREE.Material, key: string) => (
+    <mesh key={key} position={pos} rotation-y={rotY} material={mat} castShadow>
+      <planeGeometry args={size} />
+    </mesh>
+  )
   return (
     <>
       <RigidBody type="fixed" colliders={false}>
         {posts.map(([x, z], i) => (
           <group key={i}>
-            <Box at={[x, Y + h / 2, z]} size={[0.18, h, 0.18]} material={m.wood} />
-            <CuboidCollider args={[0.09, h / 2, 0.09]} position={[x, Y + h / 2, z]} />
+            <Box at={[x, Y + h / 2, z]} size={[0.2, h, 0.2]} material={m.wood} />
+            <CuboidCollider args={[0.1, h / 2, 0.1]} position={[x, Y + h / 2, z]} />
           </group>
         ))}
+        {/* Wall colliders on the closed sides */}
+        <CuboidCollider args={[w / 2, RAIL / 2, 0.05]} position={[cx, Y + RAIL / 2, z1]} />
+        <CuboidCollider args={[0.05, RAIL / 2, d / 2]} position={[x2, Y + RAIL / 2, cz]} />
       </RigidBody>
-      {/* Beams */}
-      <Box at={[(x1 + x2) / 2, Y + h, z1]} size={[w + 0.4, 0.2, 0.14]} material={m.wood} />
-      <Box at={[(x1 + x2) / 2, Y + h, z2]} size={[w + 0.4, 0.2, 0.14]} material={m.wood} />
-      <Box at={[x1, Y + h, (z1 + z2) / 2]} size={[0.14, 0.2, d + 0.4]} material={m.wood} />
-      <Box at={[x2, Y + h, (z1 + z2) / 2]} size={[0.14, 0.2, d + 0.4]} material={m.wood} />
-      {/* Lattice roof, and lattice walls on the north, west and east sides (open toward the cafeteria) */}
-      <mesh position={[(x1 + x2) / 2, Y + h + 0.12, (z1 + z2) / 2]} rotation-x={-Math.PI / 2} material={mats.roof} castShadow>
-        <planeGeometry args={[w, d]} />
-      </mesh>
-      <mesh position={[(x1 + x2) / 2, Y + h / 2, z1]} material={mats.long} castShadow>
-        <planeGeometry args={[w, h]} />
-      </mesh>
-      <mesh position={[x1, Y + h / 2, (z1 + z2) / 2]} rotation-y={Math.PI / 2} material={mats.short} castShadow>
-        <planeGeometry args={[d, h]} />
-      </mesh>
-      <mesh position={[x2, Y + h / 2, (z1 + z2) / 2]} rotation-y={Math.PI / 2} material={mats.short} castShadow>
-        <planeGeometry args={[d, h]} />
+
+      {/* Top beams and mid rails, all round */}
+      {[h, RAIL].map((y, k) => (
+        <group key={k}>
+          <Box at={[cx, Y + y, z1]} size={[w + 0.3, k ? 0.12 : 0.22, 0.14]} material={m.wood} />
+          <Box at={[cx, Y + y, z2]} size={[w + 0.3, k ? 0.12 : 0.22, 0.14]} material={m.wood} />
+          <Box at={[x1, Y + y, cz]} size={[0.14, k ? 0.12 : 0.22, d + 0.3]} material={m.wood} />
+          <Box at={[x2, Y + y, cz]} size={[0.14, k ? 0.12 : 0.22, d + 0.3]} material={m.wood} />
+        </group>
+      ))}
+
+      {/* Lattice band under the roof, all four sides */}
+      {plane([cx, Y + RAIL + FRIEZE / 2, z1], 0, [w, FRIEZE], mats.bandW, 'bn')}
+      {plane([cx, Y + RAIL + FRIEZE / 2, z2], 0, [w, FRIEZE], mats.bandW, 'bs')}
+      {plane([x1, Y + RAIL + FRIEZE / 2, cz], Math.PI / 2, [d, FRIEZE], mats.bandD, 'bw')}
+      {plane([x2, Y + RAIL + FRIEZE / 2, cz], Math.PI / 2, [d, FRIEZE], mats.bandD, 'be')}
+
+      {/* Framed lattice wall panels: north side (3 panels) and east side (2 panels), lifted off the ground */}
+      {[0, 1, 2].map((i) => plane([x1 + (w / 3) * (i + 0.5), Y + 0.15 + (RAIL - 0.15) / 2, z1], 0, [w / 3 - 0.2, RAIL - 0.15], mats.wallW, `wn${i}`))}
+      {[0, 1].map((i) => plane([x2, Y + 0.15 + (RAIL - 0.15) / 2, zs[0] + (d / 2) * (i + 0.5)], Math.PI / 2, [d / 2 - 0.2, RAIL - 0.15], mats.wallD, `we${i}`))}
+      <Box at={[cx, Y + 0.1, z1]} size={[w, 0.1, 0.1]} material={m.wood} />
+      <Box at={[x2, Y + 0.1, cz]} size={[0.1, 0.1, d]} material={m.wood} />
+
+      {/* Low hipped wooden roof */}
+      <mesh position={[cx, Y + h + 0.11 + 0.45, cz]} rotation-y={Math.PI / 4} scale={[(w + 0.7) / Math.SQRT2, 0.9, (d + 0.7) / Math.SQRT2]} material={m.woodRoof} castShadow receiveShadow>
+        <coneGeometry args={[1, 1, 4, 1]} />
       </mesh>
     </>
+  )
+}
+
+/** Olive tree (photo 3): short twisted grey trunk, wide grey-green crown. */
+function OliveTree({ m, px }: { m: ReturnType<typeof useAssets>['m']; px: [number, number] }) {
+  const [x, z] = W(...px)
+  const blobs: [number, number, number, number][] = [
+    [0, 3.6, 0, 2.2], [1.4, 3.3, 0.6, 1.6], [-1.3, 3.4, -0.4, 1.7], [0.3, 4.4, -1.1, 1.5], [-0.4, 3.2, 1.3, 1.4],
+  ]
+  return (
+    <group position={[x, Y, z]}>
+      <RigidBody type="fixed" colliders={false}>
+        <CuboidCollider args={[0.2, 1.2, 0.2]} position={[0, 1.2, 0]} />
+      </RigidBody>
+      <mesh position={[0, 1.3, 0]} rotation-z={0.12} material={m.oliveTrunk} castShadow>
+        <cylinderGeometry args={[0.16, 0.26, 2.6, 7]} />
+      </mesh>
+      <mesh position={[0.35, 2.4, 0]} rotation-z={-0.6} material={m.oliveTrunk} castShadow>
+        <cylinderGeometry args={[0.08, 0.13, 1.4, 6]} />
+      </mesh>
+      {blobs.map(([bx, by, bz, r], i) => (
+        <mesh key={i} position={[bx, by, bz]} scale={[1, 0.7, 1]} material={m.olive} castShadow>
+          <icosahedronGeometry args={[r, 1]} />
+        </mesh>
+      ))}
+    </group>
   )
 }
 
@@ -349,7 +406,7 @@ function Foosball({ m }: { m: ReturnType<typeof useAssets>['m'] }) {
 }
 
 function Planters({ m }: { m: ReturnType<typeof useAssets>['m'] }) {
-  const spots: [number, number][] = [[610, 74], [610, 86], [552, 64]]
+  const spots: [number, number][] = [[626, 99], [637, 99], [648, 99], [626, 72]]
   return (
     <RigidBody type="fixed" colliders={false}>
       {spots.map(([px, py], i) => {
@@ -377,6 +434,7 @@ export function Cafeteria() {
       <Terrace m={m} />
       <StairTower m={m} />
       <Pergola m={m} lattice={a.lattice} />
+      <OliveTree m={m} px={[640, 82]} />
       <Foosball m={m} />
       <Planters m={m} />
 
