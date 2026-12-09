@@ -2,12 +2,12 @@ import { RoundedBox } from '@react-three/drei'
 import { CuboidCollider, RigidBody } from '@react-three/rapier'
 import { useMemo } from 'react'
 import * as THREE from 'three'
-import { CURB_HEIGHT, mapPixelToWorld } from './constants'
+import { mapPixelToWorld } from './constants'
 
-// Black electric scooter (modern city e-scooter style: white side stripes, top case, round headlight).
+// Light grey electric scooter (modern city e-scooter style: dark side stripes, top case, round headlight).
 // Built from primitives, 1.8 m long. Local frame: +z = front, y = up.
-const SCOOTERS: { pixel: [number, number]; rotation: number }[] = [
-  { pixel: [646, 113], rotation: Math.PI }, // on the paving next to the cars in front of the workshop, facing north
+const SCOOTERS: { pixel: [number, number]; rotation: number; y: number }[] = [
+  { pixel: [655, 127], rotation: Math.PI, y: 0.03 }, // on the back parking lot asphalt, right by the curb, facing north
 ]
 
 const WHEEL_R = 0.28
@@ -16,11 +16,11 @@ const AXLE_Z = 0.65
 function useMaterials() {
   return useMemo(
     () => ({
-      body: new THREE.MeshStandardMaterial({ color: '#141619', metalness: 0.35, roughness: 0.28 }),
+      body: new THREE.MeshStandardMaterial({ color: '#c7cacd', metalness: 0.35, roughness: 0.3 }),
       matte: new THREE.MeshStandardMaterial({ color: '#0b0b0c', roughness: 0.9 }),
       tyre: new THREE.MeshStandardMaterial({ color: '#111111', roughness: 0.95 }),
       metal: new THREE.MeshStandardMaterial({ color: '#9ea4aa', metalness: 0.8, roughness: 0.3 }),
-      white: new THREE.MeshStandardMaterial({ color: '#f2f2f2', roughness: 0.5 }),
+      white: new THREE.MeshStandardMaterial({ color: '#3a3e42', roughness: 0.5 }), // stripes
       light: new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#e8f2ff', emissiveIntensity: 1.2 }),
       tail: new THREE.MeshStandardMaterial({ color: '#c0161c', emissive: '#c0161c', emissiveIntensity: 0.6 }),
       screen: new THREE.MeshStandardMaterial({ color: '#1b2a36', metalness: 0.5, roughness: 0.1 }),
@@ -124,7 +124,7 @@ export function Scooters() {
       {SCOOTERS.map((s, i) => {
         const [x, z] = mapPixelToWorld(...s.pixel)
         return (
-          <group key={i} position={[x, CURB_HEIGHT, z]} rotation-y={s.rotation}>
+          <group key={i} position={[x, s.y, z]} rotation-y={s.rotation}>
             <ScooterModel m={m} />
             <RigidBody type="fixed" colliders={false}>
               <CuboidCollider args={[0.2, 0.6, 0.9]} position={[0, 0.6, 0]} />
