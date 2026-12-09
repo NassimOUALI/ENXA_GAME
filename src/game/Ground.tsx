@@ -40,7 +40,7 @@ const SIDEWALKS: Px[][] = [
 export const INTERNAL_ROADS: Px[][] = [
   rect(119, 40, 143, 830), // west lane
   rect(143, 545, 332, 597), // branch between the H building and the Médiathèque
-  rect(143, 40, 640, 94), // back road (does not reach the parking lot at x = 652)
+  rect(143, 40, 550, 94), // back road (does not reach the parking lot at x = 652)
 ]
 
 // Everything inside the school wall (minus the north-east parking lot)
