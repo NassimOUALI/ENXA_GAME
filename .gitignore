@@ -1,0 +1,32 @@
+# Dependencies & build output
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# Logs & caches
+*.log
+npm-debug.log*
+.vite/
+.cache/
+
+# Editors & OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Env / secrets
+.env
+.env.*
+!.env.example
+
+# Blender backups & autosaves
+*.blend1
+*.blend2
+*.blend@
+
+# Raw captures (keep in a cloud folder, not in Git: too big for the free LFS quota)
+assets/raw/

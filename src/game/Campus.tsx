@@ -1,0 +1,39 @@
+import { useTexture } from '@react-three/drei'
+import { CuboidCollider, RigidBody } from '@react-three/rapier'
+import * as THREE from 'three'
+import mapUrl from '../../assets/ENSA_MAP.png'
+import { CampusBuildings } from './CampusBuildings'
+import { MAP_SIZE } from './constants'
+import { Entrance } from './Entrance'
+import { Ground } from './Ground'
+import { Lamps } from './Lamps'
+import { Parking } from './Parking'
+import { Vegetation } from './Vegetation'
+import { Walls } from './Walls'
+
+/** Satellite map at real scale as the base layer, with the modelled ground and parking on top. */
+export function Campus() {
+  const map = useTexture(mapUrl)
+  map.colorSpace = THREE.SRGBColorSpace
+  map.anisotropy = 8
+
+  return (
+    <>
+      <RigidBody type="fixed" colliders={false}>
+        <CuboidCollider args={[MAP_SIZE.width / 2, 0.5, MAP_SIZE.depth / 2]} position={[0, -0.5, 0]} />
+        <mesh rotation-x={-Math.PI / 2} receiveShadow>
+          <planeGeometry args={[MAP_SIZE.width, MAP_SIZE.depth]} />
+          <meshStandardMaterial map={map} roughness={1} />
+        </mesh>
+      </RigidBody>
+
+      <Ground />
+      <CampusBuildings />
+      <Entrance />
+      <Walls />
+      <Parking />
+      <Vegetation />
+      <Lamps />
+    </>
+  )
+}

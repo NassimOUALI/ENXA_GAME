@@ -1,0 +1,516 @@
+{
+  "meta": {
+    "game": "ENSA Agadir - The Last Semester",
+    "version": "0.1.0",
+    "currency": "DH",
+    "notes": "Durations are in seconds. 'mode' = flat | percent. 'target' = self | enemy | area. Duration 0 = instant. Duration -1 = permanent while equipped/owned."
+  },
+
+  "student_stats": {
+    "hp":        { "label": "Health",    "base": 100, "max": 999, "description": "Dies at 0." },
+    "energy":    { "label": "Energy",    "base": 100, "max": 300, "description": "Spent on dodges, sprint and abilities. Regenerates over time." },
+    "focus":     { "label": "Focus",     "base": 50,  "max": 200, "description": "Critical-hit chance and ability power." },
+    "knowledge": { "label": "Knowledge", "base": 10,  "max": 999, "description": "Base damage multiplier for abilities." },
+    "attack":    { "label": "Attack",    "base": 10,  "max": 999, "description": "Melee / ranged damage." },
+    "defense":   { "label": "Defense",   "base": 5,   "max": 999, "description": "Flat damage reduction." },
+    "speed":     { "label": "Speed",     "base": 5.0, "max": 12.0, "description": "Movement speed in m/s." },
+    "stress":    { "label": "Stress",    "base": 0,   "max": 100, "description": "Rises when hit or near the Director's corruption. At 100: 'Burnout' (-30% all stats for 15 s). Lower is better." },
+    "luck":      { "label": "Luck",      "base": 0,   "max": 100, "description": "Improves drop rates and DH found." },
+    "dh":        { "label": "Dirhams",   "base": 50,  "max": 999999, "description": "Money." }
+  },
+
+  "effect_types": {
+    "restore":       "Instantly adds 'value' to a stat (hp, energy, focus) or removes it (stress with negative value).",
+    "restore_over_time": "Adds 'value' total, spread over 'duration' seconds.",
+    "buff":          "Raises 'stat' by 'value' (flat or percent) for 'duration' seconds. Same item does not stack, it refreshes duration.",
+    "debuff_enemy":  "Lowers an enemy stat or applies a status for 'duration'.",
+    "damage":        "Deals 'value' damage of 'element' to target.",
+    "damage_over_time": "Deals 'value' damage per second for 'duration'.",
+    "status":        "Applies a named status (stun, slow, burn, shock, freeze, reveal, invisible, shield, root).",
+    "passive":       "Permanent while equipped. duration = -1.",
+    "on_hit":        "Triggers when the player lands (or takes) a hit, with 'chance' 0-1.",
+    "utility":       "Non-combat effect (unlock, fast travel, scan, discount...)."
+  },
+
+  "elements": ["physical", "thermal", "electric", "data", "financial", "structural", "corruption"],
+
+  "rarities": {
+    "common":    { "color": "#B0B0B0", "drop_weight": 60 },
+    "uncommon":  { "color": "#4CAF50", "drop_weight": 25 },
+    "rare":      { "color": "#2196F3", "drop_weight": 10 },
+    "epic":      { "color": "#9C27B0", "drop_weight": 4 },
+    "legendary": { "color": "#FF9800", "drop_weight": 1 }
+  },
+
+  "equipment_slots": ["weapon", "offhand", "head", "body", "gadget", "accessory_1", "accessory_2"],
+
+  "shops": [
+    { "id": "shop_cafeteria",   "name": "Black Market Cafeteria", "keeper": "Hajja Fatima",       "branch": "general",     "unlock": "prologue_start",     "location": "Cafeteria" },
+    { "id": "shop_workshop",    "name": "Workshop Shop",          "keeper": "Workshop technician", "branch": "mechanical",  "unlock": "boss_mechanical_defeated", "location": "Mechanical workshops" },
+    { "id": "shop_exchange",    "name": "Exchange Office",        "keeper": "Ex-trader student",   "branch": "finance",     "unlock": "boss_finance_defeated",    "location": "Finance department" },
+    { "id": "shop_terminal",    "name": "Hacker's Terminal",      "keeper": "Anonymous (CLI)",     "branch": "software",    "unlock": "boss_software_defeated",   "location": "Server room" },
+    { "id": "shop_electronics", "name": "Electronics Lab Shop",   "keeper": "Lab assistant",       "branch": "electronics", "unlock": "boss_electronics_defeated","location": "Electronics lab" },
+    { "id": "shop_site",        "name": "Site Office",            "keeper": "Site foreman",        "branch": "btp",         "unlock": "boss_btp_defeated",        "location": "Construction site" },
+    { "id": "shop_fablab",      "name": "FabLab Crafting Bench",  "keeper": "Pixel",               "branch": "all",         "unlock": "interlude_start",          "location": "FabLab", "currency": "knowledge_shard" }
+  ],
+
+  "items": [
+    {
+      "id": "gen_msemen", "name": "Hot Msemen", "branch": "general", "category": "consumable", "rarity": "common",
+      "price": 15, "shop": "shop_cafeteria", "stackable": true, "max_stack": 20, "slot": null,
+      "description": "Flaky, buttery, still warm. Restores health.",
+      "effects": [ { "type": "restore", "stat": "hp", "value": 30, "mode": "flat", "duration": 0, "target": "self" } ],
+      "cooldown": 2
+    },
+    {
+      "id": "gen_atay", "name": "Mint Tea (Atay)", "branch": "general", "category": "consumable", "rarity": "common",
+      "price": 10, "shop": "shop_cafeteria", "stackable": true, "max_stack": 20, "slot": null,
+      "description": "Three glasses minimum. Calms the mind.",
+      "effects": [
+        { "type": "restore", "stat": "stress", "value": -25, "mode": "flat", "duration": 0, "target": "self" },
+        { "type": "restore_over_time", "stat": "energy", "value": 30, "mode": "flat", "duration": 10, "target": "self" }
+      ],
+      "cooldown": 5
+    },
+    {
+      "id": "gen_espresso", "name": "Triple Espresso", "branch": "general", "category": "consumable", "rarity": "common",
+      "price": 20, "shop": "shop_cafeteria", "stackable": true, "max_stack": 10, "slot": null,
+      "description": "Exam-night fuel. Fast, but your hands shake.",
+      "effects": [
+        { "type": "buff", "stat": "speed", "value": 20, "mode": "percent", "duration": 30, "target": "self" },
+        { "type": "restore", "stat": "energy", "value": 50, "mode": "flat", "duration": 0, "target": "self" },
+        { "type": "restore", "stat": "stress", "value": 10, "mode": "flat", "duration": 0, "target": "self" }
+      ],
+      "cooldown": 10
+    },
+    {
+      "id": "gen_tajine", "name": "Friday Tajine", "branch": "general", "category": "consumable", "rarity": "uncommon",
+      "price": 60, "shop": "shop_cafeteria", "stackable": true, "max_stack": 5, "slot": null,
+      "description": "A full meal. Big heal over time and a defense boost.",
+      "effects": [
+        { "type": "restore_over_time", "stat": "hp", "value": 120, "mode": "flat", "duration": 15, "target": "self" },
+        { "type": "buff", "stat": "defense", "value": 10, "mode": "flat", "duration": 60, "target": "self" }
+      ],
+      "cooldown": 20
+    },
+    {
+      "id": "gen_amlou", "name": "Amlou Jar", "branch": "general", "category": "consumable", "rarity": "rare",
+      "price": 150, "shop": "shop_cafeteria", "stackable": true, "max_stack": 3, "slot": null,
+      "description": "Argan, almonds and honey from the Souss. Legendary local energy.",
+      "effects": [
+        { "type": "restore", "stat": "hp", "value": 100, "mode": "percent", "duration": 0, "target": "self" },
+        { "type": "restore", "stat": "energy", "value": 100, "mode": "percent", "duration": 0, "target": "self" },
+        { "type": "restore", "stat": "stress", "value": -100, "mode": "flat", "duration": 0, "target": "self" }
+      ],
+      "cooldown": 60
+    },
+    {
+      "id": "gen_cheat_sheet", "name": "Cheat Sheet", "branch": "general", "category": "consumable", "rarity": "uncommon",
+      "price": 45, "shop": "shop_cafeteria", "stackable": true, "max_stack": 5, "slot": null,
+      "description": "Forbidden knowledge folded very small. Big Focus boost, but the Graded notice you.",
+      "effects": [
+        { "type": "buff", "stat": "focus", "value": 50, "mode": "flat", "duration": 45, "target": "self" },
+        { "type": "status", "status": "aggro_up", "value": 1, "duration": 45, "target": "self" }
+      ],
+      "cooldown": 30
+    },
+    {
+      "id": "gen_student_card", "name": "Student Card", "branch": "general", "category": "key_item", "rarity": "common",
+      "price": 0, "shop": null, "stackable": false, "slot": null,
+      "description": "Opens basic doors and gives a 5% discount in every shop.",
+      "effects": [ { "type": "utility", "action": "shop_discount", "value": 5, "mode": "percent", "duration": -1, "target": "self" } ]
+    },
+    {
+      "id": "gen_backpack", "name": "Engineering Backpack", "branch": "general", "category": "equipment", "rarity": "uncommon",
+      "price": 120, "shop": "shop_cafeteria", "stackable": false, "slot": "body",
+      "description": "Holds a laptop, three calculators and a lost sandwich.",
+      "effects": [
+        { "type": "passive", "stat": "defense", "value": 5, "mode": "flat", "duration": -1, "target": "self" },
+        { "type": "utility", "action": "inventory_slots", "value": 10, "duration": -1, "target": "self" }
+      ]
+    },
+
+    {
+      "id": "mec_torque_wrench", "name": "Torque Wrench", "branch": "mechanical", "category": "weapon", "rarity": "common",
+      "price": 90, "shop": "shop_workshop", "stackable": false, "slot": "weapon",
+      "description": "Calibrated to exactly the right amount of pain.",
+      "stats": { "attack": 14, "attack_speed": 1.0, "range": 1.6, "element": "physical" },
+      "effects": [ { "type": "on_hit", "status": "stun", "chance": 0.08, "duration": 1.0, "target": "enemy" } ]
+    },
+    {
+      "id": "mec_hydraulic_hammer", "name": "Hydraulic Press Hammer", "branch": "mechanical", "category": "weapon", "rarity": "rare",
+      "price": 420, "shop": "shop_workshop", "stackable": false, "slot": "weapon",
+      "description": "Pascal's law, applied to faces. Slow but crushing; charged hits make a shockwave.",
+      "stats": { "attack": 38, "attack_speed": 0.6, "range": 2.0, "element": "physical" },
+      "effects": [ { "type": "damage", "trigger": "charged_attack", "value": 60, "element": "physical", "radius": 4, "target": "area" } ]
+    },
+    {
+      "id": "mec_gear_shield", "name": "Gearbox Shield", "branch": "mechanical", "category": "equipment", "rarity": "uncommon",
+      "price": 200, "shop": "shop_workshop", "stackable": false, "slot": "offhand",
+      "description": "Interlocking gears. A perfect block reflects some damage.",
+      "effects": [
+        { "type": "passive", "stat": "defense", "value": 15, "mode": "flat", "duration": -1, "target": "self" },
+        { "type": "on_hit", "trigger": "perfect_block", "action": "reflect_damage", "value": 30, "mode": "percent", "chance": 1.0, "target": "enemy" }
+      ]
+    },
+    {
+      "id": "mec_coolant", "name": "Coolant Canister", "branch": "mechanical", "category": "throwable", "rarity": "common",
+      "price": 40, "shop": "shop_workshop", "stackable": true, "max_stack": 10, "slot": null,
+      "description": "Freezes overheated machines. Boss counter: Pr. Ferrouk's cooling core, Pr. Benammar's overcharge.",
+      "effects": [
+        { "type": "damage", "value": 25, "element": "thermal", "radius": 3, "target": "area" },
+        { "type": "status", "status": "freeze", "duration": 3, "target": "area" }
+      ],
+      "cooldown": 6
+    },
+    {
+      "id": "mec_safety_helmet", "name": "Workshop Safety Helmet", "branch": "mechanical", "category": "equipment", "rarity": "common",
+      "price": 80, "shop": "shop_workshop", "stackable": false, "slot": "head",
+      "description": "Mandatory in the machining hall. Also against flying exam papers.",
+      "effects": [
+        { "type": "passive", "stat": "defense", "value": 8, "mode": "flat", "duration": -1, "target": "self" },
+        { "type": "passive", "stat": "stun_resistance", "value": 25, "mode": "percent", "duration": -1, "target": "self" }
+      ]
+    },
+    {
+      "id": "mec_exoskeleton", "name": "Lab Exoskeleton Mk-II", "branch": "mechanical", "category": "equipment", "rarity": "epic",
+      "price": 950, "shop": "shop_workshop", "stackable": false, "slot": "body",
+      "description": "A final-year project that actually works. Carry more, hit harder, sprint cheaper.",
+      "effects": [
+        { "type": "passive", "stat": "attack", "value": 15, "mode": "percent", "duration": -1, "target": "self" },
+        { "type": "passive", "stat": "defense", "value": 25, "mode": "flat", "duration": -1, "target": "self" },
+        { "type": "passive", "stat": "sprint_energy_cost", "value": -30, "mode": "percent", "duration": -1, "target": "self" }
+      ]
+    },
+    {
+      "id": "mec_ball_bearings", "name": "Bag of Ball Bearings", "branch": "mechanical", "category": "throwable", "rarity": "uncommon",
+      "price": 55, "shop": "shop_workshop", "stackable": true, "max_stack": 10, "slot": null,
+      "description": "Zero friction. Enemies slip and fall.",
+      "effects": [ { "type": "status", "status": "knockdown", "duration": 2, "radius": 4, "target": "area" } ],
+      "cooldown": 8
+    },
+    {
+      "id": "mec_legendary_perfect_fit", "name": "Caliper of Perfect Fit", "branch": "mechanical", "category": "weapon", "rarity": "legendary",
+      "price": 0, "shop": null, "source": "boss_reward:pr_ferrouk", "stackable": false, "slot": "weapon",
+      "description": "Gift of the redeemed Pr. Ferrouk. Measures every enemy's weak point to the micron.",
+      "stats": { "attack": 55, "attack_speed": 1.2, "range": 1.8, "element": "physical" },
+      "effects": [
+        { "type": "passive", "stat": "crit_chance", "value": 20, "mode": "percent", "duration": -1, "target": "self" },
+        { "type": "on_hit", "status": "armor_break", "chance": 0.25, "duration": 5, "target": "enemy" }
+      ]
+    },
+
+    {
+      "id": "fin_calculator", "name": "HP-12C Financial Calculator", "branch": "finance", "category": "gadget", "rarity": "common",
+      "price": 100, "shop": "shop_exchange", "stackable": false, "slot": "gadget",
+      "description": "Computes NPV and the exact value of every enemy drop.",
+      "effects": [ { "type": "passive", "stat": "dh_gain", "value": 15, "mode": "percent", "duration": -1, "target": "self" } ]
+    },
+    {
+      "id": "fin_hedge_contract", "name": "Hedge Contract", "branch": "finance", "category": "consumable", "rarity": "uncommon",
+      "price": 110, "shop": "shop_exchange", "stackable": true, "max_stack": 5, "slot": null,
+      "description": "Insures your losses. The next 3 hits are reduced by 50%. Boss counter: Pr. Lahlou's margin call.",
+      "effects": [
+        { "type": "status", "status": "shield", "charges": 3, "value": 50, "mode": "percent", "duration": 30, "target": "self" },
+        { "type": "utility", "action": "protect_dh_from_theft", "duration": 30, "target": "self" }
+      ],
+      "cooldown": 30
+    },
+    {
+      "id": "fin_audit_report", "name": "Audit Report", "branch": "finance", "category": "throwable", "rarity": "rare",
+      "price": 240, "shop": "shop_exchange", "stackable": true, "max_stack": 3, "slot": null,
+      "description": "Exposes every hidden liability. Reveals weak points and breaks armour of the target.",
+      "effects": [
+        { "type": "status", "status": "reveal", "duration": 15, "target": "enemy" },
+        { "type": "debuff_enemy", "stat": "defense", "value": -40, "mode": "percent", "duration": 15, "target": "enemy" }
+      ],
+      "cooldown": 20
+    },
+    {
+      "id": "fin_compound_ring", "name": "Ring of Compound Interest", "branch": "finance", "category": "equipment", "rarity": "rare",
+      "price": 500, "shop": "shop_exchange", "stackable": false, "slot": "accessory_1",
+      "description": "Every 60 s, gain 2% of the DH you are holding.",
+      "effects": [ { "type": "passive", "action": "interest", "value": 2, "mode": "percent", "interval": 60, "duration": -1, "target": "self" } ]
+    },
+    {
+      "id": "fin_stop_loss", "name": "Stop-Loss Order", "branch": "finance", "category": "consumable", "rarity": "uncommon",
+      "price": 90, "shop": "shop_exchange", "stackable": true, "max_stack": 3, "slot": null,
+      "description": "Triggers automatically: if HP drops under 20%, instantly heal 40% and become invulnerable for 2 s.",
+      "effects": [
+        { "type": "on_hit", "trigger": "hp_below_20_percent", "action": "restore", "stat": "hp", "value": 40, "mode": "percent", "chance": 1.0, "target": "self" },
+        { "type": "status", "status": "invulnerable", "duration": 2, "target": "self" }
+      ],
+      "auto_use": true
+    },
+    {
+      "id": "fin_leverage_gloves", "name": "Leverage Gloves (x10)", "branch": "finance", "category": "equipment", "rarity": "epic",
+      "price": 880, "shop": "shop_exchange", "stackable": false, "slot": "accessory_2",
+      "description": "High risk, high return. +60% damage dealt, +40% damage taken.",
+      "effects": [
+        { "type": "passive", "stat": "damage_dealt", "value": 60, "mode": "percent", "duration": -1, "target": "self" },
+        { "type": "passive", "stat": "damage_taken", "value": 40, "mode": "percent", "duration": -1, "target": "self" }
+      ]
+    },
+    {
+      "id": "fin_coin_launcher", "name": "Dirham Coin Launcher", "branch": "finance", "category": "weapon", "rarity": "rare",
+      "price": 460, "shop": "shop_exchange", "stackable": false, "slot": "weapon",
+      "description": "Literally throws money at the problem. Each shot costs 1 DH.",
+      "stats": { "attack": 22, "attack_speed": 2.5, "range": 18, "element": "financial", "ammo_cost_dh": 1 },
+      "effects": [ { "type": "on_hit", "status": "slow", "value": 20, "mode": "percent", "chance": 0.15, "duration": 2, "target": "enemy" } ]
+    },
+    {
+      "id": "fin_legendary_golden_ledger", "name": "The Golden Ledger", "branch": "finance", "category": "gadget", "rarity": "legendary",
+      "price": 0, "shop": null, "source": "boss_reward:pr_lahlou", "stackable": false, "slot": "gadget",
+      "description": "Gift of the redeemed Pr. Lahlou. Every debt is balanced: damage you take is partly converted into DH and HP.",
+      "effects": [
+        { "type": "on_hit", "trigger": "taken", "action": "convert_damage_to_dh", "value": 50, "mode": "percent", "chance": 1.0, "target": "self" },
+        { "type": "passive", "stat": "lifesteal", "value": 8, "mode": "percent", "duration": -1, "target": "self" },
+        { "type": "utility", "action": "shop_discount", "value": 20, "mode": "percent", "duration": -1, "target": "self" }
+      ]
+    },
+
+    {
+      "id": "sw_firewall", "name": "Portable Firewall", "branch": "software", "subbranch": "security", "category": "consumable", "rarity": "uncommon",
+      "price": 120, "shop": "shop_terminal", "stackable": true, "max_stack": 5, "slot": null,
+      "description": "Deploys a wall that blocks projectiles and data attacks.",
+      "effects": [ { "type": "status", "status": "barrier", "value": 200, "duration": 10, "radius": 3, "target": "area" } ],
+      "cooldown": 25
+    },
+    {
+      "id": "sw_antivirus", "name": "Antivirus Patch", "branch": "software", "subbranch": "security", "category": "consumable", "rarity": "common",
+      "price": 35, "shop": "shop_terminal", "stackable": true, "max_stack": 10, "slot": null,
+      "description": "Removes all negative statuses and corruption.",
+      "effects": [
+        { "type": "utility", "action": "cleanse_debuffs", "target": "self" },
+        { "type": "status", "status": "corruption_immunity", "duration": 10, "target": "self" }
+      ],
+      "cooldown": 8
+    },
+    {
+      "id": "sw_encryption_cloak", "name": "AES-256 Cloak", "branch": "software", "subbranch": "security", "category": "equipment", "rarity": "epic",
+      "price": 900, "shop": "shop_terminal", "stackable": false, "slot": "body",
+      "description": "Your signature is encrypted. Enemies lose track of you when you stop attacking.",
+      "effects": [
+        { "type": "passive", "stat": "defense", "value": 20, "mode": "flat", "duration": -1, "target": "self" },
+        { "type": "passive", "action": "stealth_after_idle", "value": 3, "duration": -1, "target": "self" }
+      ]
+    },
+    {
+      "id": "sw_debugger", "name": "Debugger Goggles", "branch": "software", "subbranch": "software", "category": "equipment", "rarity": "rare",
+      "price": 380, "shop": "shop_terminal", "stackable": false, "slot": "head",
+      "description": "Set a breakpoint on reality. Reveals invisible enemies, traps and the real SUDO process.",
+      "effects": [
+        { "type": "passive", "action": "reveal_hidden", "radius": 15, "duration": -1, "target": "area" },
+        { "type": "passive", "stat": "focus", "value": 20, "mode": "flat", "duration": -1, "target": "self" }
+      ]
+    },
+    {
+      "id": "sw_ctrl_z", "name": "Ctrl+Z Token", "branch": "software", "subbranch": "software", "category": "consumable", "rarity": "rare",
+      "price": 300, "shop": "shop_terminal", "stackable": true, "max_stack": 2, "slot": null,
+      "description": "Undo. Rewinds your HP, Energy and position to 5 seconds ago.",
+      "effects": [ { "type": "utility", "action": "rewind_state", "value": 5, "target": "self" } ],
+      "cooldown": 90
+    },
+    {
+      "id": "sw_mechanical_keyboard", "name": "Mechanical Keyboard Blade", "branch": "software", "subbranch": "software", "category": "weapon", "rarity": "uncommon",
+      "price": 260, "shop": "shop_terminal", "stackable": false, "slot": "weapon",
+      "description": "Blue switches. Very fast, very loud combos.",
+      "stats": { "attack": 16, "attack_speed": 2.0, "range": 1.5, "element": "data" },
+      "effects": [ { "type": "passive", "action": "combo_damage_bonus", "value": 5, "mode": "percent", "max_stacks": 10, "duration": -1, "target": "self" } ]
+    },
+    {
+      "id": "data_neural_net", "name": "Neural Network Drone", "branch": "software", "subbranch": "data", "category": "gadget", "rarity": "epic",
+      "price": 1000, "shop": "shop_terminal", "stackable": false, "slot": "gadget",
+      "description": "Learns the boss's pattern. After 30 s of a fight, shows a warning before each enemy attack.",
+      "effects": [
+        { "type": "passive", "action": "predict_attacks", "value": 30, "duration": -1, "target": "self" },
+        { "type": "passive", "stat": "dodge_window", "value": 25, "mode": "percent", "duration": -1, "target": "self" }
+      ]
+    },
+    {
+      "id": "data_sql_injection", "name": "SQL Injection Syringe", "branch": "software", "subbranch": "data", "category": "throwable", "rarity": "rare",
+      "price": 220, "shop": "shop_terminal", "stackable": true, "max_stack": 5, "slot": null,
+      "description": "'; DROP TABLE enemies;-- Data damage over time and confuses the target.",
+      "effects": [
+        { "type": "damage_over_time", "value": 12, "element": "data", "duration": 8, "target": "enemy" },
+        { "type": "status", "status": "confused", "duration": 4, "target": "enemy" }
+      ],
+      "cooldown": 12
+    },
+    {
+      "id": "data_dashboard", "name": "Analytics Dashboard Tablet", "branch": "software", "subbranch": "data", "category": "gadget", "rarity": "uncommon",
+      "price": 180, "shop": "shop_terminal", "stackable": false, "slot": "gadget",
+      "description": "Shows enemy HP bars, resistances and loot tables.",
+      "effects": [
+        { "type": "passive", "action": "show_enemy_stats", "duration": -1, "target": "self" },
+        { "type": "passive", "stat": "luck", "value": 10, "mode": "flat", "duration": -1, "target": "self" }
+      ]
+    },
+    {
+      "id": "sw_legendary_root_key", "name": "Root Key (sudo)", "branch": "software", "category": "accessory", "rarity": "legendary",
+      "price": 0, "shop": null, "source": "boss_reward:pr_bitar", "stackable": false, "slot": "accessory_1",
+      "description": "Gift of the redeemed Pr. Bitar. Admin privileges over reality: ability cooldowns halved, every 10th hit executes non-boss enemies under 25% HP.",
+      "effects": [
+        { "type": "passive", "stat": "cooldown_reduction", "value": 50, "mode": "percent", "duration": -1, "target": "self" },
+        { "type": "on_hit", "action": "execute_below_hp", "value": 25, "every_n_hits": 10, "excludes": ["boss"], "chance": 1.0, "target": "enemy" }
+      ]
+    },
+
+    {
+      "id": "elec_taser_probe", "name": "Oscilloscope Probe Taser", "branch": "electronics", "category": "weapon", "rarity": "common",
+      "price": 110, "shop": "shop_electronics", "stackable": false, "slot": "weapon",
+      "description": "Measures the signal. Then becomes the signal.",
+      "stats": { "attack": 12, "attack_speed": 1.4, "range": 2.5, "element": "electric" },
+      "effects": [ { "type": "on_hit", "status": "shock", "chance": 0.2, "duration": 1.5, "target": "enemy" } ]
+    },
+    {
+      "id": "elec_emp_grenade", "name": "EMP Grenade", "branch": "electronics", "category": "throwable", "rarity": "rare",
+      "price": 260, "shop": "shop_electronics", "stackable": true, "max_stack": 5, "slot": null,
+      "description": "Shuts down every robot, drone, turret and mech-suit in range. Boss counter: Pr. Ferrouk phase 2.",
+      "effects": [
+        { "type": "status", "status": "stun", "duration": 5, "radius": 6, "applies_to": ["robot", "drone", "machine"], "target": "area" },
+        { "type": "damage", "value": 40, "element": "electric", "radius": 6, "target": "area" }
+      ],
+      "cooldown": 25
+    },
+    {
+      "id": "elec_powerbank", "name": "Power Bank 20 000 mAh", "branch": "electronics", "category": "consumable", "rarity": "common",
+      "price": 30, "shop": "shop_electronics", "stackable": true, "max_stack": 10, "slot": null,
+      "description": "Recharges you and Pixel.",
+      "effects": [
+        { "type": "restore", "stat": "energy", "value": 80, "mode": "flat", "duration": 0, "target": "self" },
+        { "type": "utility", "action": "recharge_pixel", "value": 100, "mode": "percent", "target": "self" }
+      ],
+      "cooldown": 5
+    },
+    {
+      "id": "elec_rubber_boots", "name": "Insulated Rubber Boots", "branch": "electronics", "category": "equipment", "rarity": "uncommon",
+      "price": 150, "shop": "shop_electronics", "stackable": false, "slot": "accessory_2",
+      "description": "Grounded and safe. Boss counter: Pr. Benammar.",
+      "effects": [
+        { "type": "passive", "stat": "electric_resistance", "value": 60, "mode": "percent", "duration": -1, "target": "self" },
+        { "type": "passive", "stat": "speed", "value": -5, "mode": "percent", "duration": -1, "target": "self" }
+      ]
+    },
+    {
+      "id": "elec_arduino_turret", "name": "Arduino Turret Kit", "branch": "electronics", "category": "deployable", "rarity": "rare",
+      "price": 340, "shop": "shop_electronics", "stackable": true, "max_stack": 3, "slot": null,
+      "description": "void loop() { shoot(); } Deploys a small turret for 20 s.",
+      "effects": [ { "type": "utility", "action": "spawn_turret", "value": 8, "element": "electric", "fire_rate": 3, "duration": 20, "target": "area" } ],
+      "cooldown": 40
+    },
+    {
+      "id": "elec_capacitor_amulet", "name": "Supercapacitor Amulet", "branch": "electronics", "category": "equipment", "rarity": "epic",
+      "price": 850, "shop": "shop_electronics", "stackable": false, "slot": "accessory_1",
+      "description": "Stores the damage you take. Release it as a lightning discharge with the ability button.",
+      "effects": [
+        { "type": "passive", "action": "store_damage_taken", "value": 50, "mode": "percent", "max_value": 300, "duration": -1, "target": "self" },
+        { "type": "damage", "trigger": "ability_button", "value": "stored", "element": "electric", "radius": 5, "target": "area" }
+      ]
+    },
+    {
+      "id": "elec_soldering_iron", "name": "Soldering Iron", "branch": "electronics", "category": "consumable", "rarity": "uncommon",
+      "price": 70, "shop": "shop_electronics", "stackable": false, "slot": null, "durability": 5,
+      "description": "Repairs broken equipment and fixes Pixel. 5 uses.",
+      "effects": [ { "type": "utility", "action": "repair_equipment", "value": 50, "mode": "percent", "target": "self" } ]
+    },
+    {
+      "id": "elec_legendary_tesla", "name": "Tesla Coil Gauntlet", "branch": "electronics", "category": "weapon", "rarity": "legendary",
+      "price": 0, "shop": null, "source": "boss_reward:pr_benammar", "stackable": false, "slot": "weapon",
+      "description": "Gift of the redeemed Pr. Benammar. Lightning chains between up to 5 enemies.",
+      "stats": { "attack": 48, "attack_speed": 1.5, "range": 8, "element": "electric" },
+      "effects": [
+        { "type": "on_hit", "action": "chain_lightning", "value": 30, "max_targets": 5, "chance": 1.0, "target": "enemy" },
+        { "type": "passive", "stat": "electric_resistance", "value": 100, "mode": "percent", "duration": -1, "target": "self" }
+      ]
+    },
+
+    {
+      "id": "btp_rebar", "name": "Rebar Spear", "branch": "btp", "category": "weapon", "rarity": "common",
+      "price": 95, "shop": "shop_site", "stackable": false, "slot": "weapon",
+      "description": "Reinforced steel bar. Long reach. Also works as a lightning rod (Pr. Benammar counter).",
+      "stats": { "attack": 15, "attack_speed": 1.0, "range": 2.8, "element": "structural" },
+      "effects": [ { "type": "passive", "action": "lightning_rod", "duration": -1, "target": "self" } ]
+    },
+    {
+      "id": "btp_hard_hat", "name": "BTP Hard Hat", "branch": "btp", "category": "equipment", "rarity": "common",
+      "price": 85, "shop": "shop_site", "stackable": false, "slot": "head",
+      "description": "Falling debris does 50% less damage.",
+      "effects": [
+        { "type": "passive", "stat": "defense", "value": 10, "mode": "flat", "duration": -1, "target": "self" },
+        { "type": "passive", "stat": "falling_debris_resistance", "value": 50, "mode": "percent", "duration": -1, "target": "self" }
+      ]
+    },
+    {
+      "id": "btp_quick_cement", "name": "Quick-Set Cement Bag", "branch": "btp", "category": "throwable", "rarity": "uncommon",
+      "price": 60, "shop": "shop_site", "stackable": true, "max_stack": 10, "slot": null,
+      "description": "Sets in 2 seconds. Roots enemies in place.",
+      "effects": [ { "type": "status", "status": "root", "duration": 4, "radius": 3, "target": "area" } ],
+      "cooldown": 10
+    },
+    {
+      "id": "btp_scaffold_kit", "name": "Instant Scaffold Kit", "branch": "btp", "category": "deployable", "rarity": "uncommon",
+      "price": 130, "shop": "shop_site", "stackable": true, "max_stack": 3, "slot": null,
+      "description": "Builds a 3 m platform. Reach rooftops, shortcuts and secret areas.",
+      "effects": [ { "type": "utility", "action": "spawn_platform", "value": 3, "duration": 60, "target": "area" } ],
+      "cooldown": 15
+    },
+    {
+      "id": "btp_theodolite", "name": "Theodolite Scope", "branch": "btp", "category": "gadget", "rarity": "rare",
+      "price": 320, "shop": "shop_site", "stackable": false, "slot": "gadget",
+      "description": "Survey the field. Shows structural weak points in walls and on bosses; +range for ranged weapons.",
+      "effects": [
+        { "type": "passive", "action": "show_weak_points", "duration": -1, "target": "self" },
+        { "type": "passive", "stat": "ranged_range", "value": 30, "mode": "percent", "duration": -1, "target": "self" }
+      ]
+    },
+    {
+      "id": "btp_concrete_armor", "name": "Reinforced Concrete Vest", "branch": "btp", "category": "equipment", "rarity": "epic",
+      "price": 920, "shop": "shop_site", "stackable": false, "slot": "body",
+      "description": "Massive defense. Heavy: slower dodges.",
+      "effects": [
+        { "type": "passive", "stat": "defense", "value": 45, "mode": "flat", "duration": -1, "target": "self" },
+        { "type": "passive", "stat": "knockback_resistance", "value": 80, "mode": "percent", "duration": -1, "target": "self" },
+        { "type": "passive", "stat": "dodge_distance", "value": -20, "mode": "percent", "duration": -1, "target": "self" }
+      ]
+    },
+    {
+      "id": "btp_jackhammer", "name": "Jackhammer", "branch": "btp", "category": "weapon", "rarity": "rare",
+      "price": 440, "shop": "shop_site", "stackable": false, "slot": "weapon",
+      "description": "Breaks walls, shields and armour. Hold attack for continuous drilling.",
+      "stats": { "attack": 9, "attack_speed": 8.0, "range": 1.2, "element": "structural" },
+      "effects": [
+        { "type": "on_hit", "status": "armor_break", "chance": 0.1, "duration": 4, "target": "enemy" },
+        { "type": "utility", "action": "break_destructible_walls", "target": "area" }
+      ]
+    },
+    {
+      "id": "btp_legendary_keystone", "name": "The Keystone", "branch": "btp", "category": "accessory", "rarity": "legendary",
+      "price": 0, "shop": null, "source": "boss_reward:pr_hajar", "stackable": false, "slot": "accessory_2",
+      "description": "Gift of the redeemed Pr. Hajar. The stone that holds the arch together: when you would die, you survive at 1 HP once per fight, and you can summon a concrete wall.",
+      "effects": [
+        { "type": "passive", "action": "cheat_death", "value": 1, "charges_per_fight": 1, "duration": -1, "target": "self" },
+        { "type": "utility", "action": "spawn_wall", "trigger": "ability_button", "value": 500, "duration": 12, "target": "area" }
+      ]
+    },
+
+    {
+      "id": "craft_diploma_of_liberation", "name": "Diploma of Liberation", "branch": "all", "category": "weapon", "rarity": "legendary",
+      "price": 5, "currency": "knowledge_shard", "shop": "shop_fablab", "stackable": false, "slot": "weapon",
+      "description": "Crafted from the 5 Knowledge Shards. The only thing Director Malakar fears. Required to finish the final boss.",
+      "stats": { "attack": 99, "attack_speed": 1.3, "range": 3.0, "element": "all" },
+      "effects": [
+        { "type": "passive", "stat": "corruption_damage", "value": 300, "mode": "percent", "duration": -1, "target": "self" },
+        { "type": "passive", "stat": "stress", "value": 0, "action": "lock_stress", "duration": -1, "target": "self" },
+        { "type": "utility", "action": "unlock_final_blow", "target": "enemy" }
+      ],
+      "recipe": [ { "item": "mat_knowledge_shard", "qty": 5 } ]
+    },
+    {
+      "id": "mat_knowledge_shard", "name": "Knowledge Shard", "branch": "all", "category": "material", "rarity": "epic",
+      "price": 0, "shop": null, "source": "boss_drop", "stackable": true, "max_stack": 5, "slot": null,
+      "description": "A fragment of a teacher's freed passion for their field.",
+      "effects": []
+    }
+  ]
+}
