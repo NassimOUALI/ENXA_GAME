@@ -14,7 +14,8 @@ import { flagstoneTexture } from './textures'
 //   parking lot and the white building next to it are part of the school.
 // The bottom wall has an opening where the east road passes through, with the barrier. Openings are cut where an opening's
 // centre lies on a wall.
-const OUTLINE: Px[] = [[118, 30], [652, 30], [652, 88], [918, 88], [918, 830], [118, 830]]
+// The top-right bump goes around the Génie Mécanique workshop
+const OUTLINE: Px[] = [[118, 30], [625, 30], [625, 4], [800, 4], [800, 88], [918, 88], [918, 830], [118, 830]]
 
 // East road passing through the bottom wall (road edges x = 818..862 px)
 const ROAD_GATE = { center: [840, WALL_LINE_PX] as Px, width: (862 - 818) * MAP_METERS_PER_PIXEL }

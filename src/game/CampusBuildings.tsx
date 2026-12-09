@@ -42,6 +42,7 @@ const BUILDINGS: Building[] = [
   { name: 'Administration west', footprint: rect(565, 685, 648, 755), floors: 4, facade: 'ribbon', canopy: true, pilotis: true, redPipe: true },
   { name: 'Administration link', footprint: rect(648, 700, 700, 740), floors: 2, facade: 'ribbon', fascia: 'grey' },
   { name: 'Administration east', footprint: rect(700, 680, 785, 752), floors: 4, facade: 'ribbon', canopy: true, pilotis: true, redPipe: true },
+  { name: 'Génie Mécanique workshop', footprint: rect(640, 10, 775, 80), floors: 2, facade: 'plain' }, // roof + iron door in GenieMeca.tsx
   { name: 'Workshop sheds', footprint: rect(845, 152, 912, 245), floors: 1, facade: 'plain', fascia: 'grey' },
 ]
 

@@ -6,6 +6,7 @@ import { Cafeteria } from './Cafeteria'
 import { CampusBuildings } from './CampusBuildings'
 import { MAP_SIZE } from './constants'
 import { Entrance } from './Entrance'
+import { GenieMeca } from './GenieMeca'
 import { Ground } from './Ground'
 import { Lamps } from './Lamps'
 import { Parking } from './Parking'
@@ -31,6 +32,7 @@ export function Campus() {
       <Ground />
       <CampusBuildings />
       <Cafeteria />
+      <GenieMeca />
       <Entrance />
       <Walls />
       <Parking />

@@ -25,6 +25,7 @@ const ROADS: Px[][] = [
 ]
 
 const SIDEWALKS: Px[][] = [
+  rect(652, 4, 800, 88), rect(625, 4, 652, 30), // yard around the Génie Mécanique workshop (school floor covers the rest)
   rect(12, 0, 30, 955), // outer sidewalk along the west road
   rect(85, 0, 118, 920), // tree strip outside the west wall
   rect(85, 920, 119, 960), // corner island

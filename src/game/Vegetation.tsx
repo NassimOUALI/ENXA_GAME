@@ -44,6 +44,15 @@ const ROWS: { from: Px; to: Px; every: number; kind: 'tree' | 'cypress' | 'palm'
   // Tree strip outside the west wall and along the east road
   { from: [100, 40], to: [100, 905], every: 14, kind: 'cypress', y: CURB_HEIGHT },
   { from: [885, 270], to: [885, 815], every: 22, kind: 'tree', y: 0 },
+  // Along the inside of the wall: top (not the top-left), round the Génie Mécanique workshop
+  // (its front too, except the iron door), the back parking lot and the whole east side
+  { from: [300, 36], to: [618, 36], every: 10, kind: 'cypress', y: CURB_HEIGHT },
+  { from: [632, 14], to: [632, 82], every: 10, kind: 'cypress', y: CURB_HEIGHT },
+  { from: [793, 14], to: [793, 82], every: 10, kind: 'cypress', y: CURB_HEIGHT },
+  { from: [642, 85], to: [686, 85], every: 11, kind: 'cypress', y: CURB_HEIGHT },
+  { from: [728, 85], to: [774, 85], every: 11, kind: 'cypress', y: CURB_HEIGHT },
+  { from: [806, 94], to: [912, 94], every: 10, kind: 'cypress', y: 0 },
+  { from: [912, 104], to: [912, 824], every: 10, kind: 'cypress', y: 0 },
 ]
 
 /** Scattered trees between the amphitheatre and the north-east parking lot. */
