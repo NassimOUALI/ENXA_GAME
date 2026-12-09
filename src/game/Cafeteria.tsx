@@ -18,15 +18,15 @@ import { flagstoneTexture } from './textures'
 const W = (px: number, py: number) => mapPixelToWorld(px, py)
 const Y = CURB_HEIGHT
 
-const SHOP = { x1: 535, x2: 563, y1: 100, y2: 158, height: 3.8 } // cafeteria building (pixels); its east wall is the shop front
-const TERRACE = { x1: 563, x2: 603, y1: 98, y2: 158, height: 3.4 } // covered terrace in front (east) of the shop
+const SHOP = { x1: 535, x2: 563, y1: 100, y2: 150, height: 3.8 } // cafeteria building (pixels); its east wall is the shop front
+const TERRACE = { x1: 563, x2: 603, y1: 98, y2: 150, height: 3.4 } // covered terrace in front (east) of the shop
 // Red-framed glass stair towers: attach point = middle of the wall (pixels), facing = which way the glass looks
 const STAIR_TOWERS: { px: [number, number]; facing: 'east' | 'south'; width: number; depth: number; height: number }[] = [
   { px: [600, 177], facing: 'east', width: 6, depth: 1.9, height: 12.4 }, // the wing east of K (wing = rect 535,160 - 600,195)
   { px: [238, 540], facing: 'south', width: 6, depth: 1.3, height: 12.4 }, // H, facing the Médiathèque
 ]
 const PERGOLA = { x1: 580, y1: 70, x2: 616, y2: 95, height: 2.7 }
-const DOOR = { py: 138, width: 2.2, height: 2.6 } // south part of the shop front (left of the sign, as in the photo)
+const DOOR = { py: 133, width: 2.2, height: 2.6 } // south part of the shop front (left of the sign, as in the photo)
 const SIGN_PY = 120
 
 /** Where the shop counter is: stand here to open the shop (used by the shop UI later). */
@@ -36,7 +36,7 @@ export const CAFETERIA_SHOP: [number, number, number] = (() => {
 })()
 
 const TABLES: [number, number][] = [
-  [574, 108], [592, 110], [575, 148], [593, 147], // terrace
+  [574, 108], [592, 110], [575, 141], [593, 140], // terrace
   [591, 84], [606, 86], // pergola
   [618, 140], // out on the paving (photo 2)
 ]

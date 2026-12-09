@@ -1,4 +1,4 @@
-import { RigidBody } from '@react-three/rapier'
+import { CuboidCollider, RigidBody } from '@react-three/rapier'
 import { useMemo } from 'react'
 import * as THREE from 'three'
 import { Amphitheatre } from './Amphitheatre'
@@ -23,7 +23,19 @@ type Building = {
   pilotis?: boolean // glass ground floor set back behind columns
   redPipe?: boolean // red vertical pipe on the south facade (Administration)
   sign?: { text: string; side: 'north' | 'south' | 'east' | 'west' } // building letter near the top of one facade
+  doors?: Door[]
 }
+
+type Facing = 'north' | 'south' | 'east' | 'west'
+/** A double glass door on a wall: `at` = middle of the door on the wall (pixels), `raise` = sill height (m). */
+type Door = { at: Px; facing: Facing; raise?: number }
+
+// Gaps between H's wing and H's two outer edges: raised floor with steps up from the open (south) end
+const GAP_RAISE = 0.6
+const GAPS: { x1: number; x2: number; y1: number; y2: number }[] = [
+  { x1: 190, x2: 210, y1: 500, y2: 520 },
+  { x1: 265, x2: 285, y1: 500, y2: 520 },
+]
 
 const rect = (x1: number, y1: number, x2: number, y2: number): Px[] => [[x1, y1], [x2, y1], [x2, y2], [x1, y2]]
 
@@ -35,9 +47,21 @@ const BUILDINGS: Building[] = [
   },
   { name: 'F-K link', footprint: rect(298, 150, 367, 210), floors: 3, facade: 'louvers', fascia: 'red' },
   { name: 'K (R+2)', footprint: rect(365, 95, 535, 258), floors: 3, facade: 'louvers', fascia: 'red', canopy: true, sign: { text: 'K', side: 'south' } },
-  { name: 'Cafeteria wing (stairs)', footprint: rect(535, 160, 600, 195), floors: 3, facade: 'louvers', fascia: 'grey' },
+  {
+    name: 'Cafeteria wing (stairs)', footprint: rect(535, 160, 600, 195), floors: 3, facade: 'louvers', fascia: 'grey',
+    doors: [{ at: [567, 160], facing: 'north' }, { at: [567, 195], facing: 'south' }],
+  },
   { name: 'H-F link', footprint: rect(165, 276, 245, 349), floors: 3, facade: 'louvers', fascia: 'red' },
-  { name: 'H (R+2)', footprint: rect(146, 345, 330, 540), floors: 3, facade: 'louvers', fascia: 'red', canopy: true, sign: { text: 'H', side: 'east' } },
+  {
+    // South side: the two outer edges come out by half the wing's length, the wing sits between them
+    name: 'H (R+2)',
+    footprint: [[146, 345], [330, 345], [330, 520], [285, 520], [285, 500], [190, 500], [190, 520], [146, 520]],
+    floors: 3, facade: 'louvers', fascia: 'red', canopy: true, sign: { text: 'H', side: 'east' },
+  },
+  {
+    name: 'H wing (stairs)', footprint: rect(210, 500, 265, 540), floors: 3, facade: 'louvers', fascia: 'grey',
+    doors: [{ at: [210, 510], facing: 'west', raise: GAP_RAISE }, { at: [265, 510], facing: 'east', raise: GAP_RAISE }],
+  },
   { name: 'Médiathèque', footprint: rect(146, 600, 330, 785), floors: 2, facade: 'glass', fascia: 'grey', canopy: true },
   { name: 'Administration west', footprint: rect(565, 685, 648, 755), floors: 4, facade: 'ribbon', canopy: true, pilotis: true, redPipe: true },
   { name: 'Administration link', footprint: rect(648, 700, 700, 740), floors: 2, facade: 'ribbon', fascia: 'grey' },
@@ -89,12 +113,73 @@ function useMaterials() {
       grey: std(COLORS.grey, { metalness: 0.4, roughness: 0.5 }),
       canopy: std(COLORS.canopy, { metalness: 0.4, roughness: 0.5 }),
       glass: std(COLORS.glass, { metalness: 0.5, roughness: 0.15 }),
+      doorFrame: std('#2a2d30', { metalness: 0.4, roughness: 0.4 }),
+      step: std('#d9d2c5'),
       column: std(COLORS.column, { roughness: 0.6 }),
     }
   }, [])
 }
 
 type Materials = ReturnType<typeof useMaterials>
+
+const FACING_ROT: Record<Facing, number> = { south: 0, north: Math.PI, east: Math.PI / 2, west: -Math.PI / 2 }
+
+/** Double glass door in a dark frame, built facing +z and turned to the wall's outside. */
+function DoorMesh({ d, m }: { d: Door; m: Materials }) {
+  const [x, z] = mapPixelToWorld(...d.at)
+  const y = CURB_HEIGHT + (d.raise ?? 0)
+  return (
+    <group position={[x, y, z]} rotation-y={FACING_ROT[d.facing]}>
+      <mesh position={[0, 1.3, 0.04]} material={m.doorFrame} castShadow>
+        <boxGeometry args={[2.4, 2.6, 0.08]} />
+      </mesh>
+      {[-0.55, 0.55].map((dx) => (
+        <mesh key={dx} position={[dx, 1.22, 0.09]} material={m.glass}>
+          <planeGeometry args={[1.0, 2.3]} />
+        </mesh>
+      ))}
+      <mesh position={[0, 2.85, 0.25]} material={m.canopy} castShadow>
+        <boxGeometry args={[2.8, 0.12, 0.6]} />
+      </mesh>
+    </group>
+  )
+}
+
+/** Raised floor in each gap beside H's wing, with steps across its open south end. */
+function GapSteps({ m }: { m: Materials }) {
+  const STEP_DEPTH = 0.35
+  const steps = Math.round(GAP_RAISE / 0.15)
+  return (
+    <RigidBody type="fixed" colliders={false}>
+      {GAPS.map((g, i) => {
+        const [x1, z1] = mapPixelToWorld(g.x1, g.y1)
+        const [x2, z2] = mapPixelToWorld(g.x2, g.y2)
+        const w = x2 - x1
+        const cx = (x1 + x2) / 2
+        return (
+          <group key={i}>
+            <mesh position={[cx, CURB_HEIGHT + GAP_RAISE / 2, (z1 + z2) / 2]} material={m.step} receiveShadow castShadow>
+              <boxGeometry args={[w, GAP_RAISE, z2 - z1]} />
+            </mesh>
+            <CuboidCollider args={[w / 2, GAP_RAISE / 2, (z2 - z1) / 2]} position={[cx, CURB_HEIGHT + GAP_RAISE / 2, (z1 + z2) / 2]} />
+            {Array.from({ length: steps - 1 }, (_, k) => {
+              const h = GAP_RAISE - (k + 1) * (GAP_RAISE / steps) // the raised floor is the top step
+              const zc = z2 + STEP_DEPTH * (k + 0.5)
+              return (
+                <group key={k}>
+                  <mesh position={[cx, CURB_HEIGHT + h / 2, zc]} material={m.step} receiveShadow castShadow>
+                    <boxGeometry args={[w, h, STEP_DEPTH]} />
+                  </mesh>
+                  <CuboidCollider args={[w / 2, h / 2, STEP_DEPTH / 2]} position={[cx, CURB_HEIGHT + h / 2, zc]} />
+                </group>
+              )
+            })}
+          </group>
+        )
+      })}
+    </RigidBody>
+  )
+}
 
 /** Big red building letter on a transparent plane, placed just off the middle of one facade near the roof. */
 function BuildingSign({ b, height }: { b: Building; height: number }) {
@@ -169,6 +254,7 @@ function BuildingMesh({ b, m }: { b: Building; m: Materials }) {
         </mesh>
       ))}
       {b.sign && <BuildingSign b={b} height={parts.height} />}
+      {b.doors?.map((d, i) => <DoorMesh key={`d${i}`} d={d} m={m} />)}
       {parts.fascia && <mesh geometry={parts.fascia} material={[m.roof, b.fascia === 'red' ? m.red : m.grey]} castShadow receiveShadow />}
       {parts.canopy && <mesh geometry={parts.canopy} material={[m.canopy, m.canopy]} castShadow receiveShadow />}
       {parts.canopyPosts.map(([x, z], i) => (
@@ -192,6 +278,7 @@ export function CampusBuildings() {
       {BUILDINGS.map((b) => (
         <BuildingMesh key={b.name} b={b} m={m} />
       ))}
+      <GapSteps m={m} />
       <Amphitheatre />
     </>
   )
