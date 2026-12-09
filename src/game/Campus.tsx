@@ -10,6 +10,7 @@ import { GenieMeca } from './GenieMeca'
 import { Ground } from './Ground'
 import { Lamps } from './Lamps'
 import { Parking } from './Parking'
+import { Scooters } from './Scooter'
 import { Vegetation } from './Vegetation'
 import { Walls } from './Walls'
 
@@ -36,6 +37,7 @@ export function Campus() {
       <Entrance />
       <Walls />
       <Parking />
+      <Scooters />
       <Vegetation />
       <Lamps />
     </>
