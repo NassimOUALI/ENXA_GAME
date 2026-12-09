@@ -22,6 +22,7 @@ type Building = {
   canopy?: boolean // floating roof on columns
   pilotis?: boolean // glass ground floor set back behind columns
   redPipe?: boolean // red vertical pipe on the south facade (Administration)
+  sign?: { text: string; side: 'north' | 'south' | 'east' | 'west' } // building letter near the top of one facade
 }
 
 const rect = (x1: number, y1: number, x2: number, y2: number): Px[] => [[x1, y1], [x2, y1], [x2, y2], [x1, y2]]
@@ -30,13 +31,13 @@ const BUILDINGS: Building[] = [
   {
     name: 'F (octagon, R+3)',
     footprint: [[165, 105], [255, 108], [300, 150], [300, 235], [258, 280], [165, 280], [146, 255], [146, 130]],
-    floors: 4, facade: 'louvers', fascia: 'red',
+    floors: 4, facade: 'louvers', fascia: 'red', sign: { text: 'F', side: 'east' },
   },
   { name: 'F-K link', footprint: rect(298, 150, 367, 210), floors: 3, facade: 'louvers', fascia: 'red' },
-  { name: 'K (R+2)', footprint: rect(365, 95, 535, 258), floors: 3, facade: 'louvers', fascia: 'red', canopy: true },
+  { name: 'K (R+2)', footprint: rect(365, 95, 535, 258), floors: 3, facade: 'louvers', fascia: 'red', canopy: true, sign: { text: 'K', side: 'south' } },
   { name: 'Buvette', footprint: rect(535, 100, 600, 215), floors: 3, facade: 'louvers', fascia: 'grey' },
   { name: 'H-F link', footprint: rect(165, 276, 245, 349), floors: 3, facade: 'louvers', fascia: 'red' },
-  { name: 'H (R+2)', footprint: rect(146, 345, 330, 540), floors: 3, facade: 'louvers', fascia: 'red', canopy: true },
+  { name: 'H (R+2)', footprint: rect(146, 345, 330, 540), floors: 3, facade: 'louvers', fascia: 'red', canopy: true, sign: { text: 'H', side: 'east' } },
   { name: 'Médiathèque', footprint: rect(146, 600, 330, 785), floors: 2, facade: 'glass', fascia: 'grey', canopy: true },
   { name: 'Administration west', footprint: rect(565, 685, 648, 755), floors: 4, facade: 'ribbon', canopy: true, pilotis: true, redPipe: true },
   { name: 'Administration link', footprint: rect(648, 700, 700, 740), floors: 2, facade: 'ribbon', fascia: 'grey' },
@@ -94,6 +95,40 @@ function useMaterials() {
 
 type Materials = ReturnType<typeof useMaterials>
 
+/** Big red building letter on a transparent plane, placed just off the middle of one facade near the roof. */
+function BuildingSign({ b, height }: { b: Building; height: number }) {
+  const { texture, position, rotation } = useMemo(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 256
+    const ctx = canvas.getContext('2d')!
+    ctx.fillStyle = COLORS.red
+    ctx.font = 'bold 220px Arial, sans-serif'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(b.sign!.text, 128, 140)
+    const texture = new THREE.CanvasTexture(canvas)
+    texture.colorSpace = THREE.SRGBColorSpace
+    const xs = b.footprint.map((p) => p[0])
+    const ys = b.footprint.map((p) => p[1])
+    const [x1, z1] = mapPixelToWorld(Math.min(...xs), Math.min(...ys))
+    const [x2, z2] = mapPixelToWorld(Math.max(...xs), Math.max(...ys))
+    const off = 0.06
+    const at = {
+      north: { position: [(x1 + x2) / 2, z1 - off], rotation: Math.PI },
+      south: { position: [(x1 + x2) / 2, z2 + off], rotation: 0 },
+      east: { position: [x2 + off, (z1 + z2) / 2], rotation: Math.PI / 2 },
+      west: { position: [x1 - off, (z1 + z2) / 2], rotation: -Math.PI / 2 },
+    }[b.sign!.side]
+    return { texture, position: at.position, rotation: at.rotation }
+  }, [b])
+  return (
+    <mesh position={[position[0], CURB_HEIGHT + height - 2, position[1]]} rotation-y={rotation}>
+      <planeGeometry args={[3, 3]} />
+      <meshStandardMaterial map={texture} transparent emissive={COLORS.red} emissiveIntensity={0.15} emissiveMap={texture} />
+    </mesh>
+  )
+}
+
 function BuildingMesh({ b, m }: { b: Building; m: Materials }) {
   const parts = useMemo(() => {
     const height = b.floors * FLOOR
@@ -132,6 +167,7 @@ function BuildingMesh({ b, m }: { b: Building; m: Materials }) {
           <cylinderGeometry args={[0.25, 0.25, FLOOR, 10]} />
         </mesh>
       ))}
+      {b.sign && <BuildingSign b={b} height={parts.height} />}
       {parts.fascia && <mesh geometry={parts.fascia} material={[m.roof, b.fascia === 'red' ? m.red : m.grey]} castShadow receiveShadow />}
       {parts.canopy && <mesh geometry={parts.canopy} material={[m.canopy, m.canopy]} castShadow receiveShadow />}
       {parts.canopyPosts.map(([x, z], i) => (
