@@ -11,8 +11,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "party": "partykit dev --port 1999",
-    "party:deploy": "partykit deploy"
+    "party": "wrangler dev",
+    "party:deploy": "wrangler deploy"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",
@@ -29,8 +29,9 @@
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.187.0",
     "@vitejs/plugin-react": "^6.3.1",
-    "partykit": "^0.0.115",
+    "partyserver": "^0.5.10",
     "typescript": "^7.0.2",
-    "vite": "^8.4.2"
+    "vite": "^8.4.2",
+    "wrangler": "^4.173.1"
   }
 }

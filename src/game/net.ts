@@ -4,11 +4,11 @@ import { create } from 'zustand'
 import type { CharacterAction } from './character/characters'
 import type { MapId } from './travel'
 
-// Co-op networking (2-4 players) through the PartyKit relay in party/index.ts.
+// Co-op networking (2-4 players) through the relay in party/index.ts (PartyServer on Cloudflare).
 // The host (the first player in the room) runs the enemies and the waves; everyone sends their own
 // position about 15 times a second. Other systems listen with onNet() and talk with send().
 
-const HOST = import.meta.env.VITE_PARTYKIT_HOST || `${location.hostname}:1999`
+const HOST = import.meta.env.VITE_PARTYKIT_HOST || `${location.hostname}:8787`
 export const MAX_PLAYERS = 4
 /** Shirt colours for the other players (yours is always green) */
 export const LOOKS = 3
@@ -70,7 +70,7 @@ export function connect(room: string, name: string) {
   disconnect()
   profile = { name, look: Math.floor(Math.random() * LOOKS) }
   useNet.setState({ status: 'connecting', room, id: null, host: null, players: {} })
-  const ws = new PartySocket({ host: HOST, room: room.toLowerCase() })
+  const ws = new PartySocket({ host: HOST, party: 'coop-room', room: room.toLowerCase() })
   socket = ws
   ws.addEventListener('open', () => send({ t: 'hello', profile }))
   ws.addEventListener('close', () => {

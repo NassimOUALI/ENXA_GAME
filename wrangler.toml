@@ -1,0 +1,13 @@
+# The co-op server (party/index.ts) on Cloudflare Workers.
+# npm run party = local server on port 8787; npm run party:deploy = put it online.
+name = "ensa-coop"
+main = "party/index.ts"
+compatibility_date = "2026-11-01"
+
+[[durable_objects.bindings]]
+name = "CoopRoom"
+class_name = "CoopRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["CoopRoom"]

@@ -34,5 +34,7 @@ assets/raw/
 # Copied from docs/03_items.json by `npm run items` (runs before dev and build)
 public/data/items.json
 
-# PartyKit local dev build
+# Local server build folders
 .partykit/
+.wrangler/
+party/worker-configuration.d.ts
