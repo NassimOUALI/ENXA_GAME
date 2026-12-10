@@ -45,15 +45,16 @@ export const PLAYER_SPAWN = (() => {
 
 /** Where enemies appear, and where PvP players respawn (map pixels): open ground round the courtyard and the gate */
 export const SPAWN_POINTS: [number, number][] = [
-  [470, 400],
-  [420, 330],
-  [330, 420],
-  [470, 450],
-  [482, 760],
-  [600, 780],
-  [430, 702],
-  [250, 585],
-  [140, 500],
-  [580, 112],
-  [670, 160],
+  // each one checked in the game: open ground with at least 8 m clear all round (no roof, wall or planter)
+  [490, 480], // courtyard, middle
+  [530, 640], // courtyard, south
+  [330, 320], // courtyard, by the H-F link
+  [690, 360], // between the espace amphi and K
+  [630, 260], // south of K
+  [250, 80], // back road, west
+  [450, 80], // back road, middle
+  [770, 180], // back parking
+  [870, 400], // east lane
+  [850, 700], // east lane, south
+  [710, 780], // south strip, east
 ]
