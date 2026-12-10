@@ -1,0 +1,107 @@
+import { useAnimations, useGLTF } from '@react-three/drei'
+import { useFrame } from '@react-three/fiber'
+import { Component, Suspense, useEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
+import * as THREE from 'three'
+import { clone } from 'three/addons/utils/SkeletonUtils.js'
+import { CHARACTERS, type CharacterAction, type CharacterDef, type CharacterId } from './characters'
+
+type Props = {
+  id: CharacterId
+  /** Current action, read every frame (a ref, so moving never re-renders React). */
+  action: RefObject<CharacterAction>
+  /** Shown while the model loads, or if its file is missing. */
+  fallback?: ReactNode
+}
+
+/**
+ * A rigged, animated character from the CHARACTERS list. Feet at y = 0, facing +z.
+ * Each instance gets its own copy of the skeleton, so the same model can appear many times.
+ */
+export function Character({ id, action, fallback = null }: Props) {
+  return (
+    <LoadBoundary fallback={fallback}>
+      <Suspense fallback={fallback}>
+        <CharacterModel def={CHARACTERS[id]} action={action} />
+      </Suspense>
+    </LoadBoundary>
+  )
+}
+
+function CharacterModel({ def, action }: { def: CharacterDef; action: RefObject<CharacterAction> }) {
+  const { scene, animations } = useGLTF(def.url)
+  const root = useRef<THREE.Group>(null)
+
+  // Own copy of the model, scaled to the wanted height with the feet on y = 0
+  const model = useMemo(() => {
+    const copy = clone(scene)
+    copy.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) {
+        o.castShadow = true
+        o.receiveShadow = true
+        o.frustumCulled = false // skinned meshes move outside their bind-pose bounds
+      }
+    })
+    const box = new THREE.Box3().setFromObject(copy)
+    const scale = def.height / (box.max.y - box.min.y || 1)
+    copy.scale.setScalar(scale)
+    copy.position.y = -box.min.y * scale
+    return copy
+  }, [scene, def.height])
+
+  const { actions } = useAnimations(animations, root)
+
+  // Action name -> clip name in this model
+  const clipFor = useMemo(() => {
+    const names = animations.map((a) => a.name)
+    const short = (n: string) => n.split('|').pop()!.toLowerCase()
+    const find = (wanted: string[]) => {
+      for (const w of wanted) {
+        const exact = names.find((n) => short(n) === w)
+        if (exact) return exact
+      }
+      for (const w of wanted) {
+        const partial = names.find((n) => short(n).includes(w))
+        if (partial) return partial
+      }
+      return undefined
+    }
+    const map = {} as Record<CharacterAction, string | undefined>
+    for (const a of Object.keys(def.clips) as CharacterAction[]) map[a] = find(def.clips[a])
+    if (import.meta.env.DEV) console.info('[Character]', def.url, 'clips:', names, 'using:', map)
+    return map
+  }, [animations, def])
+
+  const playing = useRef<THREE.AnimationAction | null>(null)
+  useEffect(() => () => {
+    playing.current?.stop()
+  }, [])
+
+  useFrame(() => {
+    const name = clipFor[action.current ?? 'idle'] ?? clipFor.idle
+    const next = name ? actions[name] : null
+    if (!next || next === playing.current) return
+    next.reset().setEffectiveWeight(1).fadeIn(0.2).play()
+    playing.current?.fadeOut(0.2)
+    playing.current = next
+  })
+
+  return (
+    <group ref={root}>
+      <primitive object={model} />
+    </group>
+  )
+}
+
+/** Shows the fallback instead of crashing the scene when a model file is missing or broken. */
+class LoadBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false }
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+  componentDidCatch(error: unknown) {
+    console.warn('[Character] model failed to load, showing the placeholder:', error)
+  }
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children
+  }
+}

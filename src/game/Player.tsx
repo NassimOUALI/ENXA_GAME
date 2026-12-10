@@ -5,6 +5,8 @@ import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 import { PLAYER, PLAYER_SPAWN, START_YAW, TOP_VIEW } from './constants'
 import type { Control } from './controls'
+import { Character } from './character/Character'
+import type { CharacterAction } from './character/characters'
 import { useTravel } from './travel'
 
 /** Shared, mutable player position (read by the sun, later by the minimap and enemies). Not React state on purpose. */
@@ -23,6 +25,7 @@ const SETTLE_FRAMES = 10
 export function Player() {
   const body = useRef<RapierRigidBody>(null)
   const visual = useRef<THREE.Group>(null)
+  const action = useRef<CharacterAction>('idle')
   const orbit = useRef({ yaw: START_YAW, pitch: 0.35, distance: 6 })
   const cameraFollow = useRef({
     anchor: new THREE.Vector3(PLAYER_SPAWN[0], PLAYER_SPAWN[1] + 0.8, PLAYER_SPAWN[2]),
@@ -112,7 +115,9 @@ export function Player() {
 
     const vel = rb.linvel()
     let vy = vel.y
-    if (jump && isGrounded(rb)) vy = PLAYER.jumpVelocity
+    const grounded = isGrounded(rb)
+    if (jump && grounded) vy = PLAYER.jumpVelocity
+    action.current = !grounded && !a.settling ? 'jump' : _move.lengthSq() === 0 ? 'idle' : sprint ? 'run' : 'walk'
     rb.setLinvel({ x: _move.x, y: vy, z: _move.z }, true)
 
     // Fell off the world: respawn
@@ -190,17 +195,28 @@ export function Player() {
   return (
     <RigidBody ref={body} position={PLAYER_SPAWN} colliders={false} enabledRotations={[false, false, false]} friction={0} canSleep={false}>
       <CapsuleCollider args={[PLAYER.halfHeight, PLAYER.radius]} />
-      {/* Placeholder body until the real character model arrives */}
       <group ref={visual}>
-        <mesh castShadow>
-          <capsuleGeometry args={[PLAYER.radius, PLAYER.halfHeight * 2, 8, 16]} />
-          <meshStandardMaterial color="#2f6fdf" />
-        </mesh>
-        <mesh position={[0, 0.45, PLAYER.radius]} castShadow>
-          <boxGeometry args={[0.25, 0.12, 0.15]} />
-          <meshStandardMaterial color="#ffd23f" />
-        </mesh>
+        <group position-y={-(PLAYER.halfHeight + PLAYER.radius)}>
+          <Character id="student-male" action={action} fallback={<Placeholder />} />
+        </group>
       </group>
     </RigidBody>
+  )
+}
+
+/** Capsule shown until the character model is in public/models/characters/. Feet at y = 0. */
+function Placeholder() {
+  const centre = PLAYER.halfHeight + PLAYER.radius
+  return (
+    <group position-y={centre}>
+      <mesh castShadow>
+        <capsuleGeometry args={[PLAYER.radius, PLAYER.halfHeight * 2, 8, 16]} />
+        <meshStandardMaterial color="#2f6fdf" />
+      </mesh>
+      <mesh position={[0, 0.45, PLAYER.radius]} castShadow>
+        <boxGeometry args={[0.25, 0.12, 0.15]} />
+        <meshStandardMaterial color="#ffd23f" />
+      </mesh>
+    </group>
   )
 }
