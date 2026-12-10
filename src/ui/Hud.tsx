@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useCombat } from '../game/combat'
+import { useComputer } from '../game/computer'
 
 export function Hud() {
+  const atComputer = useComputer((c) => c.active)
   const hp = useCombat((s) => s.hp)
   const maxHp = useCombat((s) => s.maxHp)
   const hurtAt = useCombat((s) => s.hurtAt)
@@ -35,7 +37,7 @@ export function Hud() {
           transition: 'opacity 0.25s',
         }}
       />
-      <div
+      {!atComputer && <div
         style={{
           position: 'fixed',
           left: 16,
@@ -51,7 +53,7 @@ export function Hud() {
         Click to control the camera · Esc to release
         <br />
         ZQSD / WASD move · Shift sprint · Space jump · Left click punch · Wheel zoom
-      </div>
+      </div>}
     </>
   )
 }

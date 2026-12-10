@@ -1,8 +1,11 @@
-import { Instance, Instances } from '@react-three/drei'
+import { Html, Instance, Instances } from '@react-three/drei'
+import { useFrame, useThree } from '@react-three/fiber'
 import { CuboidCollider, CylinderCollider, RigidBody } from '@react-three/rapier'
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { useComputer } from './computer'
+import { playerPosition } from './Player'
 import { TravelZone } from './TravelZone'
 import { LIBRARY_EXIT_MARKER, TO_CAMPUS } from './travel'
 
@@ -398,10 +401,64 @@ function StudyTables({ a }: { a: Assets }) {
   )
 }
 
-/** Open laptop on the table nearest the entrance (the photo's foreground). */
+/** Open laptop on the table nearest the entrance (the photo's foreground). Press E next to it to
+ *  sit down: the camera zooms onto the screen and the page shows its desktop (ComputerScreen). */
+const _v = new THREE.Vector3()
+const _n = new THREE.Vector3()
+const SCREEN = { w: 0.33, h: 0.2 }
 function Laptop({ m }: { m: M }) {
+  const root = useRef<THREE.Group>(null)
+  const screen = useRef<THREE.Mesh>(null)
+  const [near, setNear] = useState(false)
+  const nearRef = useRef(false)
+  const active = useComputer((s) => s.active)
+  const { camera, size } = useThree()
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== 'KeyE' || e.repeat || !nearRef.current || useComputer.getState().active || !screen.current) return
+      // Look straight at the screen from close enough that it fills most of the view
+      const target = screen.current.getWorldPosition(new THREE.Vector3())
+      _n.set(0, 0, 1).applyQuaternion(screen.current.getWorldQuaternion(new THREE.Quaternion()))
+      const fov = THREE.MathUtils.degToRad((camera as THREE.PerspectiveCamera).fov)
+      const dist = SCREEN.h / 2 / (0.72 * Math.tan(fov / 2))
+      useComputer.getState().open({ pos: target.clone().addScaledVector(_n, dist), target })
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [camera])
+
+  useFrame(() => {
+    if (!root.current) return
+    root.current.getWorldPosition(_v)
+    const isNear = Math.hypot(playerPosition.x - _v.x, playerPosition.z - _v.z) < 1.6 && Math.abs(playerPosition.y - _v.y) < 2
+    if (isNear !== nearRef.current) {
+      nearRef.current = isNear
+      setNear(isNear)
+    }
+    // While sitting at it, tell the page where the screen is (its corners, projected)
+    const pc = useComputer.getState()
+    if (!pc.active || !screen.current || !pc.view || camera.position.distanceTo(pc.view.pos) > 0.02) return
+    let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity
+    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      _v.set((sx * SCREEN.w) / 2, (sy * SCREEN.h) / 2, 0)
+      screen.current.localToWorld(_v).project(camera)
+      const px = ((_v.x + 1) / 2) * size.width
+      const py = ((1 - _v.y) / 2) * size.height
+      x1 = Math.min(x1, px); x2 = Math.max(x2, px); y1 = Math.min(y1, py); y2 = Math.max(y2, py)
+    }
+    pc.setRect({ left: x1, top: y1, width: x2 - x1, height: y2 - y1 })
+  })
+
   return (
-    <group position={[TABLE_X[2] + 1.6, TABLE.height + 0.002, TABLE_Z[1] + 0.15]} rotation-y={-0.2}>
+    <group ref={root} position={[TABLE_X[2] + 1.6, TABLE.height + 0.002, TABLE_Z[1] + 0.15]} rotation-y={-0.2}>
+      {near && !active && (
+        <Html position={[0, 0.4, 0]} center zIndexRange={[10, 0]}>
+          <div style={{ whiteSpace: 'nowrap', padding: '4px 10px', borderRadius: 6, background: 'rgba(20,20,20,0.78)', color: '#fff', font: '600 13px Segoe UI, Arial, sans-serif' }}>
+            <b style={{ background: '#fff', color: '#111', borderRadius: 3, padding: '0 5px', marginRight: 6 }}>E</b>Utiliser l'ordinateur
+          </div>
+        </Html>
+      )}
       <mesh position={[0, 0.01, 0]} material={m.laptop} castShadow>
         <boxGeometry args={[0.36, 0.02, 0.25]} />
       </mesh>
@@ -409,7 +466,7 @@ function Laptop({ m }: { m: M }) {
         <mesh position={[0, 0.115, 0]} material={m.laptop} castShadow>
           <boxGeometry args={[0.36, 0.23, 0.01]} />
         </mesh>
-        <mesh position={[0, 0.115, 0.006]} material={m.screen}>
+        <mesh ref={screen} position={[0, 0.115, 0.006]} material={m.screen}>
           <planeGeometry args={[0.33, 0.2]} />
         </mesh>
       </group>

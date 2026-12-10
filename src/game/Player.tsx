@@ -1,3 +1,4 @@
+import { useComputer } from './computer'
 import { useKeyboardControls } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
 import { CapsuleCollider, RigidBody, useRapier, type RapierRigidBody } from '@react-three/rapier'
@@ -41,6 +42,7 @@ export function Player() {
   const action = useRef<CharacterAction>('idle')
   const punch = useRef({ until: 0, requested: false, landed: true })
   const pull = useRef({ t: 0, active: false })
+  const pcLook = useRef({ active: false, look: new THREE.Vector3() })
   const orbit = useRef({ yaw: START_YAW, pitch: 0.35, distance: 6 })
   const cameraFollow = useRef({
     anchor: new THREE.Vector3(PLAYER_SPAWN[0], PLAYER_SPAWN[1] + 0.8, PLAYER_SPAWN[2]),
@@ -59,7 +61,9 @@ export function Player() {
   // Mouse look: click the canvas to lock the pointer, Esc to release. Wheel = zoom.
   useEffect(() => {
     const canvas = gl.domElement
-    const lock = () => canvas.requestPointerLock()
+    const lock = () => {
+      if (!useComputer.getState().active) canvas.requestPointerLock()
+    }
     const onMove = (e: MouseEvent) => {
       if (document.pointerLockElement !== canvas) return
       const o = orbit.current
@@ -145,7 +149,8 @@ export function Player() {
 
     // No walking while the screen fades or loads, or during a scripted moment
     const keys = getKeys()
-    const frozen = travel.phase !== 'idle' || a.settling || !!playerScript.pull || now < playerScript.frozenUntil
+    const pc = useComputer.getState()
+    const frozen = travel.phase !== 'idle' || a.settling || !!playerScript.pull || now < playerScript.frozenUntil || pc.active
     const { forward, back, left, right, sprint, jump } = frozen
       ? { forward: false, back: false, left: false, right: false, sprint: false, jump: false }
       : keys
@@ -204,6 +209,22 @@ export function Player() {
       camera.lookAt(0, 0, 0)
       return
     }
+
+    // Sitting at a computer: glide onto its screen, then hold still
+    const follow0 = cameraFollow.current
+    if (pc.view) {
+      if (!pcLook.current.active) {
+        pcLook.current.active = true
+        pcLook.current.look.copy(follow0.anchor)
+      }
+      const k = 1 - Math.exp(-6 * dt)
+      camera.position.lerp(pc.view.pos, k)
+      if (camera.position.distanceTo(pc.view.pos) < 0.015) camera.position.copy(pc.view.pos)
+      pcLook.current.look.lerp(pc.view.target, k)
+      camera.lookAt(pcLook.current.look)
+      return
+    }
+    pcLook.current.active = false
 
     // Follow the interpolated render pose, not the discrete physics position.
     // Position and aim share one smoothed anchor so small steps don't jerk the view.

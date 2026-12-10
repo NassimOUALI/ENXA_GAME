@@ -8,6 +8,7 @@ import { keyMap } from './game/controls'
 import { Player } from './game/Player'
 import { Sun } from './game/Sun'
 import { useTravel } from './game/travel'
+import { ComputerScreen } from './ui/ComputerScreen'
 import { Hud } from './ui/Hud'
 import { LoadingScreen } from './ui/LoadingScreen'
 
@@ -41,6 +42,7 @@ export default function App() {
         {import.meta.env.DEV && <DevRenderer />}
       </Canvas>
       <Hud />
+      <ComputerScreen />
       <LoadingScreen />
     </KeyboardControls>
   )
