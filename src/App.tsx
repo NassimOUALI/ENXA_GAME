@@ -7,10 +7,12 @@ import { TOP_VIEW } from './game/constants'
 import { keyMap } from './game/controls'
 import { Player } from './game/Player'
 import { Sun } from './game/Sun'
+import { IS_TOUCH } from './game/touch'
 import { useTravel } from './game/travel'
 import { ComputerScreen } from './ui/ComputerScreen'
 import { Hud } from './ui/Hud'
 import { LoadingScreen } from './ui/LoadingScreen'
+import { TouchControls } from './ui/TouchControls'
 
 // Interior maps load only when the player first goes in
 const Library = lazy(() => import('./game/Library').then((m) => ({ default: m.Library })))
@@ -24,7 +26,7 @@ export default function App() {
   const map = useTravel((s) => s.map)
   return (
     <KeyboardControls map={keyMap}>
-      <Canvas shadows camera={{ fov: 60, near: 0.1, far: 1000 }}>
+      <Canvas shadows dpr={IS_TOUCH ? [1, 1.5] : [1, 2]} camera={{ fov: 60, near: 0.1, far: 1000 }}>
         {map === 'campus' && (
           <>
             <Sky sunPosition={[40, 100, 60]} />
@@ -43,6 +45,7 @@ export default function App() {
       </Canvas>
       <Hud />
       <ComputerScreen />
+      <TouchControls />
       <LoadingScreen />
     </KeyboardControls>
   )

@@ -1,2 +1,4 @@
 html, body, #root { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #000; }
+/* Phones: no page scroll, pinch zoom or text selection while playing */
+html, body, canvas { touch-action: none; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 body { font-family: system-ui, sans-serif; color: #fff; }

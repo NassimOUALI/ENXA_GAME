@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useCombat } from '../game/combat'
+import { IS_TOUCH } from '../game/touch'
 import { useComputer } from '../game/computer'
 
 export function Hud() {
@@ -37,7 +38,7 @@ export function Hud() {
           transition: 'opacity 0.25s',
         }}
       />
-      {!atComputer && <div
+      {!atComputer && !IS_TOUCH && <div
         style={{
           position: 'fixed',
           left: 16,

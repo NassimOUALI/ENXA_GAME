@@ -9,6 +9,7 @@ import type { Control } from './controls'
 import { Character } from './character/Character'
 import type { CharacterAction } from './character/characters'
 import { PLAYER_STATS, strike, useCombat } from './combat'
+import { TOUCH_RUN_AT, touchInput } from './touch'
 import { useTravel } from './travel'
 
 /** Shared, mutable player position (read by the sun, later by the minimap and enemies). Not React state on purpose. */
@@ -151,20 +152,34 @@ export function Player() {
 
     // No walking while the screen fades or loads, or during a scripted moment
     const keys = getKeys()
+    // Phone: camera drag since the last frame
+    if (touchInput.lookX || touchInput.lookY) {
+      const o = orbit.current
+      o.yaw -= touchInput.lookX * CAMERA.sensitivity * 1.6
+      o.pitch = THREE.MathUtils.clamp(o.pitch + touchInput.lookY * CAMERA.sensitivity * 1.6, CAMERA.minPitch, CAMERA.maxPitch)
+      touchInput.lookX = touchInput.lookY = 0
+    }
+    if (touchInput.punch) {
+      punch.current.requested = true
+      touchInput.punch = false
+    }
+    const stick = Math.min(1, Math.hypot(touchInput.moveX, touchInput.moveY))
     const pc = useComputer.getState()
     const frozen = travel.phase !== 'idle' || a.settling || !!playerScript.pull || now < playerScript.frozenUntil || pc.active
     const { forward, back, left, right, sprint, jump } = frozen
       ? { forward: false, back: false, left: false, right: false, sprint: false, jump: false }
-      : keys
+      : { ...keys, sprint: keys.sprint || stick >= TOUCH_RUN_AT, jump: keys.jump || touchInput.jump }
     const { yaw, pitch, distance } = orbit.current
 
     // Movement relative to the camera direction
-    const fwd = Number(forward) - Number(back)
-    const side = Number(right) - Number(left)
+    // Keyboard, or the phone joystick (analog: a light push walks slowly)
+    const useStick = stick > 0.15 && !frozen
+    const fwd = useStick ? touchInput.moveY / stick : Number(forward) - Number(back)
+    const side = useStick ? touchInput.moveX / stick : Number(right) - Number(left)
     const sin = Math.sin(yaw)
     const cos = Math.cos(yaw)
     _move.set(-sin * fwd + cos * side, 0, -cos * fwd - sin * side)
-    if (_move.lengthSq() > 0) _move.normalize().multiplyScalar(walkSpeed * (sprint ? PLAYER.sprintMultiplier : 1))
+    if (_move.lengthSq() > 0) _move.normalize().multiplyScalar(walkSpeed * (sprint ? PLAYER.sprintMultiplier : useStick ? Math.max(0.4, stick) : 1))
     // Punch: one at a time, standing still while it plays
     const pu = punch.current
     if (pu.requested && !frozen && now >= pu.until) {
