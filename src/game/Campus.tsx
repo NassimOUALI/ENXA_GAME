@@ -5,12 +5,13 @@ import mapUrl from '../../assets/ENSA_MAP.png'
 import { Bikes } from './Bikes'
 import { Cafeteria } from './Cafeteria'
 import { CampusBuildings } from './CampusBuildings'
-import { MAP_SIZE } from './constants'
+import { CURB_HEIGHT, MAP_SIZE, mapPixelToWorld } from './constants'
 import { Entrance } from './Entrance'
 import { GenieMeca } from './GenieMeca'
 import { Ground } from './Ground'
 import { Lamps } from './Lamps'
 import { MediathequeCorner, MediathequeEntrance } from './MediathequeEntrance'
+import { Enemy } from './Enemy'
 import { Parking } from './Parking'
 import { Polo } from './Polo'
 import { Scooters } from './Scooter'
@@ -20,6 +21,12 @@ import { Vegetation } from './Vegetation'
 import { Walls } from './Walls'
 
 /** Satellite map at real scale as the base layer, with the modelled ground and parking on top. */
+const GRADED_SPAWNS: [number, number][] = [
+  [482, 760], // path between the two planters behind the gate
+  [600, 780],
+  [430, 702],
+]
+
 export function Campus() {
   const map = useTexture(mapUrl)
   map.colorSpace = THREE.SRGBColorSpace
@@ -45,6 +52,11 @@ export function Campus() {
       <Walls />
       <Parking />
       <Polo />
+      {/* Tutorial fight: the first Graded students, just inside the gate */}
+      {GRADED_SPAWNS.map((px, i) => {
+        const [x, z] = mapPixelToWorld(...px)
+        return <Enemy key={i} type="graded" spawn={[x, CURB_HEIGHT + 1.1, z]} />
+      })}
       <Scooters />
       <Bikes />
       <Vegetation />

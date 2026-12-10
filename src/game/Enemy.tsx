@@ -1,0 +1,171 @@
+import { useFrame } from '@react-three/fiber'
+import { CapsuleCollider, RigidBody, type RapierRigidBody } from '@react-three/rapier'
+import { useEffect, useMemo, useRef } from 'react'
+import * as THREE from 'three'
+import { Character } from './character/Character'
+import type { CharacterAction, CharacterId } from './character/characters'
+import { targets, useCombat, type Target } from './combat'
+import { PLAYER } from './constants'
+import { playerPosition } from './Player'
+
+// A melee enemy: waits until the student comes close, chases them, punches when in reach,
+// takes the student's punches, dies, and comes back after a while. Built on the shared Character,
+// so every enemy type is just a model + stats (see ENEMY_TYPES).
+
+export type EnemyType = {
+  model: CharacterId
+  hp: number
+  attack: number
+  speed: number // m/s when chasing
+  sight: number // m: starts chasing when the student is this close
+  materials?: Parameters<typeof Character>[0]['materials']
+}
+
+export const ENEMY_TYPES = {
+  // The Graded: students turned compliant by the Director, eyes glowing grid-blue (02_STORY.md)
+  graded: {
+    model: 'man-casual',
+    hp: 40,
+    attack: 10,
+    speed: 3.4,
+    sight: 14,
+    materials: { Eyes: { color: '#7fd0ff', emissive: '#3fa9ff', emissiveIntensity: 4 } },
+  },
+} satisfies Record<string, EnemyType>
+
+const REACH = 1.4 // m: stops and punches from here
+const PUNCH_TIME = 0.85
+const PUNCH_IMPACT = 0.35
+const COOLDOWN = 1.3 // s between punches
+const STAGGER = 0.45 // s stunned after being hit
+const RESPAWN = 20 // s after dying
+const CENTRE = PLAYER.halfHeight + PLAYER.radius
+
+const _to = new THREE.Vector3()
+const _q = new THREE.Quaternion()
+
+export function Enemy({ type, spawn }: { type: keyof typeof ENEMY_TYPES; spawn: [number, number, number] }) {
+  const def: EnemyType = ENEMY_TYPES[type]
+  const body = useRef<RapierRigidBody>(null)
+  const visual = useRef<THREE.Group>(null)
+  const bar = useRef<THREE.Group>(null)
+  const fill = useRef<THREE.Mesh>(null)
+  const action = useRef<CharacterAction>('idle')
+  const s = useRef({ hp: def.hp, punchAt: -Infinity, landed: true, nextPunch: 0, staggerUntil: 0, knock: new THREE.Vector3(), diedAt: -Infinity })
+
+  // Hittable by the student while alive
+  const target = useMemo<Target>(
+    () => ({
+      position: new THREE.Vector3(...spawn),
+      hit: (damage, from) => {
+        const st = s.current
+        if (st.hp <= 0) return
+        const now = performance.now() / 1000
+        st.hp = Math.max(0, st.hp - damage)
+        st.staggerUntil = now + STAGGER
+        st.punchAt = -Infinity // a hit interrupts his punch
+        st.knock.subVectors(target.position, from).setY(0).normalize().multiplyScalar(5)
+        if (st.hp === 0) {
+          st.diedAt = now
+          targets.delete(target)
+        }
+      },
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  )
+  useEffect(() => {
+    targets.add(target)
+    return () => void targets.delete(target)
+  }, [target])
+
+  useFrame(({ camera }, dt) => {
+    const rb = body.current
+    if (!rb) return
+    const st = s.current
+    const now = performance.now() / 1000
+    const t = rb.translation()
+    target.position.set(t.x, t.y, t.z)
+    const v = rb.linvel()
+
+    // Dead: lie there, then come back at the spawn point
+    if (st.hp <= 0) {
+      action.current = 'death'
+      rb.setLinvel({ x: 0, y: v.y, z: 0 }, true)
+      if (bar.current) bar.current.visible = false
+      if (now - st.diedAt > RESPAWN) {
+        st.hp = def.hp
+        rb.setTranslation({ x: spawn[0], y: spawn[1], z: spawn[2] }, true)
+        targets.add(target)
+      }
+      return
+    }
+
+    _to.subVectors(playerPosition, target.position).setY(0)
+    const dist = _to.length()
+    const sameLevel = Math.abs(playerPosition.y - t.y) < 1.5
+    const punching = now - st.punchAt < PUNCH_TIME
+    const staggered = now < st.staggerUntil
+    let vx = 0
+    let vz = 0
+
+    if (staggered) {
+      // Knocked back a little, slowing down
+      vx = st.knock.x
+      vz = st.knock.z
+      st.knock.multiplyScalar(Math.exp(-10 * dt))
+    } else if (punching) {
+      // Land the punch if the student is still in reach
+      if (!st.landed && now - st.punchAt >= PUNCH_IMPACT) {
+        st.landed = true
+        if (dist < REACH + 0.4 && sameLevel) useCombat.getState().hurt(def.attack)
+      }
+    } else if (dist < REACH && sameLevel) {
+      if (now >= st.nextPunch) {
+        st.punchAt = now
+        st.landed = false
+        st.nextPunch = now + COOLDOWN
+      }
+    } else if (dist < def.sight && sameLevel) {
+      _to.divideScalar(dist || 1)
+      vx = _to.x * def.speed
+      vz = _to.z * def.speed
+    }
+    rb.setLinvel({ x: vx, y: v.y, z: vz }, true)
+
+    // Face the student while engaged
+    if (visual.current && dist < def.sight && sameLevel && dist > 0.01) {
+      _q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, Math.atan2(playerPosition.x - t.x, playerPosition.z - t.z))
+      visual.current.quaternion.slerp(_q, 1 - Math.exp(-10 * dt))
+    }
+    action.current = now - st.punchAt < PUNCH_TIME ? 'punch' : Math.hypot(vx, vz) > 0.5 && !staggered ? (def.speed > 4 ? 'run' : 'walk') : 'idle'
+
+    // Health bar over the head, facing the camera, only once hurt
+    if (bar.current && fill.current) {
+      bar.current.visible = st.hp < def.hp
+      bar.current.quaternion.copy(camera.quaternion)
+      const f = st.hp / def.hp
+      fill.current.scale.x = Math.max(0.001, f)
+      fill.current.position.x = -(1 - f) * 0.4
+    }
+  })
+
+  return (
+    <RigidBody ref={body} position={spawn} colliders={false} enabledRotations={[false, false, false]} friction={0} canSleep={false}>
+      <CapsuleCollider args={[PLAYER.halfHeight, PLAYER.radius]} />
+      <group ref={visual} position-y={-CENTRE}>
+        <Character id={def.model} action={action} materials={def.materials} />
+      </group>
+      <group ref={bar} position-y={CENTRE + 0.12} visible={false}>
+        <mesh>
+          <planeGeometry args={[0.84, 0.1]} />
+          <meshBasicMaterial color="#1a1a1a" depthTest={false} transparent opacity={0.7} />
+        </mesh>
+        <mesh ref={fill} position-z={0.001}>
+          <planeGeometry args={[0.8, 0.07]} />
+          <meshBasicMaterial color="#e0413a" depthTest={false} transparent />
+        </mesh>
+      </group>
+    </RigidBody>
+  )
+}

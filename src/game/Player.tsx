@@ -7,6 +7,7 @@ import { PLAYER, PLAYER_SPAWN, START_YAW, TOP_VIEW } from './constants'
 import type { Control } from './controls'
 import { Character } from './character/Character'
 import type { CharacterAction } from './character/characters'
+import { PLAYER_STATS, strike, useCombat } from './combat'
 import { useTravel } from './travel'
 
 /** Shared, mutable player position (read by the sun, later by the minimap and enemies). Not React state on purpose. */
@@ -22,6 +23,7 @@ const _q = new THREE.Quaternion()
 const CAMERA_CLEARANCE = 0.25
 const SETTLE_FRAMES = 10
 const PUNCH_TIME = 0.85 // s, length of the punch animation; no walking meanwhile
+const PUNCH_IMPACT = 0.3 // s into the punch when the fist lands
 
 /**
  * Lets other systems take over the player for a scripted moment: slide them to a spot (gravity
@@ -37,7 +39,7 @@ export function Player() {
   const body = useRef<RapierRigidBody>(null)
   const visual = useRef<THREE.Group>(null)
   const action = useRef<CharacterAction>('idle')
-  const punch = useRef({ until: 0, requested: false })
+  const punch = useRef({ until: 0, requested: false, landed: true })
   const pull = useRef({ t: 0, active: false })
   const orbit = useRef({ yaw: START_YAW, pitch: 0.35, distance: 6 })
   const cameraFollow = useRef({
@@ -158,9 +160,17 @@ export function Player() {
     if (_move.lengthSq() > 0) _move.normalize().multiplyScalar(walkSpeed * (sprint ? PLAYER.sprintMultiplier : 1))
     // Punch: one at a time, standing still while it plays
     const pu = punch.current
-    if (pu.requested && !frozen && now >= pu.until) pu.until = now + PUNCH_TIME
+    if (pu.requested && !frozen && now >= pu.until) {
+      pu.until = now + PUNCH_TIME
+      pu.landed = false
+    }
     pu.requested = false
     const punching = now < pu.until
+    if (punching && !pu.landed && now >= pu.until - PUNCH_TIME + PUNCH_IMPACT && visual.current) {
+      pu.landed = true
+      const t = rb.translation()
+      strike(_dir.set(t.x, t.y, t.z), new THREE.Vector3(0, 0, 1).applyQuaternion(visual.current.quaternion), PLAYER_STATS.attack)
+    }
     if (punching) _move.set(0, 0, 0)
 
     const vel = rb.linvel()
@@ -170,9 +180,11 @@ export function Player() {
     action.current = punching ? 'punch' : !grounded && !a.settling && !sp ? 'jump' : _move.lengthSq() === 0 ? 'idle' : sprint ? 'run' : 'walk'
     if (!sp) rb.setLinvel({ x: _move.x, y: vy, z: _move.z }, true)
 
-    // Fell off the world: respawn
+    // Fell off the world, or knocked out: back to the spawn point with full health
     const p = rb.translation()
-    const respawning = p.y < -20
+    const knockedOut = useCombat.getState().hp <= 0
+    if (knockedOut) useCombat.getState().reset()
+    const respawning = p.y < -20 || knockedOut
     const spawn = travel.arrival?.position ?? PLAYER_SPAWN
     if (respawning) {
       rb.setTranslation({ x: spawn[0], y: spawn[1], z: spawn[2] }, true)

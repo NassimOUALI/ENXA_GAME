@@ -11,6 +11,8 @@ type Props = {
   action: RefObject<CharacterAction>
   /** Shown while the model loads, or if its file is missing. */
   fallback?: ReactNode
+  /** Per-material changes for this copy only, by material name (e.g. glowing eyes on enemies). */
+  materials?: Record<string, { color?: string; emissive?: string; emissiveIntensity?: number }>
   /** Called every frame after the animation is applied: adjust bones here for gestures. */
   onFrame?: (model: THREE.Object3D, dt: number) => void
 }
@@ -19,17 +21,17 @@ type Props = {
  * A rigged, animated character from the CHARACTERS list. Feet at y = 0, facing +z.
  * Each instance gets its own copy of the skeleton, so the same model can appear many times.
  */
-export function Character({ id, action, fallback = null, onFrame }: Props) {
+export function Character({ id, action, fallback = null, onFrame, materials }: Props) {
   return (
     <LoadBoundary fallback={fallback}>
       <Suspense fallback={fallback}>
-        <CharacterModel def={CHARACTERS[id]} action={action} onFrame={onFrame} />
+        <CharacterModel def={CHARACTERS[id]} action={action} onFrame={onFrame} materials={materials} />
       </Suspense>
     </LoadBoundary>
   )
 }
 
-function CharacterModel({ def, action, onFrame }: { def: CharacterDef; action: RefObject<CharacterAction>; onFrame?: Props['onFrame'] }) {
+function CharacterModel({ def, action, onFrame, materials }: { def: CharacterDef; action: RefObject<CharacterAction>; onFrame?: Props['onFrame']; materials?: Props['materials'] }) {
   const { scene, animations } = useGLTF(def.url)
   const root = useRef<THREE.Group>(null)
 
@@ -41,6 +43,19 @@ function CharacterModel({ def, action, onFrame }: { def: CharacterDef; action: R
         o.castShadow = true
         o.receiveShadow = true
         o.frustumCulled = false // skinned meshes move outside their bind-pose bounds
+        if (materials) {
+          const mesh = o as THREE.Mesh
+          const change = (m: THREE.Material) => {
+            const c = materials[m.name]
+            if (!c) return m
+            const copy = (m as THREE.MeshStandardMaterial).clone()
+            if (c.color) copy.color.set(c.color)
+            if (c.emissive) copy.emissive.set(c.emissive)
+            if (c.emissiveIntensity !== undefined) copy.emissiveIntensity = c.emissiveIntensity
+            return copy
+          }
+          mesh.material = Array.isArray(mesh.material) ? mesh.material.map(change) : change(mesh.material)
+        }
       }
     })
     // Measure the skinned vertices as drawn (the rig's own scales, e.g. centimetre FBX exports, are then accounted for)
@@ -51,6 +66,7 @@ function CharacterModel({ def, action, onFrame }: { def: CharacterDef; action: R
     copy.scale.setScalar(scale)
     copy.position.y = -box.min.y * scale
     return copy
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- materials are fixed per instance
   }, [scene, def.height])
 
   const { actions } = useAnimations(animations, root)

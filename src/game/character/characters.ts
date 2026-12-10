@@ -1,10 +1,10 @@
 // Every character model the game can show: the player, and later NPCs, teachers and enemies.
 // To add one: drop its .glb in public/models/characters/ and add an entry here.
 
-export type CharacterAction = 'idle' | 'walk' | 'run' | 'jump' | 'punch'
+export type CharacterAction = 'idle' | 'walk' | 'run' | 'jump' | 'punch' | 'death'
 
 /** Actions that play once and hold their last frame instead of looping. */
-export const ONE_SHOT: CharacterAction[] = ['punch']
+export const ONE_SHOT: CharacterAction[] = ['punch', 'death']
 
 export type CharacterDef = {
   url: string
@@ -25,6 +25,7 @@ const MEN_CLIPS: CharacterDef['clips'] = {
   run: ['man_run', 'run'],
   jump: ['man_jump', 'jump'],
   punch: ['man_punch', 'punch'],
+  death: ['man_death', 'death'],
 }
 
 export const CHARACTERS = {
