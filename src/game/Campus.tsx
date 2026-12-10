@@ -14,6 +14,7 @@ import { MediathequeCorner, MediathequeEntrance } from './MediathequeEntrance'
 import { Enemy } from './Enemy'
 import { Parking } from './Parking'
 import { Polo } from './Polo'
+import { PrayerContainer } from './PrayerContainer'
 import { Scooters } from './Scooter'
 import { TravelZone } from './TravelZone'
 import { BUILDING_DOORS, CAMPUS_AMPHI_MARKER, CAMPUS_LIBRARY_MARKER, TO_AMPHI, TO_LIBRARY } from './travel'
@@ -48,6 +49,7 @@ export function Campus() {
       <MediathequeCorner />
       <Cafeteria />
       <GenieMeca />
+      <PrayerContainer />
       <Entrance />
       <Walls />
       <Parking />
