@@ -3,7 +3,7 @@ import { CuboidCollider, CylinderCollider, RigidBody } from '@react-three/rapier
 import { useMemo, useRef, useState } from 'react'
 import { sfx } from './fx'
 import { Interact } from './Interact'
-import { usePlayer } from './stats'
+import { useUi } from './ui'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import {
@@ -682,7 +682,7 @@ function ElevatorDoor({ door, facing, y, steel, frame }: { door: [Px, Px]; facin
     sfx('click')
     setTimeout(() => {
       sfx('buzz')
-      usePlayer.getState().toast("L'ascenseur est en panne… comme d'habitude", 'var(--yellow)')
+      useUi.getState().showAlert('Ascenseur en panne', "Comme d'habitude… prends les escaliers.")
     }, 1400)
     setTimeout(() => {
       setLit(false)

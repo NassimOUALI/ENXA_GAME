@@ -4,7 +4,18 @@ import { create } from 'zustand'
 // and the mouse is free.
 type Panel = { kind: 'shop'; shop: string } | { kind: 'inventory' } | null
 
-type UiState = { panel: Panel; open: (p: NonNullable<Panel>) => void; close: () => void; toggleInventory: () => void }
+/** A big message in the middle of the screen (an elevator out of order...) */
+type Alert = { id: number; title: string; text?: string; icon?: string } | null
+
+type UiState = {
+  panel: Panel
+  open: (p: NonNullable<Panel>) => void
+  close: () => void
+  toggleInventory: () => void
+  alert: Alert
+  showAlert: (title: string, text?: string, icon?: string, seconds?: number) => void
+}
+let alertId = 0
 
 export const useUi = create<UiState>((set, get) => ({
   panel: null,
@@ -14,4 +25,10 @@ export const useUi = create<UiState>((set, get) => ({
   },
   close: () => set({ panel: null }),
   toggleInventory: () => (get().panel?.kind === 'inventory' ? get().close() : get().open({ kind: 'inventory' })),
+  alert: null,
+  showAlert: (title, text, icon = '⚠️', seconds = 3) => {
+    const id = ++alertId
+    set({ alert: { id, title, text, icon } })
+    setTimeout(() => get().alert?.id === id && set({ alert: null }), seconds * 1000)
+  },
 }))

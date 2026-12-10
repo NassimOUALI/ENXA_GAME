@@ -51,6 +51,7 @@ export function Hud() {
         <Effects />
       </div>
       <Toasts />
+      <BigAlert />
       {IS_TOUCH && !panel && !atComputer && (
         <button
           data-touch-ui
@@ -143,6 +144,19 @@ function Effects() {
 }
 
 /** Short messages ("+12 DH", "Msemen acheté"...) as glass capsules at the top of the screen */
+/** The big centred message (useUi.showAlert) */
+function BigAlert() {
+  const alert = useUi((s) => s.alert)
+  if (!alert) return null
+  return (
+    <div className="big-alert glass" key={alert.id} role="alert">
+      {alert.icon && <div className="big-alert-icon">{alert.icon}</div>}
+      <div className="big-alert-title">{alert.title}</div>
+      {alert.text && <div className="big-alert-text">{alert.text}</div>}
+    </div>
+  )
+}
+
 function Toasts() {
   const toasts = usePlayer((s) => s.toasts)
   return (
