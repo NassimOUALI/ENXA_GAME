@@ -1,15 +1,14 @@
-import { CuboidCollider, RigidBody } from '@react-three/rapier'
 import { useMemo } from 'react'
 import * as THREE from 'three'
-import { CURB_HEIGHT, mapPixelToWorld } from './constants'
 
 // The one hand-placed car on the path to the main gate: a dusty Volkswagen Polo-style hatchback
 // with a black roof spoiler and "ghslouni" written with a finger in the dust of the rear window.
 // Local frame: front at +x, up +y, metres.
 
-const PLACE = { pixel: [512, 892] as [number, number], rotation: Math.PI / 2 } // facing the gate
+export const POLO_PLACE = { pixel: [512, 892] as [number, number], rotation: Math.PI / 2 } // facing the gate
 const PAINT = '#8f9396' // grey
-const WIDTH = 1.70
+export const POLO_WIDTH = 1.70
+const WIDTH = POLO_WIDTH
 
 const BODY: [number, number][] = [[-1.99, 0.28], [1.95, 0.28], [1.99, 0.45], [1.95, 0.7], [1.05, 0.88], [-1.92, 0.94], [-1.99, 0.62]]
 const CABIN: [number, number][] = [[1.0, 0.88], [0.15, 1.4], [-1.55, 1.42], [-1.92, 0.94]]
@@ -94,8 +93,8 @@ function rearDust() {
   return t
 }
 
-export function Polo() {
-  const [x, z] = mapPixelToWorld(...PLACE.pixel)
+/** The Polo, front at +x, wheels on y = 0 (vehicles.ts places it) */
+export function PoloModel() {
   const parts = useMemo(() => {
     const body = extrude(BODY, WIDTH - 0.08)
     const glass = extrude(CABIN, WIDTH * 0.86 - 0.08)
@@ -115,7 +114,7 @@ export function Polo() {
 
   const halfTrack = WIDTH / 2 - 0.13
   return (
-    <group position={[x, CURB_HEIGHT, z]} rotation-y={PLACE.rotation}>
+    <group>
       <mesh geometry={parts.body} castShadow receiveShadow>
         <meshStandardMaterial map={parts.paint} roughness={0.8} metalness={0.05} />
       </mesh>
@@ -185,9 +184,6 @@ export function Polo() {
         )),
       )}
 
-      <RigidBody type="fixed" colliders={false}>
-        <CuboidCollider args={[2.0, 0.72, WIDTH / 2]} position={[0, 0.72, 0]} />
-      </RigidBody>
     </group>
   )
 }

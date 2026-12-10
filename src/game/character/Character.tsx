@@ -191,6 +191,22 @@ function targetPose(a: CharacterAction, t: number, p: number, o: Pose) {
       o.armL = o.armR = -2.5
       o.elbowL = o.elbowR = -0.3
       break
+    case 'ride':
+    case 'pedal': {
+      // sitting on the seat, leaning a little forward, both hands on the handlebar
+      o.spineX = a === 'pedal' ? 0.35 : 0.2
+      o.armL = o.armR = a === 'pedal' ? -1.2 : -1.05
+      o.elbowL = o.elbowR = -0.35
+      o.armZ = 0.12
+      o.headX = -0.15
+      // thighs forward, shins hanging; pedalling turns them round in turn
+      const k = a === 'pedal' ? 1 : 0
+      o.legL = -1.3 - 0.35 * s * k
+      o.legR = -1.3 + 0.35 * s * k
+      o.kneeL = 1.35 + 0.45 * s * k
+      o.kneeR = 1.35 - 0.45 * s * k
+      break
+    }
     case 'jab':
       // quick left straight (~0.05-0.22 s), right fist guarding the chin
       stance(o)
@@ -352,7 +368,7 @@ function stance(o: Pose) {
   o.hipsY = -0.04
 }
 
-const GAIT_SPEED: Partial<Record<CharacterAction, number>> = { walk: Math.PI * 2 * 1.7, run: Math.PI * 2 * 2.7 }
+const GAIT_SPEED: Partial<Record<CharacterAction, number>> = { walk: Math.PI * 2 * 1.7, run: Math.PI * 2 * 2.7, pedal: Math.PI * 2 * 1.3 }
 const KEYS = Object.keys(rest()) as (keyof Pose)[]
 
 /** A box character from the CHARACTERS list. Feet at y = 0, facing +z. */
