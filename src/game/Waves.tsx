@@ -1,16 +1,15 @@
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import type { CharacterAction as EnemySnapshotAction } from './character/characters'
 import { useEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
 import { CURB_HEIGHT, mapPixelToWorld } from './constants'
 import { Enemy, ENEMY_TYPES, type EnemyKind } from './Enemy'
 import { sfx } from './fx'
 import { playerPosition } from './Player'
-import { announce, hostEnemies } from './coop'
+import { announce, hostEnemies, waveSeen } from './coop'
 import { GhostEnemy, ghosts } from './GhostEnemy'
 import { useMenu } from './menu'
-import { onNet, online, send, useNet } from './net'
+import { action, fromHost, num, onNet, online, send, useNet } from './net'
 
 // ---------------------------------------------------------------------------------------------
 // Fighting in waves: a wave of Graded comes at the student from round the courtyard; when the
@@ -88,7 +87,7 @@ function pickSpawn(): [number, number, number] {
  * Co-op: only the host runs them; the others see the host's enemies as ghosts (GhostEnemy).
  */
 export function Waves() {
-  const amHost = useNet((s) => s.status !== 'online' || s.id === s.host)
+  const amHost = useNet((s) => s.status === 'off' || (s.status === 'online' && s.id === s.host))
   return amHost ? <HostWaves /> : <ClientWaves />
 }
 
@@ -168,18 +167,31 @@ function ClientWaves() {
   useEffect(() => {
     useWaves.setState({ phase: 'waiting', nextAt: performance.now() / 1000 + FIRST_DELAY, left: 0 })
     const off = onNet((msg) => {
-      if (msg.t !== 'e') return
-      const [wave, phase, inS, left] = msg.w as [number, WaveState['phase'], number, number]
-      useWaves.setState({ wave, phase, nextAt: performance.now() / 1000 + inS, left })
+      // Only the host's enemies, and only what makes sense: known kinds, numbers in range
+      if (msg.t !== 'e' || !fromHost(msg) || !Array.isArray(msg.w) || !Array.isArray(msg.e)) return
+      const [wave, phase, inS, left] = msg.w as unknown[]
+      const w = num(wave, 1, 10000)
+      if (w === null || (phase !== 'waiting' && phase !== 'fighting')) return
+      waveSeen.wave = w
+      useWaves.setState({ wave: Math.floor(w), phase, nextAt: performance.now() / 1000 + (num(inS, 0, 60) ?? 0), left: Math.floor(num(left, 0, 1000) ?? 0) })
       const seen = new Set<number>()
       let changed = false
-      for (const [k, kind, x, y, z, yaw, action, hp, flashAt] of msg.e as [number, string, number, number, number, number, string, number, number][]) {
-        seen.add(k)
-        const snap = { kind, x, y, z, yaw, action: action as EnemySnapshotAction, hp, flashAt }
-        const g = ghosts.get(k)
+      for (const row of (msg.e as unknown[]).slice(0, 40)) {
+        if (!Array.isArray(row)) continue
+        const [k, kind, x, y, z, yaw, act, hp, flashAt] = row as unknown[]
+        if (typeof kind !== 'string' || !Object.hasOwn(ENEMY_TYPES, kind)) continue
+        const key = num(k, 0, 1e9)
+        const px = num(x, -2000, 2000)
+        const py = num(y, -2000, 2000)
+        const pz = num(z, -2000, 2000)
+        if (key === null || px === null || py === null || pz === null) continue
+        const max = ENEMY_TYPES[kind as EnemyKind].hp
+        const snap = { kind, x: px, y: py, z: pz, yaw: num(yaw, -10, 10) ?? 0, action: action(act), hp: num(hp, 0, max) ?? 0, flashAt: num(flashAt, -1e12, 1e12) ?? 0 }
+        seen.add(key)
+        const g = ghosts.get(key)
         if (g) g.snap = snap
         else {
-          ghosts.set(k, { snap, pos: new THREE.Vector3(x, y, z), yaw, fresh: true })
+          ghosts.set(key, { snap, pos: new THREE.Vector3(px, py, pz), yaw: snap.yaw, fresh: true })
           changed = true
         }
       }
