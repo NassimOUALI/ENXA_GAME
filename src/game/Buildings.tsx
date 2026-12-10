@@ -12,7 +12,6 @@ import {
 import { MAP_METERS_PER_PIXEL, mapPixelToWorld } from './constants'
 import { toShape, type Px } from './Ground'
 import { tileTexture, uvsInMeters } from './textures'
-import { AtriumGuard } from './AtriumGuard'
 import { BUILDING_DOORS } from './travel'
 import { TravelZone } from './TravelZone'
 
@@ -759,7 +758,6 @@ export function Buildings() {
       {geo.plates && <mesh geometry={geo.plates} material={mat.plate} />}
       <mesh geometry={geo.grilles} material={mat.grille} />
 
-      <AtriumGuard />
       {STAIR_WINGS.flatMap((w) => {
         const d = linkStairDoor(w)
         if (!d) return []
