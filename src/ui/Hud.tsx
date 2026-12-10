@@ -5,6 +5,7 @@ import { STATUS_LABELS, useItems } from '../game/items'
 import { ENERGY, STRESS, usePlayer } from '../game/stats'
 import { IS_TOUCH } from '../game/touch'
 import { useUi } from '../game/ui'
+import { useWaves } from '../game/Waves'
 import './panels.css'
 
 export function Hud() {
@@ -52,6 +53,7 @@ export function Hud() {
       </div>
       <Toasts />
       <BigAlert />
+      {!panel && !atComputer && <WaveBadge />}
       {IS_TOUCH && !panel && !atComputer && (
         <button
           data-touch-ui
@@ -144,6 +146,25 @@ function Effects() {
 }
 
 /** Short messages ("+12 DH", "Msemen acheté"...) as glass capsules at the top of the screen */
+/** Wave number and enemies left (or the countdown to the next wave), top right */
+function WaveBadge() {
+  const { wave, phase, nextAt, left } = useWaves()
+  const [, tick] = useState(0)
+  useEffect(() => {
+    if (phase !== 'waiting') return
+    const id = setInterval(() => tick((n) => n + 1), 250)
+    return () => clearInterval(id)
+  }, [phase])
+  if (!nextAt && phase === 'waiting') return null
+  const secs = Math.max(0, Math.ceil(nextAt - performance.now() / 1000))
+  return (
+    <div className="glass wave-badge">
+      <div className="wave-title">Vague {wave}</div>
+      <div className="wave-sub">{phase === 'fighting' ? `${left} ennemi${left > 1 ? 's' : ''} restant${left > 1 ? 's' : ''}` : `commence dans ${secs} s`}</div>
+    </div>
+  )
+}
+
 /** The big centred message (useUi.showAlert) */
 function BigAlert() {
   const alert = useUi((s) => s.alert)

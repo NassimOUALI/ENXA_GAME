@@ -15,6 +15,8 @@ import { playerPosition } from './Player'
 // so every enemy type is just a model + stats (see ENEMY_TYPES).
 
 export type EnemyType = {
+  level: number // 1-5
+  bar: string // health bar colour
   model: CharacterId
   hp: number
   attack: number
@@ -25,30 +27,23 @@ export type EnemyType = {
   materials?: Parameters<typeof Character>[0]['materials']
 }
 
+const eyes = (color: string, glow: string) => ({ Eyes: { color, emissive: glow, emissiveIntensity: 4 } })
+
+/** Five levels of Graded (people the Director turned compliant, 02_STORY.md), weakest first */
 export const ENEMY_TYPES = {
-  // The Graded: students turned compliant by the Director, eyes glowing grid-blue (02_STORY.md)
-  graded: {
-    model: 'man-casual',
-    name: 'Étudiant Graded',
-    dropDH: [10, 20],
-    hp: 40,
-    attack: 10,
-    speed: 3.4,
-    sight: 14,
-    materials: { Eyes: { color: '#7fd0ff', emissive: '#3fa9ff', emissiveIntensity: 4 } },
-  },
-  // A Graded hall monitor: tougher, hits harder, slower, pays more
-  monitor: {
-    model: 'man-shirt',
-    name: 'Surveillant Graded',
-    dropDH: [35, 60],
-    hp: 110,
-    attack: 16,
-    speed: 3,
-    sight: 16,
-    materials: { Eyes: { color: '#ff9b9b', emissive: '#ff3b30', emissiveIntensity: 4 } },
-  },
+  // 1: a student, grid-blue eyes
+  graded: { level: 1, bar: '#e0413a', model: 'man-casual', name: 'Étudiant Graded', dropDH: [10, 20], hp: 40, attack: 8, speed: 3.3, sight: 14, materials: eyes('#7fd0ff', '#3fa9ff') },
+  // 2: a class delegate: quicker, a little tougher
+  delegate: { level: 2, bar: '#ff9f0a', model: 'man-delegate', name: 'Délégué Graded', dropDH: [18, 30], hp: 70, attack: 11, speed: 3.8, sight: 16, materials: eyes('#ffd08a', '#ff9f0a') },
+  // 3: a hall monitor: tough, hits hard, slower
+  monitor: { level: 3, bar: '#ff453a', model: 'man-shirt', name: 'Surveillant Graded', dropDH: [35, 60], hp: 110, attack: 15, speed: 3.1, sight: 16, materials: eyes('#ff9b9b', '#ff3b30') },
+  // 4: a lab assistant: fast and tough
+  assistant: { level: 4, bar: '#bf5af2', model: 'man-labcoat', name: 'Assistant Graded', dropDH: [60, 90], hp: 170, attack: 19, speed: 3.9, sight: 18, materials: eyes('#e3b6ff', '#bf5af2') },
+  // 5: a head of department: a wall of health, crushing hits
+  head: { level: 5, bar: '#ffd60a', model: 'man-boss', name: 'Chef de département Graded', dropDH: [120, 180], hp: 280, attack: 26, speed: 3.4, sight: 20, materials: eyes('#fff2a8', '#ffd60a') },
 } satisfies Record<string, EnemyType>
+
+export type EnemyKind = keyof typeof ENEMY_TYPES
 
 const REACH = 1.4 // m: stops and punches from here
 const WINDUP = 0.5 // s arm pulled back before the punch: the student's cue to step away
@@ -63,7 +58,17 @@ const CENTRE = PLAYER.halfHeight + PLAYER.radius
 const _to = new THREE.Vector3()
 const _q = new THREE.Quaternion()
 
-export function Enemy({ type, spawn }: { type: keyof typeof ENEMY_TYPES; spawn: [number, number, number] }) {
+type EnemyProps = {
+  type: EnemyKind
+  spawn: [number, number, number]
+  /** Wave enemies: always chase the student, never come back; called a few seconds after the K.O. */
+  onGone?: () => void
+}
+
+export function Enemy({ type, spawn, onGone }: EnemyProps) {
+  const sight = onGone ? 400 : ENEMY_TYPES[type].sight
+  const goneRef = useRef(onGone)
+  goneRef.current = onGone
   const def: EnemyType = ENEMY_TYPES[type]
   const body = useRef<RapierRigidBody>(null)
   const visual = useRef<THREE.Group>(null)
@@ -71,7 +76,7 @@ export function Enemy({ type, spawn }: { type: keyof typeof ENEMY_TYPES; spawn: 
   const fill = useRef<THREE.Mesh>(null)
   const action = useRef<CharacterAction>('idle')
   const flashAt = useRef(-Infinity)
-  const s = useRef({ hp: def.hp, punchAt: -Infinity, landed: true, nextPunch: 0, staggerUntil: 0, knock: new THREE.Vector3(), diedAt: -Infinity })
+  const s = useRef({ hp: def.hp, punchAt: -Infinity, landed: true, nextPunch: 0, staggerUntil: 0, knock: new THREE.Vector3(), diedAt: -Infinity, gone: false })
 
   // Hittable by the student while alive
   const target = useMemo<Target>(
@@ -128,6 +133,13 @@ export function Enemy({ type, spawn }: { type: keyof typeof ENEMY_TYPES; spawn: 
       st.knock.multiplyScalar(Math.exp(-6 * dt))
       rb.setLinvel({ x: st.knock.x, y: v.y, z: st.knock.z }, true)
       if (bar.current) bar.current.visible = false
+      if (goneRef.current) {
+        if (now - st.diedAt > 3.5 && !st.gone) {
+          st.gone = true
+          goneRef.current()
+        }
+        return
+      }
       if (now - st.diedAt > RESPAWN) {
         st.hp = def.hp
         rb.setTranslation({ x: spawn[0], y: spawn[1], z: spawn[2] }, true)
@@ -172,7 +184,7 @@ export function Enemy({ type, spawn }: { type: keyof typeof ENEMY_TYPES; spawn: 
         st.nextPunch = now + COOLDOWN + Math.random() * 0.6
         sfx('windup')
       }
-    } else if (dist < def.sight && sameLevel) {
+    } else if (dist < sight && sameLevel) {
       _to.divideScalar(dist || 1)
       vx = _to.x * def.speed
       vz = _to.z * def.speed
@@ -180,7 +192,7 @@ export function Enemy({ type, spawn }: { type: keyof typeof ENEMY_TYPES; spawn: 
     rb.setLinvel({ x: vx, y: v.y, z: vz }, true)
 
     // Face the student while engaged
-    if (visual.current && dist < def.sight && sameLevel && dist > 0.01) {
+    if (visual.current && dist < sight && sameLevel && dist > 0.01) {
       _q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, Math.atan2(playerPosition.x - t.x, playerPosition.z - t.z))
       visual.current.quaternion.slerp(_q, 1 - Math.exp(-10 * dt))
     }
@@ -210,7 +222,7 @@ export function Enemy({ type, spawn }: { type: keyof typeof ENEMY_TYPES; spawn: 
         </mesh>
         <mesh ref={fill} position-z={0.001}>
           <planeGeometry args={[0.8, 0.07]} />
-          <meshBasicMaterial color="#e0413a" depthTest={false} transparent />
+          <meshBasicMaterial color={def.bar} depthTest={false} transparent />
         </mesh>
       </group>
     </RigidBody>

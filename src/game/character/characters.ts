@@ -36,6 +36,11 @@ export const CHARACTERS = {
   'man-shirt': { height: 1.8, skin: '#d2a27a', hair: '#5e5a55', top: '#e8edf1', sleeves: 'short', bottom: '#3b3f48', shoes: '#1d1d1f', extras: ['tie', 'glasses'], accent: '#7a2430' },
   // Dark suit: for the Director later
   'man-suit': { height: 1.8, skin: '#c9966c', hair: '#151515', top: '#e8edf1', sleeves: 'long', bottom: '#24272d', shoes: '#111', extras: ['jacket', 'tie'], accent: '#24272d' },
+  // Enemy levels (fictional): a class delegate in a maroon sweater, a lab assistant in a white
+  // coat, a head of department in a dark plum suit, a bit taller than everyone
+  'man-delegate': { height: 1.8, skin: '#a8714b', hair: '#1a1410', top: '#7a2a2e', sleeves: 'long', bottom: '#2b2f38', shoes: '#ececec', extras: ['backpack'], accent: '#3a3d44' },
+  'man-labcoat': { height: 1.82, skin: '#c99a72', hair: '#3b2f27', top: '#5b7fa6', sleeves: 'long', bottom: '#33363c', shoes: '#1d1d1f', extras: ['jacket', 'glasses'], accent: '#eef1f3' },
+  'man-boss': { height: 1.95, skin: '#b9875f', hair: '#2b2b2b', top: '#e8edf1', sleeves: 'long', bottom: '#2a1f33', shoes: '#111', extras: ['jacket', 'tie', 'glasses'], accent: '#3a2a4a' },
 } satisfies Record<string, CharacterDef>
 
 export type CharacterId = keyof typeof CHARACTERS

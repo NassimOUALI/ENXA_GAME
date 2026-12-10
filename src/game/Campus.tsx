@@ -7,14 +7,14 @@ import { Cafeteria } from './Cafeteria'
 import { Imprimerie } from './Imprimerie'
 import { Lockers } from './Lockers'
 import { CampusBuildings } from './CampusBuildings'
-import { CURB_HEIGHT, MAP_SIZE, mapPixelToWorld } from './constants'
+import { MAP_SIZE } from './constants'
 import { Entrance } from './Entrance'
 import { FNorthEntrance } from './FNorthEntrance'
 import { GenieMeca } from './GenieMeca'
 import { Ground } from './Ground'
 import { Lamps } from './Lamps'
 import { MediathequeCorner, MediathequeEntrance } from './MediathequeEntrance'
-import { Enemy, ENEMY_TYPES } from './Enemy'
+import { Waves } from './Waves'
 import { Parking } from './Parking'
 import { Polo } from './Polo'
 import { PrayerContainer } from './PrayerContainer'
@@ -25,29 +25,6 @@ import { Vegetation } from './Vegetation'
 import { Walls } from './Walls'
 
 /** Satellite map at real scale as the base layer, with the modelled ground and parking on top. */
-/** Graded students and their tougher hall monitors, scattered round the campus */
-const ENEMY_SPAWNS: [keyof typeof ENEMY_TYPES, number, number][] = [
-  // tutorial fight, just inside the gate
-  ['graded', 482, 760],
-  ['graded', 600, 780],
-  ['graded', 430, 702],
-  // courtyard
-  ['graded', 470, 400],
-  ['graded', 420, 330],
-  ['graded', 330, 420],
-  ['monitor', 470, 450],
-  // west lane, Médiathèque corner
-  ['graded', 140, 500],
-  ['graded', 250, 585],
-  ['monitor', 140, 600],
-  // behind K, cafeteria
-  ['graded', 580, 112],
-  ['graded', 670, 160],
-  ['monitor', 690, 120],
-  // east road
-  ['graded', 840, 900],
-  ['monitor', 830, 700],
-]
 
 export function Campus() {
   const map = useTexture(mapUrl)
@@ -79,11 +56,8 @@ export function Campus() {
       <Parking />
       <Polo />
       <TravelZone position={CAMPUS_AMPHI_MARKER} to={TO_AMPHI} />
-      {/* Tutorial fight: the first Graded students, just inside the gate */}
-      {ENEMY_SPAWNS.map(([type, px, py], i) => {
-        const [x, z] = mapPixelToWorld(px, py)
-        return <Enemy key={i} type={type} spawn={[x, CURB_HEIGHT + 1.1, z]} />
-      })}
+      {/* Fights come in waves, from round the courtyard */}
+      <Waves />
       <Scooters />
       <Bikes />
       <Vegetation />
