@@ -1,0 +1,246 @@
+import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
+import { useCombat } from './combat'
+import { useItems, type Effect, type Item, type Slot, type StatId } from './items'
+
+// The student's wallet, energy, stress, bag and equipment, and the effects of what they eat or wear.
+// Health stays in combat.ts (useCombat); everything here is saved in the browser between visits.
+
+const START_DH = 50
+const ENERGY_MAX = 100
+const STRESS_MAX = 100
+const BAG_SLOTS = 12 // stacks the bag holds before any backpack
+const SPRINT_COST = 14 // energy per second while sprinting
+const ENERGY_REGEN = 9 // per second when not sprinting
+const STRESS_DECAY = 0.8 // per second
+export const STRESS_PER_HIT = 6
+
+type Buff = { item: string; stat: StatId; value: number; mode: 'flat' | 'percent'; until: number }
+type OverTime = { item: string; stat: StatId; perSecond: number; until: number }
+type Status = { item: string; name: string; until: number }
+export type Toast = { id: number; text: string; color: string }
+
+type PlayerState = {
+  dh: number
+  energy: number
+  stress: number
+  /** item id -> how many */
+  bag: Record<string, number>
+  equipped: Partial<Record<Slot, string>>
+  /** Lockers already emptied (ids), so they pay out only once */
+  lockers: string[]
+  // Not saved: timed effects and messages
+  buffs: Buff[]
+  overTime: OverTime[]
+  statuses: Status[]
+  cooldowns: Record<string, number>
+  toasts: Toast[]
+
+  earnDH: (amount: number, reason?: string) => void
+  /** Spend if there is enough; returns whether it was paid */
+  spendDH: (amount: number) => boolean
+  buy: (item: Item) => string | null
+  use: (id: string) => string | null
+  equip: (id: string) => string | null
+  unequip: (slot: Slot) => string | null
+  /** Called every frame by the player: drains energy while sprinting, runs timed effects */
+  tick: (dt: number, sprinting: boolean) => void
+  toast: (text: string, color?: string) => void
+  openLocker: (id: string, amount: number) => boolean
+}
+
+const now = () => performance.now() / 1000
+let toastId = 0
+
+/** Base value of a stat from the item data, plus what is equipped and active buffs. */
+export function stat(id: StatId): number {
+  const data = useItems.getState().data
+  const base = data?.student_stats[id]?.base ?? (id === 'speed' ? 5 : 0)
+  const s = usePlayer.getState()
+  let flat = 0
+  let percent = 0
+  const add = (e: { value: number; mode?: string }) => (e.mode === 'percent' ? (percent += e.value) : (flat += e.value))
+  for (const id2 of Object.values(s.equipped)) for (const e of itemOf(id2)?.effects ?? []) if (e.type === 'passive' && e.stat === id) add(e)
+  const t = now()
+  for (const b of s.buffs) if (b.stat === id && b.until > t) add(b)
+  return (base + flat) * (1 + percent / 100)
+}
+
+/** Ratio of a stat to its base (1 = unchanged), e.g. for movement speed */
+export const statRatio = (id: StatId) => {
+  const base = useItems.getState().data?.student_stats[id]?.base ?? 1
+  return stat(id) / (base || 1)
+}
+
+function itemOf(id: string | undefined) {
+  return id ? useItems.getState().byId[id] : undefined
+}
+
+/** Stacks the bag holds: the base plus every equipped item's inventory_slots */
+export function bagCapacity(equipped: Partial<Record<Slot, string>> = usePlayer.getState().equipped) {
+  let n = BAG_SLOTS
+  for (const id of Object.values(equipped)) for (const e of itemOf(id)?.effects ?? []) if (e.type === 'utility' && e.action === 'inventory_slots') n += e.value
+  return n
+}
+
+/** Stacks the bag uses */
+export function bagUsed(bag: Record<string, number>) {
+  let n = 0
+  for (const [id, count] of Object.entries(bag)) n += Math.ceil(count / Math.max(1, itemOf(id)?.max_stack ?? 1))
+  return n
+}
+
+export const usePlayer = create<PlayerState>()(
+  persist(
+    (set, get) => {
+      const applyNow = (item: Item, e: Effect) => {
+        const t = now()
+        if (!e.stat && e.type !== 'status') return
+        switch (e.type) {
+          case 'restore':
+            if (e.stat === 'hp') {
+              const c = useCombat.getState()
+              useCombat.setState({ hp: Math.min(c.maxHp, Math.max(0, c.hp + e.value)) })
+            } else if (e.stat === 'energy') set({ energy: clamp(get().energy + e.value, 0, ENERGY_MAX) })
+            else if (e.stat === 'stress') set({ stress: clamp(get().stress + e.value, 0, STRESS_MAX) })
+            else if (e.stat === 'dh') get().earnDH(e.value)
+            break
+          case 'restore_over_time':
+            set({ overTime: [...get().overTime, { item: item.id, stat: e.stat!, perSecond: e.value / Math.max(0.1, e.duration), until: t + e.duration }] })
+            break
+          case 'buff':
+            // The same item does not stack: it refreshes the duration
+            set({
+              buffs: [...get().buffs.filter((b) => !(b.item === item.id && b.stat === e.stat)), { item: item.id, stat: e.stat!, value: e.value, mode: e.mode ?? 'flat', until: t + e.duration }],
+            })
+            break
+          case 'status':
+            set({ statuses: [...get().statuses.filter((s) => !(s.item === item.id && s.name === e.status)), { item: item.id, name: e.status ?? 'status', until: t + e.duration }] })
+            break
+        }
+      }
+
+      return {
+        dh: START_DH,
+        energy: ENERGY_MAX,
+        stress: 0,
+        bag: {},
+        equipped: {},
+        lockers: [],
+        buffs: [],
+        overTime: [],
+        statuses: [],
+        cooldowns: {},
+        toasts: [],
+
+        earnDH: (amount, reason) => {
+          const n = Math.round(amount)
+          if (!n) return
+          set({ dh: get().dh + n })
+          get().toast(`+${n} DH${reason ? ` · ${reason}` : ''}`, '#f2c14e')
+        },
+        spendDH: (amount) => {
+          if (get().dh < amount) return false
+          set({ dh: get().dh - amount })
+          return true
+        },
+        buy: (item) => {
+          const s = get()
+          if (s.dh < item.price) return 'Pas assez de DH'
+          const have = s.bag[item.id] ?? 0
+          if (!item.stackable && (have > 0 || Object.values(s.equipped).includes(item.id))) return 'Tu en as déjà un'
+          if (have >= item.max_stack * 20) return 'Tu en as assez'
+          const bag = { ...s.bag, [item.id]: have + 1 }
+          if (bagUsed(bag) > bagCapacity()) return 'Ton sac est plein'
+          set({ dh: s.dh - item.price, bag })
+          get().toast(`${item.name} acheté · -${item.price} DH`, '#9ad0ff')
+          return null
+        },
+        use: (id) => {
+          const s = get()
+          const item = itemOf(id)
+          if (!item || !s.bag[id]) return null
+          if (item.slot) return get().equip(id)
+          const t = now()
+          if ((s.cooldowns[id] ?? 0) > t) return `Attends ${Math.ceil(s.cooldowns[id] - t)} s`
+          const bag = { ...s.bag, [id]: s.bag[id] - 1 }
+          if (bag[id] <= 0) delete bag[id]
+          set({ bag, cooldowns: { ...s.cooldowns, [id]: t + (item.cooldown ?? 0) } })
+          for (const e of item.effects) applyNow(item, e)
+          get().toast(`${item.name} utilisé`, '#a5e3a5')
+          return null
+        },
+        equip: (id) => {
+          const s = get()
+          const item = itemOf(id)
+          if (!item?.slot || !s.bag[id]) return null
+          const bag = { ...s.bag, [id]: s.bag[id] - 1 }
+          if (bag[id] <= 0) delete bag[id]
+          const previous = s.equipped[item.slot]
+          if (previous) bag[previous] = (bag[previous] ?? 0) + 1
+          set({ bag, equipped: { ...s.equipped, [item.slot]: id } })
+          get().toast(`${item.name} équipé`, '#a5e3a5')
+          return null
+        },
+        unequip: (slot) => {
+          const s = get()
+          const id = s.equipped[slot]
+          if (!id) return null
+          const equipped = { ...s.equipped }
+          delete equipped[slot]
+          const bag = { ...s.bag, [id]: (s.bag[id] ?? 0) + 1 }
+          // Taking the backpack off must leave room for what it carried
+          if (bagUsed(bag) > bagCapacity(equipped)) return 'Vide ton sac avant'
+          set({ bag, equipped })
+          return null
+        },
+        tick: (dt, sprinting) => {
+          const s = get()
+          const t = now()
+          let energy = clamp(s.energy + (sprinting ? -SPRINT_COST : ENERGY_REGEN) * dt, 0, ENERGY_MAX)
+          let stress = clamp(s.stress - STRESS_DECAY * dt, 0, STRESS_MAX)
+          let hpGain = 0
+          for (const o of s.overTime) {
+            const step = o.perSecond * dt
+            if (o.stat === 'energy') energy = clamp(energy + step, 0, ENERGY_MAX)
+            else if (o.stat === 'stress') stress = clamp(stress + step, 0, STRESS_MAX)
+            else if (o.stat === 'hp') hpGain += step
+          }
+          if (hpGain) {
+            const c = useCombat.getState()
+            if (c.hp > 0) useCombat.setState({ hp: Math.min(c.maxHp, c.hp + hpGain) })
+          }
+          const patch: Partial<PlayerState> = { energy, stress }
+          if (s.overTime.some((o) => o.until <= t)) patch.overTime = s.overTime.filter((o) => o.until > t)
+          if (s.buffs.some((b) => b.until <= t)) patch.buffs = s.buffs.filter((b) => b.until > t)
+          if (s.statuses.some((b) => b.until <= t)) patch.statuses = s.statuses.filter((b) => b.until > t)
+          set(patch)
+        },
+        toast: (text, color = '#fff') => {
+          const id = ++toastId
+          set({ toasts: [...get().toasts.slice(-3), { id, text, color }] })
+          setTimeout(() => set({ toasts: get().toasts.filter((x) => x.id !== id) }), 2600)
+        },
+        openLocker: (id, amount) => {
+          if (get().lockers.includes(id)) return false
+          set({ lockers: [...get().lockers, id] })
+          get().earnDH(amount, 'Casier')
+          return true
+        },
+      }
+    },
+    {
+      name: 'ensa-player',
+      partialize: (s) => ({ dh: s.dh, energy: s.energy, stress: s.stress, bag: s.bag, equipped: s.equipped, lockers: s.lockers }),
+    },
+  ),
+)
+
+function clamp(v: number, lo: number, hi: number) {
+  return Math.min(hi, Math.max(lo, v))
+}
+
+export const ENERGY = { max: ENERGY_MAX }
+export const STRESS = { max: STRESS_MAX }
+
+if (import.meta.env.DEV) (window as unknown as { __playerState: unknown }).__playerState = usePlayer

@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { create } from 'zustand'
+import { stat, STRESS_PER_HIT, usePlayer } from './stats'
 
 // Player stats used in fights (base values from student_stats in docs/03_items.json)
 export const PLAYER_STATS = { hp: 100, attack: 10, defense: 5 }
@@ -18,8 +19,11 @@ export const useCombat = create<CombatState>((set, get) => ({
   maxHp: PLAYER_STATS.hp,
   hurtAt: -Infinity,
   hurt: (damage) => {
-    const taken = Math.max(1, damage - PLAYER_STATS.defense)
+    // Defense (base + equipment + buffs) is taken off each hit; every hit adds stress
+    const taken = Math.max(1, Math.round(damage - stat('defense')))
     set({ hp: Math.max(0, get().hp - taken), hurtAt: performance.now() / 1000 })
+    const p = usePlayer.getState()
+    usePlayer.setState({ stress: Math.min(100, p.stress + STRESS_PER_HIT) })
   },
   reset: () => set({ hp: get().maxHp }),
 }))

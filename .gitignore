@@ -30,3 +30,6 @@ desktop.ini
 
 # Raw captures (keep in a cloud folder, not in Git: too big for the free LFS quota)
 assets/raw/
+
+# Copied from docs/03_items.json by `npm run items` (runs before dev and build)
+public/data/items.json

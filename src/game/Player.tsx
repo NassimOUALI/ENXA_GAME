@@ -8,8 +8,10 @@ import { PLAYER, PLAYER_SPAWN, START_YAW, TOP_VIEW } from './constants'
 import type { Control } from './controls'
 import { Character } from './character/Character'
 import type { CharacterAction } from './character/characters'
-import { PLAYER_STATS, strike, useCombat } from './combat'
+import { strike, useCombat } from './combat'
+import { stat, statRatio, usePlayer } from './stats'
 import { TOUCH_RUN_AT, touchInput } from './touch'
+import { useUi } from './ui'
 import { useTravel } from './travel'
 
 /** Shared, mutable player position (read by the sun, later by the minimap and enemies). Not React state on purpose. */
@@ -64,7 +66,7 @@ export function Player() {
   useEffect(() => {
     const canvas = gl.domElement
     const lock = () => {
-      if (!useComputer.getState().active) canvas.requestPointerLock()
+      if (!useComputer.getState().active && !useUi.getState().panel) canvas.requestPointerLock()
     }
     const onMove = (e: MouseEvent) => {
       if (document.pointerLockElement !== canvas) return
@@ -165,10 +167,11 @@ export function Player() {
     }
     const stick = Math.min(1, Math.hypot(touchInput.moveX, touchInput.moveY))
     const pc = useComputer.getState()
-    const frozen = travel.phase !== 'idle' || a.settling || !!playerScript.pull || now < playerScript.frozenUntil || pc.active
+    const panel = useUi.getState().panel
+    const frozen = travel.phase !== 'idle' || a.settling || !!playerScript.pull || now < playerScript.frozenUntil || pc.active || !!panel
     const { forward, back, left, right, sprint, jump } = frozen
       ? { forward: false, back: false, left: false, right: false, sprint: false, jump: false }
-      : { ...keys, sprint: keys.sprint || stick >= TOUCH_RUN_AT, jump: keys.jump || touchInput.jump }
+      : { ...keys, sprint: (keys.sprint || stick >= TOUCH_RUN_AT) && usePlayer.getState().energy > 1, jump: keys.jump || touchInput.jump }
     const { yaw, pitch, distance } = orbit.current
 
     // Movement relative to the camera direction
@@ -179,7 +182,9 @@ export function Player() {
     const sin = Math.sin(yaw)
     const cos = Math.cos(yaw)
     _move.set(-sin * fwd + cos * side, 0, -cos * fwd - sin * side)
-    if (_move.lengthSq() > 0) _move.normalize().multiplyScalar(walkSpeed * (sprint ? PLAYER.sprintMultiplier : useStick ? Math.max(0.4, stick) : 1))
+    if (_move.lengthSq() > 0) _move.normalize().multiplyScalar(walkSpeed * statRatio('speed') * (sprint ? PLAYER.sprintMultiplier : useStick ? Math.max(0.4, stick) : 1))
+    // Energy drains while running, refills otherwise; food and drink effects tick here
+    usePlayer.getState().tick(Math.min(dt, 0.1), sprint && _move.lengthSq() > 0)
     // Punch: one at a time, standing still while it plays
     const pu = punch.current
     if (pu.requested && !frozen && now >= pu.until) {
@@ -191,7 +196,7 @@ export function Player() {
     if (punching && !pu.landed && now >= pu.until - PUNCH_TIME + PUNCH_IMPACT && visual.current) {
       pu.landed = true
       const t = rb.translation()
-      strike(_dir.set(t.x, t.y, t.z), new THREE.Vector3(0, 0, 1).applyQuaternion(visual.current.quaternion), PLAYER_STATS.attack)
+      strike(_dir.set(t.x, t.y, t.z), new THREE.Vector3(0, 0, 1).applyQuaternion(visual.current.quaternion), Math.round(stat('attack')))
     }
     if (punching) _move.set(0, 0, 0)
 

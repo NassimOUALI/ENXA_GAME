@@ -1,0 +1,123 @@
+import { useEffect, useMemo, useState } from 'react'
+import { describeEffect, UNLOCKED, useItems, type Item } from '../game/items'
+import { usePlayer } from '../game/stats'
+import { useUi } from '../game/ui'
+import './panels.css'
+
+// What each shopkeeper says when you open their shop (shops not listed say nothing)
+const GREETINGS: Record<string, string> = {
+  shop_cafeteria: '« Mange, mon enfant. Tu vas en avoir besoin. »',
+}
+
+/** A shop from items.json: its items on the left, the chosen one's details and Buy on the right. */
+export function Shop() {
+  const panel = useUi((s) => s.panel)
+  const close = useUi((s) => s.close)
+  const data = useItems((s) => s.data)
+  const dh = usePlayer((s) => s.dh)
+  const bag = usePlayer((s) => s.bag)
+  const equipped = usePlayer((s) => s.equipped)
+  const shopId = panel?.kind === 'shop' ? panel.shop : null
+  const shop = data?.shops.find((s) => s.id === shopId)
+  const items = useMemo(() => (data && shopId ? data.items.filter((i) => i.shop === shopId) : []), [data, shopId])
+  const [selected, setSelected] = useState<string | null>(null)
+  const [msg, setMsg] = useState<string | null>(null)
+  const item: Item | undefined = items.find((i) => i.id === selected) ?? items[0]
+
+  useEffect(() => {
+    setSelected(null)
+    setMsg(null)
+  }, [shopId])
+  useEffect(() => {
+    if (!shopId) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code === 'Escape') {
+        e.preventDefault()
+        close()
+      }
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [shopId, close])
+
+  if (!shopId) return null
+  if (!data || !shop) return <Backdrop onClose={close}>Chargement…</Backdrop>
+  const locked = !UNLOCKED.has(shop.unlock)
+  const owned = item ? (bag[item.id] ?? 0) + (Object.values(equipped).includes(item.id) ? 1 : 0) : 0
+
+  const buy = () => {
+    if (!item) return
+    setMsg(usePlayer.getState().buy(item))
+  }
+
+  return (
+    <Backdrop onClose={close}>
+      <div className="panel" onClick={(e) => e.stopPropagation()}>
+        <div className="panel-head">
+          <div className="panel-title">{shop.name}</div>
+          <div className="panel-dh">{dh} DH</div>
+        </div>
+        <div className="panel-quote">
+          {shop.keeper} {GREETINGS[shop.id] ?? ''}
+        </div>
+        {locked ? (
+          <div className="panel-quote">Fermé pour l'instant.</div>
+        ) : (
+          <div className="panel-body">
+            <div className="panel-list">
+              {items.map((i) => (
+                <button
+                  key={i.id}
+                  className={`panel-row${i.id === item?.id ? ' selected' : ''}`}
+                  style={{ borderLeftColor: data.rarities[i.rarity]?.color }}
+                  onClick={() => {
+                    setSelected(i.id)
+                    setMsg(null)
+                  }}
+                >
+                  {i.name}
+                  <span className="price">{i.price} DH</span>
+                </button>
+              ))}
+            </div>
+            {item && (
+              <div className="panel-detail">
+                <h3>{item.name}</h3>
+                <div className="rarity" style={{ color: data.rarities[item.rarity]?.color }}>
+                  {item.rarity} · {item.category === 'equipment' ? 'équipement' : 'consommable'}
+                </div>
+                <p>{item.description}</p>
+                <ul className="effects">
+                  {item.effects.map((e, k) => (
+                    <li key={k}>{describeEffect(e)}</li>
+                  ))}
+                </ul>
+                <div className="panel-actions">
+                  <button className="panel-btn" disabled={dh < item.price} onClick={buy}>
+                    Acheter · {item.price} DH
+                  </button>
+                  <span style={{ color: '#a9b0ba' }}>Possédé : {owned}</span>
+                </div>
+                {msg && <div className="panel-msg">{msg}</div>}
+              </div>
+            )}
+          </div>
+        )}
+        <div className="panel-foot">
+          <span>Tab · Sac</span>
+          <button className="panel-close" onClick={close}>
+            Échap · Fermer
+          </button>
+        </div>
+      </div>
+    </Backdrop>
+  )
+}
+
+export function Backdrop({ children, onClose }: { children: React.ReactNode; onClose: () => void }) {
+  return (
+    <div className="panel-backdrop" data-touch-ui onClick={onClose}>
+      {children}
+    </div>
+  )
+}

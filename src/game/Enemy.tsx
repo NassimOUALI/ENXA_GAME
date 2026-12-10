@@ -6,6 +6,7 @@ import { Character } from './character/Character'
 import type { CharacterAction, CharacterId } from './character/characters'
 import { targets, useCombat, type Target } from './combat'
 import { PLAYER } from './constants'
+import { usePlayer } from './stats'
 import { playerPosition } from './Player'
 
 // A melee enemy: waits until the student comes close, chases them, punches when in reach,
@@ -18,6 +19,8 @@ export type EnemyType = {
   attack: number
   speed: number // m/s when chasing
   sight: number // m: starts chasing when the student is this close
+  name: string // shown in the DH popup when knocked out
+  dropDH: [number, number] // DH dropped when knocked out (min, max)
   materials?: Parameters<typeof Character>[0]['materials']
 }
 
@@ -25,6 +28,8 @@ export const ENEMY_TYPES = {
   // The Graded: students turned compliant by the Director, eyes glowing grid-blue (02_STORY.md)
   graded: {
     model: 'man-casual',
+    name: 'Étudiant Graded',
+    dropDH: [5, 15],
     hp: 40,
     attack: 10,
     speed: 3.4,
@@ -68,6 +73,7 @@ export function Enemy({ type, spawn }: { type: keyof typeof ENEMY_TYPES; spawn: 
         if (st.hp === 0) {
           st.diedAt = now
           targets.delete(target)
+          usePlayer.getState().earnDH(def.dropDH[0] + Math.random() * (def.dropDH[1] - def.dropDH[0]), def.name)
         }
       },
     }),

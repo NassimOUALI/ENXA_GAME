@@ -5,6 +5,8 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { CURB_HEIGHT, mapPixelToWorld } from './constants'
 import { flagstoneTexture } from './textures'
+import { Interact } from './Interact'
+import { useUi } from './ui'
 
 // ---------------------------------------------------------------------------------------------
 // Cafeteria (the game's main shop), from the site photos:
@@ -432,6 +434,7 @@ export function Cafeteria() {
   return (
     <>
       <ShopFront m={m} />
+      <Interact position={CAFETERIA_SHOP} label="Acheter · Hajja Fatima" onUse={() => useUi.getState().open({ kind: 'shop', shop: 'shop_cafeteria' })} />
       <Terrace m={m} />
       {STAIR_TOWERS.map((t, i) => (
         <StairTower key={i} m={m} t={t} />

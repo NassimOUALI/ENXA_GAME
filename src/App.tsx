@@ -1,17 +1,22 @@
 import { KeyboardControls, Sky, Stats } from '@react-three/drei'
 import { Canvas, useThree } from '@react-three/fiber'
 import { Physics } from '@react-three/rapier'
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { Campus } from './game/Campus'
 import { TOP_VIEW } from './game/constants'
 import { keyMap } from './game/controls'
 import { Player } from './game/Player'
 import { Sun } from './game/Sun'
+import { loadItems } from './game/items'
 import { IS_TOUCH } from './game/touch'
+import { useUi } from './game/ui'
+import { useComputer } from './game/computer'
 import { useTravel } from './game/travel'
 import { ComputerScreen } from './ui/ComputerScreen'
 import { Hud } from './ui/Hud'
+import { Inventory } from './ui/Inventory'
 import { LoadingScreen } from './ui/LoadingScreen'
+import { Shop } from './ui/Shop'
 import { TouchControls } from './ui/TouchControls'
 
 // Interior maps load only when the player first goes in
@@ -24,6 +29,19 @@ const debug = new URLSearchParams(location.search).has('debug')
 
 export default function App() {
   const map = useTravel((s) => s.map)
+  useEffect(() => {
+    loadItems()
+    // Tab opens and closes the bag
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== 'Tab') return
+      e.preventDefault()
+      const ui = useUi.getState()
+      if (e.repeat || useComputer.getState().active || ui.panel?.kind === 'shop') return
+      ui.toggleInventory()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
   return (
     <KeyboardControls map={keyMap}>
       <Canvas shadows dpr={IS_TOUCH ? [1, 1.5] : [1, 2]} camera={{ fov: 60, near: 0.1, far: 1000 }}>
@@ -45,6 +63,8 @@ export default function App() {
       </Canvas>
       <Hud />
       <ComputerScreen />
+      <Shop />
+      <Inventory />
       <TouchControls />
       <LoadingScreen />
     </KeyboardControls>

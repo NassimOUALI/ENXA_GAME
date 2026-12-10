@@ -4,7 +4,10 @@
   "version": "0.0.1",
   "type": "module",
   "scripts": {
+    "items": "node -e \"const f=require('fs');f.mkdirSync('public/data',{recursive:true});f.copyFileSync('docs/03_items.json','public/data/items.json')\"",
+    "predev": "npm run items",
     "dev": "vite",
+    "prebuild": "npm run items",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit"
