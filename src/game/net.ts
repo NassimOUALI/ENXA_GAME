@@ -1,5 +1,4 @@
 import PartySocket from 'partysocket'
-import * as THREE from 'three'
 import { create } from 'zustand'
 import type { CharacterAction } from './character/characters'
 import type { MapId } from './travel'
@@ -7,6 +6,7 @@ import type { MapId } from './travel'
 // Co-op networking (2-4 players) through the relay in party/index.ts (PartyServer on Cloudflare).
 // The host (the first player in the room) runs the enemies and the waves; everyone sends their own
 // position about 15 times a second. Other systems listen with onNet() and talk with send().
+// Kept free of three.js and the game code: the start menu uses it before the game has loaded.
 
 const HOST = import.meta.env.VITE_PARTYKIT_HOST || `${location.hostname}:8787`
 export const MAX_PLAYERS = 4
@@ -27,9 +27,10 @@ type NetState = {
 export const useNet = create<NetState>(() => ({ status: 'off', room: null, id: null, host: null, players: {} }))
 
 /** Latest pose of each other player, smoothed by RemotePlayers */
+export type Vec = { x: number; y: number; z: number }
 export type Remote = {
-  pos: THREE.Vector3
-  target: THREE.Vector3
+  pos: Vec
+  target: Vec
   yaw: number
   targetYaw: number
   action: CharacterAction
@@ -121,10 +122,12 @@ function receive(msg: NetMessage) {
       const p = msg.p as [number, number, number]
       let r = remotes.get(msg.from!)
       if (!r) {
-        r = { pos: new THREE.Vector3(...p), target: new THREE.Vector3(), yaw: msg.y as number, targetYaw: 0, action: 'idle', actionId: 0, map: 'campus', weapon: null, fresh: true }
+        r = { pos: { x: p[0], y: p[1], z: p[2] }, target: { x: 0, y: 0, z: 0 }, yaw: msg.y as number, targetYaw: 0, action: 'idle', actionId: 0, map: 'campus', weapon: null, fresh: true }
         remotes.set(msg.from!, r)
       }
-      r.target.set(...p)
+      r.target.x = p[0]
+      r.target.y = p[1]
+      r.target.z = p[2]
       r.targetYaw = msg.y as number
       r.action = msg.a as CharacterAction
       r.actionId = msg.i as number

@@ -18,7 +18,7 @@ import { ComputerScreen } from './ui/ComputerScreen'
 import { Hud } from './ui/Hud'
 import { Inventory } from './ui/Inventory'
 import { LoadingScreen } from './ui/LoadingScreen'
-import { Menu, RoomBadge } from './ui/Menu'
+import { RoomBadge } from './ui/Menu'
 import { Shop } from './ui/Shop'
 import { TouchControls } from './ui/TouchControls'
 
@@ -73,7 +73,6 @@ export default function App() {
       <TouchControls />
       <LoadingScreen />
       <RoomBadge />
-      <Menu />
     </KeyboardControls>
   )
 }

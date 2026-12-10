@@ -509,7 +509,7 @@
   place-items: center;
   z-index: 20;
   font-family: var(--font);
-  background: radial-gradient(ellipse at 30% 35%, rgba(35, 38, 43, 0.82) 0%, rgba(10, 11, 13, 0.94) 75%);
+  background: radial-gradient(ellipse at 30% 40%, #23262b 0%, #101114 70%);
   animation: fade-in 0.25s ease-out;
 }
 .menu-card {

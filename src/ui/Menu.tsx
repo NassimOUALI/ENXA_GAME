@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { cleanName, LINK_ROOM, NAME_MAX, saveName, savedName, useMenu } from '../game/menu'
 import { connect, disconnect, makeRoomCode, MAX_PLAYERS, useNet } from '../game/net'
+import './panels.css'
 
 /** The start menu: your name, then solo or co-op (create a room, or join one with its code). */
 export function Menu() {

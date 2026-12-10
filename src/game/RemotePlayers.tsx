@@ -38,13 +38,17 @@ function RemotePlayer({ id, name, look }: { id: string; name: string; look: Char
     g.visible = here
     if (!r || !here) return
     // Glide toward the last known pose (updates arrive ~15 times a second)
-    if (r.fresh || r.pos.distanceTo(r.target) > 6) {
-      r.pos.copy(r.target)
+    const p = r.pos
+    const t = r.target
+    if (r.fresh || Math.hypot(t.x - p.x, t.y - p.y, t.z - p.z) > 6) {
+      Object.assign(p, t)
       r.yaw = r.targetYaw
       r.fresh = false
     } else {
       const k = 1 - Math.exp(-14 * Math.min(delta, 0.1))
-      r.pos.lerp(r.target, k)
+      p.x += (t.x - p.x) * k
+      p.y += (t.y - p.y) * k
+      p.z += (t.z - p.z) * k
       let dy = r.targetYaw - r.yaw
       dy = Math.atan2(Math.sin(dy), Math.cos(dy))
       r.yaw += dy * k

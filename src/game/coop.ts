@@ -19,6 +19,7 @@ export const hostEnemies = new Map<number, EnemySnapshot>()
 export const enemyHitHandlers = new Map<number, (damage: number, from: THREE.Vector3, knock: number, heavy: boolean, by: string) => void>()
 
 const _foe = new THREE.Vector3()
+const _r = new THREE.Vector3()
 /** The player nearest to `pos` on the campus: null id = this game's own student */
 export function nearestFoe(pos: THREE.Vector3): { id: string | null; position: THREE.Vector3 } {
   let id: string | null = null
@@ -26,11 +27,11 @@ export function nearestFoe(pos: THREE.Vector3): { id: string | null; position: T
   let best = useTravel.getState().map === 'campus' ? _foe.distanceToSquared(pos) : Infinity
   for (const [rid, r] of remotes) {
     if (r.map !== 'campus') continue
-    const d = r.target.distanceToSquared(pos)
+    const d = _r.set(r.target.x, r.target.y, r.target.z).distanceToSquared(pos)
     if (d < best) {
       best = d
       id = rid
-      _foe.copy(r.target)
+      _foe.copy(_r)
     }
   }
   return { id, position: _foe }
