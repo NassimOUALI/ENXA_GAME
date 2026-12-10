@@ -45,7 +45,7 @@
   "equipment_slots": ["weapon", "offhand", "head", "body", "gadget", "accessory_1", "accessory_2"],
 
   "shops": [
-    { "id": "shop_cafeteria",   "name": "Black Market Cafeteria", "keeper": "Hajja Fatima",       "branch": "general",     "unlock": "prologue_start",     "location": "Cafeteria" },
+    { "id": "shop_cafeteria",   "name": "Black Market Cafeteria", "keeper": "Mohemmad",           "branch": "general",     "unlock": "prologue_start",     "location": "Cafeteria" },
     { "id": "shop_workshop",    "name": "Workshop Shop",          "keeper": "Workshop technician", "branch": "mechanical",  "unlock": "boss_mechanical_defeated", "location": "Mechanical workshops" },
     { "id": "shop_exchange",    "name": "Exchange Office",        "keeper": "Ex-trader student",   "branch": "finance",     "unlock": "boss_finance_defeated",    "location": "Finance department" },
     { "id": "shop_terminal",    "name": "Hacker's Terminal",      "keeper": "Anonymous (CLI)",     "branch": "software",    "unlock": "boss_software_defeated",   "location": "Server room" },

@@ -64,7 +64,7 @@ To make the school "look exactly like the real one", Claude and you need real da
 |---|---|---|---|
 | Player student (male + female), rigged | Customisable: hair, clothes, backpack | [FREE] base (Mixamo / MakeHuman / Ready Player Me-style) + [MAKE] outfits | P0 |
 | Pixel the drone | Small, expressive, emissive eye | [MAKE] | P0 |
-| Hajja Fatima | Cafeteria keeper, NPC | [MAKE]/[FREE] base | P0 |
+| Mohemmad | Cafeteria keeper, NPC | [MAKE]/[FREE] base | P0 |
 | "Graded" students (3–4 variants) | Base students + glowing blue grid eyes | [FREE] base + shader | P0 |
 | 5 Teacher bosses | Pr. Ferrouk (mech-suit), Pr. Lahlou (trader), Pr. Bitar (code avatar), Pr. Benammar (electric), Pr. Hajar (construction) | [MAKE] — **fictional faces, do not model real staff** | P0 (first boss) / P1 |
 | Director Malakar, 2 forms (human-ish + true form) | | [MAKE] | P1 |
@@ -97,7 +97,7 @@ burning paper), level-up, boss phase transition, Director portal. Source: [FREE]
 | Game logo + title screen background (campus at sunset) | P0 |
 | HUD: HP / Energy / Stress bars, ability icons, DH counter, ECTS bar, minimap frame | P0 |
 | Shop UI (per-shop theme colour), inventory grid, equipment paper-doll | P0 |
-| Dialogue box + character portraits (player, Pixel, Fatima, 5 teachers, Director) | P0 |
+| Dialogue box + character portraits (player, Pixel, Mohemmad, 5 teachers, Director) | P0 |
 | Minimap / map texture (from satellite image, stylised) | P1 |
 | Fonts: one display font + one readable font with **Latin + Arabic** support (e.g. Cairo, Tajawal, Noto Sans Arabic) | P0 |
 | Loading screens (one per chapter), boss title cards | P2 |
@@ -111,7 +111,7 @@ burning paper), level-up, boss phase transition, Director portal. Source: [FREE]
 - **SFX**: footsteps per surface (tile, concrete, grass, metal), attacks per weapon, hits, UI clicks, buy/sell
   cash sound, item use per category (eat, drink, throw, deploy), doors, machines, electricity, servers hum,
   boss voice grunts.
-- **Voice (optional)**: short barks for Pixel, Fatima, bosses (Darija / French / English).
+- **Voice (optional)**: short barks for Pixel, Mohemmad, bosses (Darija / French / English).
 
 ## 9. Text / data (already partly done)
 

@@ -27,8 +27,8 @@ You play **a first-year engineering student (custom name, male or female)** who 
 Director's office because they were late. Bus 32 broke down. Because of that you are the only student in your
 cohort who was never "Graded".
 
-You are found by **Hajja Fatima**, the cafeteria lady who has worked here longer than anyone. She runs the
-**Black Market Cafeteria** (the main shop) and knows the school's secrets. She explains: the corruption cannot touch
+You are found by **Mohemmad**, the cafeteria man who has worked here longer than anyone. He runs the
+**Black Market Cafeteria** (the main shop) and knows the school's secrets. He explains: the corruption cannot touch
 those who still *want* to learn. You are the school's last hope.
 
 Your guide is **"Pixel"**, a small hacked lab drone from the electronics department that floats on your shoulder,
@@ -46,7 +46,7 @@ gives hints, scans enemies and opens the minimap.
 
 Zone: **Main gate, parking, entrance courtyard, administration hall.**
 Tutorial: movement, camera, light attack, dodge, picking up items. You fight your first Graded students (they
-attack with staplers and grade sheets). Hajja Fatima pulls you into the cafeteria; the first shop opens. Pixel
+attack with staplers and grade sheets). Mohemmad pulls you into the cafeteria; the first shop opens. Pixel
 joins you. You learn there are five Seals and see the Director's office floating, upside-down, above the admin
 building, visible from the courtyard for the rest of the game.
 
@@ -157,9 +157,9 @@ in real time, into a maze of concrete with no exits.
 ## Interlude — *The Graduation that Never Ends*
 
 With all five Seals broken, the five teachers, now free, gather in the courtyard. Each gives the player
-their **signature legendary item** (see `03_items.json`, rarity `legendary`, `source: boss_reward`). Hajja Fatima
-reveals she was a student here 40 years ago, the last time Malakar came. She failed to stop him, and he took her
-diploma, her ambition and her memory of what she wanted to become. "Get it back. For all of us."
+their **signature legendary item** (see `03_items.json`, rarity `legendary`, `source: boss_reward`). Mohemmad
+reveals he was a student here 40 years ago, the last time Malakar came. He failed to stop him, and Malakar took his
+diploma, his ambition and his memory of what he wanted to become. "Get it back. For all of us."
 
 ---
 
@@ -183,8 +183,8 @@ that loop, stairs on the ceiling, infinite filing cabinets, a waiting room where
 ## Ending
 
 The upside-down office collapses. The clocks run forward again. The Graded students wake up in the courtyard,
-confused, as the call to prayer drifts over Agadir and the sun sets over the ocean. Hajja Fatima finds an old diploma
-with her name on it on the cafeteria counter.
+confused, as the call to prayer drifts over Agadir and the sun sets over the ocean. Mohemmad finds an old diploma
+with his name on it on the cafeteria counter.
 
 **Post-credit scene**: in the new building's basement, a single exam paper still glows red… *"Rattrapage."*
 (Hook for a sequel / New Game+ "Resit Mode" with harder enemies.)
@@ -198,13 +198,13 @@ with her name on it on the cafeteria counter.
 | *Lost Lab Report* | Graded-but-resisting student | Library | 150 DH + item |
 | *The Printer Demon* | Pixel | Copy shop | Unlocks quick-travel photocopier |
 | *PFE Deadline* | Senior student | Computer lab | "Rush Mode" skill |
-| *Couscous Friday* | Hajja Fatima | Cafeteria | Permanent +10 max HP |
+| *Couscous Friday* | Mohemmad | Cafeteria | Permanent +10 max HP |
 | *Club Wars* | Student clubs (robotics, finance, cyber, BTP) | Courtyard | Faction discount in matching shop |
 | *Wi-Fi Password* | Every student | Whole campus | Unlocks fast travel network |
 
 ## Shops (link to `03_items.json` → `shops`)
 
-1. **Black Market Cafeteria** (Hajja Fatima): consumables, general items. Open from the Prologue.
+1. **Black Market Cafeteria** (Mohemmad): consumables, general items. Open from the Prologue.
 2. **Workshop Shop**: Mechanical. After Chapter 1.
 3. **Exchange Office**: Finance. After Chapter 2.
 4. **Hacker's Terminal**: Security/Software/Data. After Chapter 3.

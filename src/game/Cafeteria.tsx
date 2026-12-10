@@ -434,7 +434,7 @@ export function Cafeteria() {
   return (
     <>
       <ShopFront m={m} />
-      <Interact position={CAFETERIA_SHOP} label="Acheter · Hajja Fatima" onUse={() => useUi.getState().open({ kind: 'shop', shop: 'shop_cafeteria' })} />
+      <Interact position={CAFETERIA_SHOP} label="Acheter · Mohemmad" onUse={() => useUi.getState().open({ kind: 'shop', shop: 'shop_cafeteria' })} />
       <Terrace m={m} />
       {STAIR_TOWERS.map((t, i) => (
         <StairTower key={i} m={m} t={t} />
