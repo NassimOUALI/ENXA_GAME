@@ -107,14 +107,14 @@ export const PLANS: BuildingPlan[] = [
   {
     id: 'K',
     floors: 3,
-    outer: rect(365, 95, 535, 258),
+    outer: rect(365, 120, 535, 283), // centred on the F-K link's line (y 201.5)
     // Like H: a big open hall in the middle with classrooms all round (same ring depth as H),
     // but every floor is closed over it (no atrium void)
-    gallery: rect(394, 124, 506, 229),
-    patio: rect(408, 138, 492, 215),
+    gallery: rect(394, 149, 506, 254),
+    patio: rect(408, 163, 492, 240),
     corridors: [
       { at: [450, F_K_MID], dir: [-1, 0], width: PASSAGE, open: [0, 1, 2] }, // west, to the F-K link
-      { at: [450, 177.5], dir: [1, 0], width: 15, open: [0, 1, 2] }, // east, to the stair wing
+      { at: [450, F_K_MID], dir: [1, 0], width: 15, open: [0, 1, 2] }, // east, to the stair wing
     ],
   },
 ]
@@ -146,7 +146,7 @@ const wing = (id: string, floors: number, x1: number, y1: number, x2: number, y2
 })
 export const STAIR_WINGS: StairWing[] = [
   wing('H', 3, 194, 500, 249, 540, 'y', 14.5), // red glass stairs on H's south side
-  wing('K', 3, 535, 160, 600, 195, 'x', 40), // red glass stairs east of K (cafeteria side); doors on its long sides
+  wing('K', 3, 535, 184, 600, 219, 'x', 40), // red glass stairs east of K (cafeteria side); doors on its long sides
   wing('H-F link', 4, H_MID - 48, 302, H_MID - 8, 321, 'x', 14.5, true), // on the link's west side, lying east-west, entered from the link
   wing('F-K link', 4, 316, F_K_MID - 48, 335, F_K_MID - 8, 'y', 14.5, true), // on the link's north side, lying north-south, entered from the link
 ]
@@ -154,6 +154,12 @@ export const STAIR_WINGS: StairWing[] = [
 /** Double door (2.4 m) between a link and its stair wing: the doorway, and the yaw that swings
  *  the leaves into the stairs */
 const STAIR_DOOR_HALF = 4.35
+/** K's top-floor patio: a door in its west and east walls, on the line of the F-K link and the stair wing */
+export const K_PATIO_DOORS: { a: Px; b: Px; yaw: number }[] = [
+  { a: [408, F_K_MID - 3.3], b: [408, F_K_MID + 3.3], yaw: Math.PI / 2 },
+  { a: [492, F_K_MID - 3.3], b: [492, F_K_MID + 3.3], yaw: -Math.PI / 2 },
+]
+
 export function linkStairDoor(w: StairWing): { a: Px; b: Px; yaw: number } | null {
   const { x1, y1, x2, y2 } = w.box
   if (w.id === 'H-F link') return { a: [x2, (y1 + y2) / 2 - STAIR_DOOR_HALF], b: [x2, (y1 + y2) / 2 + STAIR_DOOR_HALF], yaw: -Math.PI / 2 }

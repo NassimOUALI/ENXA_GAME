@@ -18,16 +18,16 @@ import { flagstoneTexture } from './textures'
 const W = (px: number, py: number) => mapPixelToWorld(px, py)
 const Y = CURB_HEIGHT
 
-const SHOP = { x1: 535, x2: 563, y1: 100, y2: 160 } // cafeteria block of K (pixels, built in CampusBuildings); its east wall is the shop front
-const TERRACE = { x1: 563, x2: 603, y1: 98, y2: 160, height: 3.4 } // covered terrace in front (east) of the shop
+const SHOP = { x1: 535, x2: 563, y1: 124, y2: 184 } // cafeteria block of K (pixels, built in CampusBuildings); its east wall is the shop front
+const TERRACE = { x1: 563, x2: 603, y1: 122, y2: 184, height: 3.4 } // covered terrace in front (east) of the shop
 // Red-framed glass stair towers: attach point = middle of the wall (pixels), facing = which way the glass looks
 const STAIR_TOWERS: { px: [number, number]; facing: 'east' | 'south'; width: number; depth: number; height: number }[] = [
-  { px: [600, 177], facing: 'east', width: 6, depth: 1.9, height: 12.4 }, // the wing east of K (wing = rect 535,160 - 600,195)
+  { px: [600, 201], facing: 'east', width: 6, depth: 1.9, height: 12.4 }, // the wing east of K (wing = rect 535,184 - 600,219)
   { px: [222, 540], facing: 'south', width: 6, depth: 1.3, height: 12.4 }, // H, facing the Médiathèque
 ]
-const PERGOLA = { x1: 580, y1: 70, x2: 616, y2: 95, height: 2.7 }
-const DOOR = { py: 133, width: 2.2, height: 2.6 } // south part of the shop front (left of the sign, as in the photo)
-const SIGN_PY = 120
+const PERGOLA = { x1: 580, y1: 94, x2: 616, y2: 119, height: 2.7 }
+const DOOR = { py: 157, width: 2.2, height: 2.6 } // south part of the shop front (left of the sign, as in the photo)
+const SIGN_PY = 144
 
 /** Where the shop counter is: stand here to open the shop (used by the shop UI later). */
 export const CAFETERIA_SHOP: [number, number, number] = (() => {
@@ -36,9 +36,9 @@ export const CAFETERIA_SHOP: [number, number, number] = (() => {
 })()
 
 const TABLES: [number, number][] = [
-  [574, 108], [592, 110], [575, 141], [593, 140], // terrace
-  [591, 84], [606, 86], // pergola
-  [618, 140], // out on the paving (photo 2)
+  [574, 132], [592, 134], [575, 165], [593, 164], // terrace
+  [591, 108], [606, 110], // pergola
+  [618, 164], // out on the paving (photo 2)
 ]
 
 function canvas(w: number, h: number, draw: (ctx: CanvasRenderingContext2D) => void) {
@@ -380,7 +380,7 @@ function OliveTree({ m, px }: { m: ReturnType<typeof useAssets>['m']; px: [numbe
 }
 
 function Foosball({ m }: { m: ReturnType<typeof useAssets>['m'] }) {
-  const [x, z] = W(588, 128)
+  const [x, z] = W(588, 152)
   const rods = Array.from({ length: 8 }, (_, i) => -0.56 + i * 0.16)
   return (
     <group position={[x, Y, z]}>

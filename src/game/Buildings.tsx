@@ -4,7 +4,7 @@ import { useMemo } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import {
-  ELEVATORS, linkStairDoor, F_ATRIUM, F_ENTRANCE, F_STAIRS, FLOOR_H, fToPx, LINKS, PLANS, STAIR_WINGS, type BuildingPlan, type StairWing,
+  ELEVATORS, K_PATIO_DOORS, linkStairDoor, F_ATRIUM, F_ENTRANCE, F_STAIRS, FLOOR_H, fToPx, LINKS, PLANS, STAIR_WINGS, type BuildingPlan, type StairWing,
 } from './buildingPlans'
 import { MAP_METERS_PER_PIXEL, mapPixelToWorld } from './constants'
 import { toShape, type Px } from './Ground'
@@ -215,9 +215,12 @@ function buildLayout() {
       // K's top floor (teachers' offices): a roofless patio in the middle, walls with a band of windows
       const patioHere = plan.patio && k === plan.floors - 1
       if (patioHere) {
+        const doorGaps: Seg[] = K_PATIO_DOORS.map((d) => [d.a, d.b])
         for (const [a, b] of edges(plan.patio!)) {
-          walls.push({ a, b, y0, h: 1 })
-          walls.push({ a, b, y0: y0 + 1, h: 1.5, glass: true })
+          for (const [p, q] of cut(a, b, doorGaps)) {
+            walls.push({ a: p, b: q, y0, h: 1 })
+            walls.push({ a: p, b: q, y0: y0 + 1, h: 1.5, glass: true })
+          }
           walls.push({ a, b, y0: y0 + 2.5, h: CLEAR - 2.5 })
         }
       }
@@ -594,7 +597,7 @@ const EXIT_DOORS: { at: Px; facing: number }[] = [
   { at: [194, 510], facing: Math.PI / 2 }, // H wing, west door
   { at: [249, 510], facing: -Math.PI / 2 }, // H wing, east door
   { at: [(F_ENTRANCE[0][0] + F_ENTRANCE[1][0]) / 2, (F_ENTRANCE[0][1] + F_ENTRANCE[1][1]) / 2], facing: (5 * Math.PI) / 4 }, // F glass entrance
-  { at: [567, 195], facing: Math.PI }, // K wing, south door
+  { at: [567, 219], facing: Math.PI }, // K wing, south door
 ]
 
 let exitSignTexture: THREE.CanvasTexture | null = null
@@ -727,6 +730,10 @@ export function Buildings() {
         if (!d) return []
         const [x, z] = W(lerp(d.a, d.b, 0.5))
         return Array.from({ length: w.floors }, (_, k) => <InteractDoor key={`${w.id}${k}`} position={[x, k * FLOOR_H, z]} yaw={d.yaw} width={2.4} height={STAIR_DOOR_H - 0.05} double />)
+      })}
+      {K_PATIO_DOORS.map((d, i) => {
+        const [x, z] = W(lerp(d.a, d.b, 0.5))
+        return <InteractDoor key={`patio${i}`} position={[x, 2 * FLOOR_H, z]} yaw={d.yaw} width={1.8} height={2.45} double glass />
       })}
       {ELEVATORS.flatMap((e) => Array.from({ length: e.floors }, (_, k) => <ElevatorDoor key={`${e.id}${k}`} door={e.door} facing={e.facing} y={k * FLOOR_H} steel={mat.steel} frame={mat.frame} />))}
       {EXIT_DOORS.map((d, i) => (
