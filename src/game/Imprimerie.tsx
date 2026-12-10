@@ -5,13 +5,14 @@ import { CURB_HEIGHT, mapPixelToWorld } from './constants'
 import { Interact } from './Interact'
 import { useUi } from './ui'
 
-// The Imprimerie in the recess at K's north-west corner, beside the prayer container: a closed grey double door at the
-// back with a sign over it. Pressing E there opens the weapon shop (shop_imprimerie in items.json).
+// The Imprimerie in the corner cut out of K beside the prayer container: a closed grey double door on
+// the back wall, pushed into the inner corner, with a sign over it. Pressing E there opens the weapon shop (shop_imprimerie in items.json).
 const DOOR = { width: 1.8, height: 2.3 }
 
 export function Imprimerie() {
   const { x, z, m } = useMemo(() => {
-    const [x, z] = mapPixelToWorld((IMPRIMERIE.x1 + IMPRIMERIE.x2) / 2, IMPRIMERIE.y + IMPRIMERIE.depth)
+    const [cornerX, z] = mapPixelToWorld(IMPRIMERIE.x2, IMPRIMERIE.y + IMPRIMERIE.depth)
+    const x = cornerX - 0.4 - 1.3 // the sign (2.6 m) ends 0.4 m from the inner corner
     const canvas = document.createElement('canvas')
     canvas.width = 512
     canvas.height = 96
@@ -65,13 +66,10 @@ export function Imprimerie() {
       <mesh material={m.sign} position={[0, DOOR.height + 0.45, 0.04]}>
         <planeGeometry args={[2.6, 0.49]} />
       </mesh>
-      {/* light in the recess ceiling */}
-      {[-4.5, 0, 4.5].map((dx) => (
-        <mesh key={dx} material={m.light} position={[dx, 3.55, 3]} rotation-x={Math.PI / 2}>
-          <planeGeometry args={[1.2, 0.25]} />
-        </mesh>
-      ))}
-      <pointLight position={[0, 3.1, 3]} intensity={10} distance={12} color="#fff1d6" />
+      {/* small lamp over the sign */}
+      <mesh material={m.light} position={[0, DOOR.height + 0.85, 0.12]}>
+        <boxGeometry args={[0.9, 0.06, 0.18]} />
+      </mesh>
     </group>
     </>
   )

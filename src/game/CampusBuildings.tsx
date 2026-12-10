@@ -57,8 +57,13 @@ const BUILDINGS: Building[] = [
   },
   { name: 'F-K link', footprint: LINKS[1].footprint, floors: LINKS[1].floors, facade: 'glass', fascia: 'red' },
   {
-    name: 'K (R+2)', footprint: rect(365, 120, 535, 283),
-    groundFootprint: [[365, 120 + IMPRIMERIE.depth], [IMPRIMERIE.x2, 120 + IMPRIMERIE.depth], [IMPRIMERIE.x2, 120], [535, 120], [535, 283], [365, 283]],
+    name: 'K (R+2)',
+    // Two 16 x 6 m corners cut out of the north side on every floor: the Imprimerie (north-west) and its twin (north-east)
+    footprint: [
+      [365, 120 + IMPRIMERIE.depth], [IMPRIMERIE.x2, 120 + IMPRIMERIE.depth], [IMPRIMERIE.x2, 120],
+      [535 - (IMPRIMERIE.x2 - 365), 120], [535 - (IMPRIMERIE.x2 - 365), 120 + IMPRIMERIE.depth], [535, 120 + IMPRIMERIE.depth],
+      [535, 283], [365, 283],
+    ],
     floors: 3, facade: 'louvers', fascia: 'red', canopy: true, sign: { text: 'K', side: 'south' } },
   // Block of K east of it, down to the stair wing: the cafeteria is its ground floor (shop front in Cafeteria.tsx)
   { name: 'K cafeteria block', footprint: rect(535, 124, 563, 184), floors: 3, facade: 'louvers', fascia: 'red' },
