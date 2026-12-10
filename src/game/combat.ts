@@ -48,7 +48,7 @@ export const targets = new Set<Target>()
 const _to = new THREE.Vector3()
 /**
  * A melee strike from origin toward forward: hits every target within reach and in front
- * (within about 70 degrees either side). Returns how many were hit.
+ * (anything in the front half). Returns how many were hit.
  */
 export function strike(origin: THREE.Vector3, forward: THREE.Vector3, damage: number, reach = 1.8, knock = 4, heavy = false) {
   let count = 0
@@ -56,11 +56,31 @@ export function strike(origin: THREE.Vector3, forward: THREE.Vector3, damage: nu
     _to.subVectors(t.position, origin).setY(0)
     const d = _to.length()
     if (d > reach || Math.abs(t.position.y - origin.y) > 1.5) continue
-    if (d > 0.3 && _to.divideScalar(d).dot(forward) < 0.35) continue
+    if (d > 0.5 && _to.divideScalar(d).dot(forward) < 0) continue // anything in the front half
     t.hit(damage, origin, knock, heavy)
     count++
   }
   return count
+}
+
+const _c = new THREE.Vector3()
+/**
+ * The target the crosshair is on: the nearest one whose body (a ~0.7 m column) the camera ray
+ * passes through, no further than maxT along the ray. Null if the crosshair is on nothing.
+ */
+export function targetOnRay(origin: THREE.Vector3, dir: THREE.Vector3, maxT: number, radius = 0.7) {
+  let best: Target | null = null
+  let bestT = maxT
+  for (const t of targets) {
+    _c.subVectors(t.position, origin)
+    const along = _c.dot(dir)
+    if (along < 0 || along > bestT) continue
+    _c.addScaledVector(dir, -along) // offset from the ray to the target's centre
+    if (Math.hypot(_c.x, _c.z) > radius || Math.abs(_c.y) > 1.1) continue
+    best = t
+    bestT = along
+  }
+  return best
 }
 
 /** The closest target within range roughly in front of forward (for aiming the punch), or null */

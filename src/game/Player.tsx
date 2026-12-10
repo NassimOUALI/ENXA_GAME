@@ -8,7 +8,7 @@ import { PLAYER, PLAYER_SPAWN, START_YAW, TOP_VIEW } from './constants'
 import type { Control } from './controls'
 import { Character } from './character/Character'
 import type { CharacterAction } from './character/characters'
-import { nearestTarget, playerHit, strike, useCombat } from './combat'
+import { nearestTarget, playerHit, strike, targetOnRay, useCombat } from './combat'
 import { fx, isFrozen, sfx } from './fx'
 import { stat, statRatio, usePlayer } from './stats'
 import { TOUCH_RUN_AT, touchInput } from './touch'
@@ -25,6 +25,8 @@ const _move = new THREE.Vector3()
 const _dir = new THREE.Vector3()
 const _q = new THREE.Quaternion()
 const _to2 = new THREE.Vector3()
+const _ray = new THREE.Vector3()
+const _fwd = new THREE.Vector3()
 /** Camera stays this far in front of anything between it and the player */
 const CAMERA_CLEARANCE = 0.25
 /** m the camera sits to the right of the student (over the shoulder) */
@@ -36,13 +38,13 @@ const SETTLE_FRAMES = 10
  * time: length (no walking meanwhile); impact: when the fist lands; mult: damage x attack.
  */
 const COMBO: { action: CharacterAction; time: number; impact: number; mult: number; knock: number; reach: number }[] = [
-  { action: 'jab', time: 0.38, impact: 0.12, mult: 0.8, knock: 3, reach: 1.8 },
-  { action: 'punch', time: 0.45, impact: 0.16, mult: 1, knock: 4, reach: 1.8 },
-  { action: 'hook', time: 0.75, impact: 0.3, mult: 1.8, knock: 11, reach: 2.1 },
+  { action: 'jab', time: 0.38, impact: 0.12, mult: 0.8, knock: 3, reach: 2.3 },
+  { action: 'punch', time: 0.45, impact: 0.16, mult: 1, knock: 4, reach: 2.3 },
+  { action: 'hook', time: 0.75, impact: 0.3, mult: 1.8, knock: 11, reach: 2.6 },
 ]
 const CHAIN_WINDOW = 0.35 // s after a punch ends during which a click continues the combo
 const BUFFER = 0.4 // s a click is remembered while the current punch plays
-const AIM_RANGE = 3.2 // m: a punch turns toward an enemy this close, and steps in
+const AIM_RANGE = 4.5 // m: a punch turns toward an enemy this close, and steps in
 
 /**
  * Lets other systems take over the player for a scripted moment: slide them to a spot (gravity
@@ -212,16 +214,24 @@ export function Player() {
       pu.start = now
       pu.until = now + move.time
       pu.landed = false
-      // Aim: always where the crosshair (the camera) points
+      // Aim at exactly what is under the crosshair: the enemy it is on, else a point 6 m
+      // past the student along the camera ray (the camera is off to the side, over the shoulder)
       const t = rb.translation()
-      pu.aim.set(-Math.sin(yaw), 0, -Math.cos(yaw))
-      // An enemy right on that line: step in to arm's length during the wind-up, no further
-      const foe = nearestTarget(_dir.set(t.x, t.y, t.z), pu.aim, AIM_RANGE, 0.85)
-      pu.lunge = 0
-      if (foe) {
-        const d = _to2.subVectors(foe.position, _dir).setY(0).length()
-        pu.lunge = Math.max(0, Math.min(7, (d - 1.1) / move.impact))
-      }
+      _dir.set(t.x, t.y, t.z)
+      camera.getWorldDirection(_ray)
+      const toPlayer = _to2.subVectors(_dir, camera.position).dot(_ray)
+      // Forgiving: else the nearest enemy roughly in front (within ~40 degrees of the crosshair)
+      const foe =
+        targetOnRay(camera.position, _ray, toPlayer + AIM_RANGE, 1.2) ??
+        nearestTarget(_dir, _fwd.set(-Math.sin(yaw), 0, -Math.cos(yaw)), AIM_RANGE, 0.75)
+      if (foe) _to2.copy(foe.position)
+      else _to2.copy(camera.position).addScaledVector(_ray, toPlayer + 6)
+      pu.aim.subVectors(_to2, _dir).setY(0)
+      const d = pu.aim.length()
+      pu.aim.divideScalar(d || 1)
+      if (d < 0.01) pu.aim.set(-Math.sin(yaw), 0, -Math.cos(yaw))
+      // Enemy under the crosshair: step in to arm's length during the wind-up, no further
+      pu.lunge = foe ? Math.max(0, Math.min(10, (d - 1.1) / move.impact)) : 0
       visual.current.quaternion.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, Math.atan2(pu.aim.x, pu.aim.z))
     }
     const punching = now < pu.until
