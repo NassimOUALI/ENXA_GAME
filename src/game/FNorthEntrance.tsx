@@ -2,15 +2,17 @@ import { CuboidCollider, CylinderCollider, RigidBody } from '@react-three/rapier
 import { useMemo } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { fToPx } from './buildingPlans'
+import { F_PORCH, fToPx } from './buildingPlans'
 import { CURB_HEIGHT, mapPixelToWorld } from './constants'
 
 // F's short north-west end, from the site photo: cream walls with square grid windows on the
 // upper floors (two pairs with a grey downpipe between), a glazed entrance on the ground floor,
-// and in front of it a porch: a red box-frame canopy on four round grey columns.
+// set back inside F's ground floor behind a porch: a red box frame on four round grey columns
+// on the facade line, with the upper floors over it.
 const FLOOR = 3.6
 const FLOORS = 4
-const PORCH = { depth: 3.2, width: 13.6, top: 3.55, beam: 0.55, columns: [-6.2, -2.1, 2.1, 6.2] }
+const PX = 0.275
+const PORCH = { depth: F_PORCH.depth * PX, width: 2 * F_PORCH.hv * PX, top: FLOOR, beam: 0.55, columns: [-5.2, -1.75, 1.75, 5.2] }
 const WIN = { w: 1.9, h: 1.55, xs: [-5.1, -2.7, 2.7, 5.1] }
 
 export function FNorthEntrance() {
@@ -39,13 +41,14 @@ export function FNorthEntrance() {
         bars.push(at(new THREE.BoxGeometry(WIN.w, 0.05, 0.04), x, yc, 0.14))
       }
     }
-    // Ground floor: glazed front behind the porch with a double door in the middle
+    // Ground floor: glazed front at the back of the porch with a double door in the middle
     const gw = 10
-    glass.push(at(new THREE.PlaneGeometry(gw, 2.9), 0, 1.45, 0.06))
-    for (let i = 0; i <= 8; i++) bars.push(at(new THREE.BoxGeometry(0.08, 2.9, 0.08), -gw / 2 + (i * gw) / 8, 1.45, 0.09))
-    bars.push(at(new THREE.BoxGeometry(gw, 0.1, 0.08), 0, 2.9, 0.09))
-    bars.push(at(new THREE.BoxGeometry(2.5, 0.08, 0.08), 0, 2.25, 0.09))
-    bars.push(at(new THREE.BoxGeometry(0.06, 2.25, 0.08), 0, 1.12, 0.12))
+    const gz = -PORCH.depth
+    glass.push(at(new THREE.PlaneGeometry(gw, 2.9), 0, 1.45, gz + 0.06))
+    for (let i = 0; i <= 8; i++) bars.push(at(new THREE.BoxGeometry(0.08, 2.9, 0.08), -gw / 2 + (i * gw) / 8, 1.45, gz + 0.09))
+    bars.push(at(new THREE.BoxGeometry(gw, 0.1, 0.08), 0, 2.9, gz + 0.09))
+    bars.push(at(new THREE.BoxGeometry(2.5, 0.08, 0.08), 0, 2.25, gz + 0.09))
+    bars.push(at(new THREE.BoxGeometry(0.06, 2.25, 0.08), 0, 1.12, gz + 0.12))
     return {
       pos,
       yaw,
@@ -70,40 +73,54 @@ export function FNorthEntrance() {
   const { depth, width: pw, top, beam } = PORCH
   return (
     <group position={pos} rotation-y={yaw}>
-      {/* Cream cladding over the whole face, then the windows on it */}
-      <mesh position={[0, H / 2, 0.03]} material={m.cream} receiveShadow>
-        <planeGeometry args={[width, H]} />
+      {/* Cream cladding: the upper floors over the whole face, the two strips beside the porch */}
+      <mesh position={[0, (H + FLOOR) / 2, 0.03]} material={m.cream} receiveShadow>
+        <planeGeometry args={[width, H - FLOOR]} />
+      </mesh>
+      {[-1, 1].map((s) => (
+        <mesh key={s} position={[(s * (width + pw)) / 4, FLOOR / 2, 0.03]} material={m.cream} receiveShadow>
+          <planeGeometry args={[(width - pw) / 2, FLOOR]} />
+        </mesh>
+      ))}
+      {/* Inside the porch: cream ceiling, side walls and back wall */}
+      <mesh position={[0, FLOOR - 0.02, -depth / 2]} rotation-x={Math.PI / 2} material={m.cream}>
+        <planeGeometry args={[pw, depth]} />
+      </mesh>
+      {[-1, 1].map((s) => (
+        <mesh key={s} position={[(s * pw) / 2 - s * 0.02, FLOOR / 2, -depth / 2]} rotation-y={-s * (Math.PI / 2)} material={m.cream} receiveShadow>
+          <planeGeometry args={[depth, FLOOR]} />
+        </mesh>
+      ))}
+      <mesh position={[0, FLOOR / 2, -depth + 0.03]} material={m.cream} receiveShadow>
+        <planeGeometry args={[pw, FLOOR]} />
       </mesh>
       <mesh geometry={geo.frames} material={m.frame} castShadow />
       <mesh geometry={geo.glass} material={m.glass} />
       <mesh geometry={geo.bars} material={m.bars} />
       {/* Grey downpipe between the window pairs */}
-      <mesh position={[0, H / 2 + top / 2, 0.16]} material={m.grey}>
+      <mesh position={[0, (H + top) / 2, 0.16]} material={m.grey}>
         <cylinderGeometry args={[0.1, 0.1, H - top, 10]} />
       </mesh>
-      {/* Porch: soffit slab, red box frame on three sides, four round grey columns */}
-      <mesh position={[0, top - beam / 2, depth / 2]} material={m.cream} castShadow receiveShadow>
-        <boxGeometry args={[pw, 0.22, depth]} />
-      </mesh>
-      <mesh position={[0, top - beam / 2, depth]} material={m.red} castShadow>
-        <boxGeometry args={[pw + 0.36, beam, 0.36]} />
+      {/* Red box frame round the porch opening, on the facade line */}
+      <mesh position={[0, top - beam / 2, 0.1]} material={m.red} castShadow>
+        <boxGeometry args={[pw + 0.36, beam, 0.4]} />
       </mesh>
       {[-1, 1].map((s) => (
-        <mesh key={s} position={[(s * (pw + 0.18)) / 2, top - beam / 2, depth / 2]} material={m.red} castShadow>
-          <boxGeometry args={[0.36, beam, depth]} />
+        <mesh key={s} position={[(s * (pw + 0.18)) / 2, (top - beam) / 2, 0.1]} material={m.red} castShadow>
+          <boxGeometry args={[0.36, top - beam, 0.4]} />
         </mesh>
       ))}
       {PORCH.columns.map((x) => (
-        <mesh key={x} position={[x, (top - beam) / 2, depth - 0.25]} material={m.grey} castShadow>
+        <mesh key={x} position={[x, (top - beam) / 2, -0.45]} material={m.grey} castShadow>
           <cylinderGeometry args={[0.28, 0.28, top - beam, 16]} />
         </mesh>
       ))}
       <RigidBody type="fixed" colliders={false}>
         {PORCH.columns.map((x) => (
-          <CylinderCollider key={x} args={[(top - beam) / 2, 0.28]} position={[x, (top - beam) / 2, depth - 0.25]} />
+          <CylinderCollider key={x} args={[(top - beam) / 2, 0.28]} position={[x, (top - beam) / 2, -0.45]} />
         ))}
         {/* The glazed front stays closed: you can't walk into F here */}
-        <CuboidCollider args={[width / 2, 1.5, 0.1]} position={[0, 1.5, 0.1]} />
+        <CuboidCollider args={[pw / 2, 1.5, 0.1]} position={[0, 1.5, -depth + 0.1]} />
       </RigidBody>
     </group>
   )

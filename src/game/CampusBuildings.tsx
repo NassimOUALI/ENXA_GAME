@@ -2,7 +2,7 @@ import { CuboidCollider, RigidBody } from '@react-three/rapier'
 import { useMemo } from 'react'
 import * as THREE from 'three'
 import { Amphitheatre } from './Amphitheatre'
-import { ELEVATORS, F_ENTRANCE, F_FOOTPRINT, LINKS, STAIR_WINGS } from './buildingPlans'
+import { ELEVATORS, F_ENTRANCE, F_FOOTPRINT, F_GROUND, LINKS, STAIR_WINGS } from './buildingPlans'
 import { CURB_HEIGHT, mapPixelToWorld } from './constants'
 import { toShape, type Px } from './Ground'
 import { facadeTexture, sideUVsByHeight, type FacadeStyle } from './textures'
@@ -25,6 +25,7 @@ type Building = {
   glassTop?: boolean // top storey glazed all round (F)
   lantern?: Px[] // raised glass lantern on the roof over this outline (H's atrium)
   pilotis?: boolean // glass ground floor set back behind columns
+  groundFootprint?: Px[] // ground floor outline when it differs (e.g. a recessed porch)
   redPipe?: boolean // red vertical pipe on the south facade (Administration)
   sign?: { text: string; side: 'north' | 'south' | 'east' | 'west'; at?: Px } // building letter near the top of one facade; `at` = wall point when not on the bounding box
   doors?: Door[]
@@ -49,6 +50,7 @@ const BUILDINGS: Building[] = [
     // Turned 45 degrees, mirror-symmetric across the line from its north-west end to the entrance (buildingPlans.ts)
     name: 'F (R+3)',
     footprint: F_FOOTPRINT,
+    groundFootprint: F_GROUND,
     floors: 4, facade: 'louvers', fascia: 'red', sign: { text: 'F', side: 'east', at: [284.5, 164] },
     doors: [{ at: [(F_ENTRANCE[0][0] + F_ENTRANCE[1][0]) / 2, (F_ENTRANCE[0][1] + F_ENTRANCE[1][1]) / 2], facing: Math.PI / 4 }], // centred on the glass face
     glassWalls: [F_ENTRANCE], // the face towards the courtyard is fully glazed, like the links
@@ -263,12 +265,13 @@ function BuildingSign({ b, height }: { b: Building; height: number }) {
 function BuildingMesh({ b, m }: { b: Building; m: Materials }) {
   const parts = useMemo(() => {
     const height = b.floors * FLOOR
-    const bodyFrom = b.pilotis ? FLOOR : 0
+    const bodyFrom = b.pilotis || b.groundFootprint ? FLOOR : 0
     const corners = (pts: Px[]) => pts.map(([px, py]) => mapPixelToWorld(px, py))
     return {
       height,
       body: prism(b.footprint, bodyFrom, height - bodyFrom),
       ground: b.pilotis ? prism(scaled(b.footprint, 0.82), 0, FLOOR) : null,
+      groundBody: b.groundFootprint ? prism(b.groundFootprint, 0, FLOOR) : null,
       stilts: b.pilotis ? corners(scaled(b.footprint, 0.94)) : [],
       fascia: b.fascia ? prism(scaled(b.footprint, 1.03), height - 0.1, 0.7) : null,
       glassTop: b.glassTop ? prism(scaled(b.footprint, 1.004), height - FLOOR, FLOOR - 0.1) : null,
@@ -294,6 +297,7 @@ function BuildingMesh({ b, m }: { b: Building; m: Materials }) {
       <RigidBody type="fixed" colliders="trimesh">
         <mesh geometry={parts.body} material={[m.roof, m.facades[b.facade]]} castShadow receiveShadow />
         {parts.ground && <mesh geometry={parts.ground} material={[m.roof, m.glass]} castShadow receiveShadow />}
+        {parts.groundBody && <mesh geometry={parts.groundBody} material={[m.roof, m.facades[b.facade]]} castShadow receiveShadow />}
       </RigidBody>
 
       {parts.stilts.map(([x, z], i) => (

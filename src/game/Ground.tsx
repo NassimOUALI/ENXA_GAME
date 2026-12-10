@@ -46,7 +46,7 @@ export const INTERNAL_ROADS: Px[][] = [
 
 // Stamped paving laid over the roads where they don't reach: in front of F's north-west entrance
 const FORECOURTS: Px[][] = [
-  [[137.1, 94], [119, 112.1], [119, 155.2], [175.7, 98.6], [171.1, 94]],
+  [[143.0, 94], [143, 131.2], [175.7, 98.6], [171.1, 94]], // stops at the west lane (x 143) and the back road (y 94)
 ]
 
 // Everything inside the school wall (minus the north-east parking lot)
