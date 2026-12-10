@@ -209,7 +209,11 @@ function buildLayout() {
         }
       }
       // Corridor side walls; outer wall with openings where the corridors meet links and wings
-      for (const c of corridors) for (const [p, q] of c.walls) walls.push({ a: p, b: q, y0, h: CLEAR })
+      // Corridor side walls, opened where another corridor crosses them (F's corridors cross, it is turned 45°)
+      corridors.forEach((c, ci) => {
+        const others = plan.corridors.filter((_, oi) => oi !== ci)
+        for (const [p, q] of c.walls) for (const [s0, s1] of cutCorridors(p, q, others)) walls.push({ a: s0, b: s1, y0, h: CLEAR })
+      })
       for (const [a, b] of edges(plan.outer)) {
         for (const [p, q] of cut(a, b, [...openEnds[k], ...windowEnds[k]])) walls.push({ a: p, b: q, y0, h: CLEAR })
       }
