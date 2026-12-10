@@ -24,11 +24,12 @@ type Building = {
   redPipe?: boolean // red vertical pipe on the south facade (Administration)
   sign?: { text: string; side: 'north' | 'south' | 'east' | 'west' } // building letter near the top of one facade
   doors?: Door[]
+  glassWalls?: [Px, Px][] // wall segments in clockwise footprint order, covered in full-height glass
 }
 
 type Facing = 'north' | 'south' | 'east' | 'west'
 /** A double glass door on a wall: `at` = middle of the door on the wall (pixels), `raise` = sill height (m). */
-type Door = { at: Px; facing: Facing; raise?: number }
+type Door = { at: Px; facing: Facing | number; raise?: number } // facing: a side, or the outward angle in radians (0 = south, PI/2 = east)
 
 // Gaps between H's wing and H's two outer edges: raised floor with steps up from the open (south) end
 const GAP_RAISE = 0.6
@@ -44,14 +45,16 @@ const BUILDINGS: Building[] = [
     name: 'F (octagon, R+3)',
     footprint: [[165, 105], [255, 108], [300, 150], [300, 235], [258, 280], [165, 280], [146, 255], [146, 130]],
     floors: 4, facade: 'louvers', fascia: 'red', sign: { text: 'F', side: 'east' },
+    doors: [{ at: [279, 257.5], facing: Math.atan2(45, 42) }], // entrance, centred on the angled wall facing the courtyard
+    glassWalls: [[[300, 235], [258, 280]]], // that angled wall is fully glazed, like the links
   },
-  { name: 'F-K link', footprint: rect(298, 150, 367, 210), floors: 3, facade: 'louvers', fascia: 'red' },
+  { name: 'F-K link', footprint: rect(298, 150, 367, 210), floors: 3, facade: 'glass', fascia: 'red' },
   { name: 'K (R+2)', footprint: rect(365, 95, 535, 258), floors: 3, facade: 'louvers', fascia: 'red', canopy: true, sign: { text: 'K', side: 'south' } },
   {
     name: 'Cafeteria wing (stairs)', footprint: rect(535, 160, 600, 195), floors: 3, facade: 'louvers', fascia: 'grey',
     doors: [{ at: [567, 160], facing: 'north' }, { at: [567, 195], facing: 'south' }],
   },
-  { name: 'H-F link', footprint: rect(165, 276, 245, 349), floors: 3, facade: 'louvers', fascia: 'red' },
+  { name: 'H-F link', footprint: rect(165, 276, 245, 349), floors: 3, facade: 'glass', fascia: 'red' },
   {
     // South side: the two outer edges come out by half the wing's length, the wing sits between them
     name: 'H (R+2)',
@@ -129,20 +132,46 @@ function DoorMesh({ d, m }: { d: Door; m: Materials }) {
   const [x, z] = mapPixelToWorld(...d.at)
   const y = CURB_HEIGHT + (d.raise ?? 0)
   return (
-    <group position={[x, y, z]} rotation-y={FACING_ROT[d.facing]}>
+    <group position={[x, y, z]} rotation-y={typeof d.facing === 'number' ? d.facing : FACING_ROT[d.facing]}>
       <mesh position={[0, 1.3, 0.04]} material={m.doorFrame} castShadow>
         <boxGeometry args={[2.4, 2.6, 0.08]} />
       </mesh>
       {[-0.55, 0.55].map((dx) => (
-        <mesh key={dx} position={[dx, 1.22, 0.09]} material={m.glass}>
-          <planeGeometry args={[1.0, 2.3]} />
-        </mesh>
+        <group key={dx} position-x={dx}>
+          <mesh position={[0, 1.22, 0.09]} material={m.glass}>
+            <planeGeometry args={[1.0, 2.3]} />
+          </mesh>
+          <mesh position={[-Math.sign(dx) * 0.32, 1.15, 0.14]} material={m.column}>
+            <boxGeometry args={[0.045, 0.36, 0.09]} />
+          </mesh>
+        </group>
       ))}
       <mesh position={[0, 2.85, 0.25]} material={m.canopy} castShadow>
         <boxGeometry args={[2.8, 0.12, 0.6]} />
       </mesh>
     </group>
   )
+}
+
+/** Full-height glass over one wall segment, just outside it (uses the 'glass' facade texture). */
+function GlassWall({ a, b, height, m }: { a: Px; b: Px; height: number; m: Materials }) {
+  const { geometry, position, rotation } = useMemo(() => {
+    const [x1, z1] = mapPixelToWorld(...a)
+    const [x2, z2] = mapPixelToWorld(...b)
+    const len = Math.hypot(x2 - x1, z2 - z1)
+    const g = new THREE.PlaneGeometry(len, height)
+    const uv = g.attributes.uv
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * len, uv.getY(i) * height) // texture repeats in metres
+    // Footprints wind clockwise on the map (+x right, +z down).
+    const nx = (z2 - z1) / len
+    const nz = -(x2 - x1) / len
+    return {
+      geometry: g,
+      position: [(x1 + x2) / 2 + nx * 0.06, CURB_HEIGHT + height / 2, (z1 + z2) / 2 + nz * 0.06] as [number, number, number],
+      rotation: Math.atan2(nx, nz),
+    }
+  }, [a, b, height])
+  return <mesh geometry={geometry} position={position} rotation-y={rotation} material={m.facades.glass} receiveShadow />
 }
 
 /** Raised floor in each gap beside H's wing, with steps across its open south end. */
@@ -255,6 +284,7 @@ function BuildingMesh({ b, m }: { b: Building; m: Materials }) {
       ))}
       {b.sign && <BuildingSign b={b} height={parts.height} />}
       {b.doors?.map((d, i) => <DoorMesh key={`d${i}`} d={d} m={m} />)}
+      {b.glassWalls?.map(([a, c], i) => <GlassWall key={`g${i}`} a={a} b={c} height={parts.height} m={m} />)}
       {parts.fascia && <mesh geometry={parts.fascia} material={[m.roof, b.fascia === 'red' ? m.red : m.grey]} castShadow receiveShadow />}
       {parts.canopy && <mesh geometry={parts.canopy} material={[m.canopy, m.canopy]} castShadow receiveShadow />}
       {parts.canopyPosts.map(([x, z], i) => (

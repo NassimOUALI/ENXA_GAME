@@ -13,7 +13,7 @@ const ROWS: { from: Px; to: Px; every: number }[] = [
   { from: [452, 790], to: [452, 570], every: 40 },
   { from: [545, 790], to: [545, 640], every: 40 },
   // Along the front of the north and west buildings
-  { from: [330, 300], to: [560, 300], every: 46 },
+  { from: [348, 300], to: [560, 300], every: 46 },
   { from: [335, 350], to: [335, 760], every: 46 },
 ]
 

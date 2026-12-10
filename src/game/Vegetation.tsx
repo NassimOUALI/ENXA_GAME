@@ -4,7 +4,7 @@ import { useMemo } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { CURB_HEIGHT, MAP_METERS_PER_PIXEL, mapPixelToWorld } from './constants'
-import { isOnRoad, type Px } from './Ground'
+import { isOnRoad, toShape, type Px } from './Ground'
 import { foliageTexture } from './textures'
 
 // ---------------------------------------------------------------------------------------------
@@ -30,7 +30,6 @@ const PLANTERS: { rect: Rect; palms: number; trees: number; y: number }[] = [
   { rect: [425, 285, 545, 350], palms: 2, trees: 4, y: CURB_HEIGHT },
   { rect: [360, 715, 465, 785], palms: 3, trees: 2, y: CURB_HEIGHT },
   { rect: [500, 715, 560, 785], palms: 2, trees: 1, y: CURB_HEIGHT },
-  { rect: [255, 285, 320, 330], palms: 0, trees: 3, y: CURB_HEIGHT },
 ]
 
 /** Rows of trees: from, to, spacing in pixels, kind. */
@@ -53,6 +52,12 @@ const ROWS: { from: Px; to: Px; every: number; kind: 'tree' | 'cypress' | 'palm'
   { from: [728, 85], to: [774, 85], every: 11, kind: 'cypress', y: CURB_HEIGHT },
   { from: [806, 94], to: [912, 94], every: 10, kind: 'cypress', y: 0 },
   { from: [912, 104], to: [912, 824], every: 10, kind: 'cypress', y: 0 },
+]
+
+/** Triangular beds in front of F's glazed entrance, one each side of the path to the door (satellite). */
+const TRI_BEDS: { points: [Px, Px, Px]; trees: number }[] = [
+  { points: [[282, 272], [324, 311], [248, 308]], trees: 2 },
+  { points: [[294, 259], [336, 298], [322, 229]], trees: 2 },
 ]
 
 /** Scattered trees between the amphitheatre and the north-east parking lot. */
@@ -140,6 +145,21 @@ function layout() {
     }
   }
 
+  for (const bed of TRI_BEDS) {
+    const corners = bed.points.map((p) => mapPixelToWorld(...p))
+    // Random point inside the triangle, pulled toward the middle so plants stay off the edges
+    const pick = (): [number, number] => {
+      let a = random()
+      let b = random()
+      if (a + b > 1) [a, b] = [1 - a, 1 - b]
+      const k = 0.6
+      const w = [a * k + (1 - k) / 3, b * k + (1 - k) / 3, (1 - a - b) * k + (1 - k) / 3]
+      return [w[0] * corners[0][0] + w[1] * corners[1][0] + w[2] * corners[2][0], w[0] * corners[0][1] + w[1] * corners[1][1] + w[2] * corners[2][1]]
+    }
+    for (let i = 0; i < bed.trees; i++) plant(trees, ...pick(), CURB_HEIGHT + HEDGE_HEIGHT, 0.9, 0.4)
+    for (let i = 0; i < 6; i++) plant(shrubs, ...pick(), CURB_HEIGHT + HEDGE_HEIGHT - 0.2, 0.35, 0.3)
+  }
+
   for (const g of GROVES) {
     for (let i = 0; i < g.trees; i++) {
       const [x, z] = inside(g.rect, 1)
@@ -182,6 +202,29 @@ function treeCrownGeometry() {
     new THREE.IcosahedronGeometry(1.0, 1).translate(-0.7, -0.15, -0.5),
   ]
   return mergeGeometries(blobs.map((b) => b.toNonIndexed()))!
+}
+
+/** Raised triangular hedge beds (TRI_BEDS), 0.9 m tall like the planter borders. */
+function TriangleBeds({ material }: { material: THREE.Material }) {
+  const geometries = useMemo(
+    () =>
+      TRI_BEDS.map((bed) => {
+        const g = new THREE.ExtrudeGeometry(toShape(bed.points), { depth: HEDGE_HEIGHT, bevelEnabled: false })
+        g.rotateX(-Math.PI / 2)
+        g.translate(0, CURB_HEIGHT, 0)
+        return g
+      }),
+    [],
+  )
+  return (
+    <>
+      {geometries.map((g, i) => (
+        <RigidBody key={i} type="fixed" colliders="hull">
+          <mesh geometry={g} material={material} castShadow receiveShadow />
+        </RigidBody>
+      ))}
+    </>
+  )
 }
 
 export function Vegetation() {
@@ -261,6 +304,8 @@ export function Vegetation() {
           <Instance key={i} position={[s.x, s.y + s.scale * 0.7, s.z]} scale={[s.scale, s.scale * 0.8, s.scale]} rotation-y={s.rotation} />
         ))}
       </Instances>
+
+      <TriangleBeds material={materials.hedge} />
 
       {/* Collisions: hedges and trunks */}
       <RigidBody type="fixed" colliders={false}>
