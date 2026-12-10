@@ -75,8 +75,9 @@ export const PLANS: BuildingPlan[] = [
     id: 'K',
     floors: 3,
     outer: rect(365, 95, 535, 258),
-    // Full floors: a central hall from the F-K link to the stair wing, classrooms both sides
-    gallery: rect(380, 170, 520, 188),
+    // Like H: a big open hall in the middle with classrooms all round (same ring depth as H),
+    // but every floor is closed over it (no atrium void)
+    gallery: rect(394, 124, 506, 229),
     corridors: [
       { at: [450, 180], dir: [-1, 0], width: 15, open: [0, 1, 2] }, // west, to the F-K link
       { at: [450, 177.5], dir: [1, 0], width: 15, open: [0, 1, 2] }, // east, to the stair wing

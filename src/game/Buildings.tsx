@@ -69,6 +69,11 @@ function cut(a: Px, b: Px, openings: Seg[]): Seg[] {
     const hi = Math.min(1, Math.max(t1, t2))
     if (hi > lo) holes.push([lo, hi])
   }
+  return splitByHoles(a, b, holes)
+}
+
+/** Pieces of segment a-b left after removing the parameter ranges in holes (0..1 along the segment). */
+function splitByHoles(a: Px, b: Px, holes: [number, number][]): Seg[] {
   holes.sort((x, y) => x[0] - y[0])
   const out: Seg[] = []
   let t = 0
@@ -78,6 +83,38 @@ function cut(a: Px, b: Px, openings: Seg[]): Seg[] {
   }
   if (t < 1) out.push([lerp(a, b, t), b])
   return out.filter(([p, q]) => len(sub(q, p)) * M > 0.05)
+}
+
+/**
+ * Pieces of segment a-b left after removing where it crosses corridors (each a strip of the given
+ * width running from c.at in direction c.dir). Works even when a corridor crosses a corner.
+ */
+function cutCorridors(a: Px, b: Px, corridors: BuildingPlan['corridors']): Seg[] {
+  const e = sub(b, a)
+  const holes: [number, number][] = []
+  for (const c of corridors) {
+    const d = mul(c.dir, 1 / len(c.dir))
+    const n: Px = [-d[1], d[0]]
+    // Inside the strip when |dot(p - at, n)| < width / 2 and dot(p - at, d) > 0, with p = a + e t
+    let lo = 0
+    let hi = 1
+    const clip = (f0: number, f1: number, min: number, max: number) => {
+      // f(t) = f0 + f1 t must lie in (min, max)
+      if (Math.abs(f1) < 1e-9) {
+        if (f0 <= min || f0 >= max) hi = -1
+        return
+      }
+      const t1 = (min - f0) / f1
+      const t2 = (max - f0) / f1
+      lo = Math.max(lo, Math.min(t1, t2))
+      hi = Math.min(hi, Math.max(t1, t2))
+    }
+    const ao = sub(a, c.at)
+    clip(dot(ao, n), dot(e, n), -c.width / 2, c.width / 2)
+    clip(dot(ao, d), dot(e, d), 0, Infinity)
+    if (hi > lo) holes.push([lo, hi])
+  }
+  return splitByHoles(a, b, holes)
 }
 
 /** Corridor through the classroom ring: gap in the gallery wall, two side walls, the far end. */
@@ -146,7 +183,7 @@ function buildLayout() {
       const glassAtrium = plan.id === 'F' && k === plan.floors - 1
       // Gallery wall with corridor gaps, and the classroom doors along it
       for (const [a, b] of edges(plan.gallery)) {
-        for (const [p, q] of cut(a, b, corridors.map((c) => c.gap))) {
+        for (const [p, q] of cutCorridors(a, b, plan.corridors)) {
           walls.push({ a: p, b: q, y0, h: CLEAR })
           const L = len(sub(q, p)) * M
           const count = L > 3 ? Math.max(1, Math.floor(L / 7.5)) : 0
