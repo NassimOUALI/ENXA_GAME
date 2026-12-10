@@ -7,7 +7,7 @@ import type { Px } from './Ground'
 // A trip goes: fadeOut (loading screen covers the view) -> loading (map swapped, player placed and
 // waiting to stand on solid ground) -> fadeIn (loading screen fades away) -> idle.
 
-export type MapId = 'campus' | 'library' | 'buildings'
+export type MapId = 'campus' | 'library' | 'buildings' | 'amphi'
 
 /** Where a travel zone sends the player. yaw = camera heading, same convention as ?yaw (0 = north / -z, -PI/2 = east). */
 export type Destination = { map: MapId; title: string; position: [number, number, number]; yaw: number }
@@ -70,6 +70,15 @@ export const LIBRARY_EXIT_MARKER: [number, number, number] = [16.6, 0, 2.1]
 export const TO_LIBRARY: Destination = { map: 'library', title: 'Médiathèque', position: [9.3, 1, 0], yaw: Math.PI / 2 }
 /** Back on campus a few metres east of the door marker, facing the courtyard */
 export const TO_CAMPUS: Destination = { map: 'campus', title: 'Campus ENSA', position: [backX, CURB_HEIGHT + 1, backZ], yaw: -Math.PI / 2 }
+
+// Espace amphi: through the glass lobby door facing the courtyard (due west of the hall centre).
+// Inside, the map uses campus x/z with the floor at y = 0.
+const [amphiX, amphiZ] = mapPixelToWorld(616, 484)
+/** Campus marker: on the entrance terrace in front of the lobby door */
+export const CAMPUS_AMPHI_MARKER: [number, number, number] = [amphiX - 19, CURB_HEIGHT + 0.75, amphiZ]
+export const AMPHI_EXIT_MARKER: [number, number, number] = [amphiX - 16.4, 0, amphiZ]
+export const TO_AMPHI: Destination = { map: 'amphi', title: 'Espace amphi', position: [amphiX - 13, 1, amphiZ], yaw: -Math.PI / 2 }
+export const TO_CAMPUS_FROM_AMPHI: Destination = { map: 'campus', title: 'Campus ENSA', position: [amphiX - 23, CURB_HEIGHT + 1, amphiZ], yaw: Math.PI / 2 }
 
 // Doors of H, F and K: a marker outside each, a marker inside by the same door, and where you
 // arrive on each side (clear of the other marker). Inside, floor R is at y = 0 with campus x/z.

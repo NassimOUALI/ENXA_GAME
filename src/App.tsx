@@ -14,6 +14,7 @@ import { LoadingScreen } from './ui/LoadingScreen'
 // Interior maps load only when the player first goes in
 const Library = lazy(() => import('./game/Library').then((m) => ({ default: m.Library })))
 const Buildings = lazy(() => import('./game/Buildings').then((m) => ({ default: m.Buildings })))
+const Amphi = lazy(() => import('./game/Amphi').then((m) => ({ default: m.Amphi })))
 
 // Add ?debug to the URL to see physics colliders and the FPS counter.
 const debug = new URLSearchParams(location.search).has('debug')
@@ -32,7 +33,7 @@ export default function App() {
         )}
         <Suspense fallback={null}>
           <Physics debug={debug}>
-            <Suspense fallback={null}>{map === 'campus' ? <Campus /> : map === 'library' ? <Library /> : <Buildings />}</Suspense>
+            <Suspense fallback={null}>{map === 'campus' ? <Campus /> : map === 'library' ? <Library /> : map === 'amphi' ? <Amphi /> : <Buildings />}</Suspense>
             <Player />
           </Physics>
         </Suspense>

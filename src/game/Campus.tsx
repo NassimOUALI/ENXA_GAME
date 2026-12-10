@@ -16,7 +16,7 @@ import { Parking } from './Parking'
 import { Polo } from './Polo'
 import { Scooters } from './Scooter'
 import { TravelZone } from './TravelZone'
-import { BUILDING_DOORS, CAMPUS_LIBRARY_MARKER, TO_LIBRARY } from './travel'
+import { BUILDING_DOORS, CAMPUS_AMPHI_MARKER, CAMPUS_LIBRARY_MARKER, TO_AMPHI, TO_LIBRARY } from './travel'
 import { Vegetation } from './Vegetation'
 import { Walls } from './Walls'
 
@@ -52,6 +52,7 @@ export function Campus() {
       <Walls />
       <Parking />
       <Polo />
+      <TravelZone position={CAMPUS_AMPHI_MARKER} to={TO_AMPHI} />
       {/* Tutorial fight: the first Graded students, just inside the gate */}
       {GRADED_SPAWNS.map((px, i) => {
         const [x, z] = mapPixelToWorld(...px)
