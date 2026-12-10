@@ -52,7 +52,8 @@ export function Player() {
     initialized: false,
   })
   // Map travel: last arrival handled, and the "wait until there is ground under the player" state
-  const arrival = useRef({ id: 0, settling: false, grounded: 0 })
+  // Starts settling: the first load waits for the campus ground like any arrival
+  const arrival = useRef({ id: 0, settling: true, grounded: 0 })
   const [, getKeys] = useKeyboardControls<Control>()
   const { camera, gl } = useThree()
   const { rapier, world } = useRapier()
@@ -110,6 +111,7 @@ export function Player() {
       visual.current?.quaternion.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, Math.atan2(-Math.sin(to.yaw), -Math.cos(to.yaw)))
     }
     if (a.settling) {
+      rb.setGravityScale(0, true)
       rb.setLinvel({ x: 0, y: 0, z: 0 }, true)
       const p = rb.translation()
       const hit = world.castRay(new rapier.Ray({ x: p.x, y: p.y, z: p.z }, { x: 0, y: -1, z: 0 }), 6, true, undefined, undefined, undefined, rb)

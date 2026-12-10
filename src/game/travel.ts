@@ -27,20 +27,24 @@ type TravelState = {
 
 export const FADE_MS = 400
 const MIN_LOADING_MS = 900 // keep the destination name readable even when the map loads instantly
+const FIRST_LOADING_MS = 1800 // the first load also compiles every shader: give the frame rate time to settle
 
-let loadingSince = 0
+let loadingSince = performance.now()
+let minLoading = FIRST_LOADING_MS
 let arriving = false
 
 export const useTravel = create<TravelState>((set, get) => ({
   map: 'campus',
-  phase: 'idle',
-  title: '',
+  // The game starts behind the loading screen; the player lifts it once it stands on the ground
+  phase: 'loading',
+  title: 'Campus ENSA',
   arrival: null,
   travel: (to) => {
     if (get().phase !== 'idle') return
     set({ phase: 'fadeOut', title: to.title })
     setTimeout(() => {
       loadingSince = performance.now()
+      minLoading = MIN_LOADING_MS
       arriving = false
       set({ phase: 'loading', map: to.map, arrival: { ...to, id: (get().arrival?.id ?? 0) + 1 } })
     }, FADE_MS)
@@ -48,7 +52,7 @@ export const useTravel = create<TravelState>((set, get) => ({
   arrived: () => {
     if (get().phase !== 'loading' || arriving) return
     arriving = true
-    const wait = Math.max(0, MIN_LOADING_MS - (performance.now() - loadingSince))
+    const wait = Math.max(0, minLoading - (performance.now() - loadingSince))
     setTimeout(() => {
       set({ phase: 'fadeIn' })
       setTimeout(() => set({ phase: 'idle' }), FADE_MS)
