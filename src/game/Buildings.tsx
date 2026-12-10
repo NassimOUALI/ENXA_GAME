@@ -3,7 +3,7 @@ import { useMemo } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import {
-  F_ATRIUM, F_STAIRS, FLOOR_H, fToPx, LINKS, PLANS, STAIR_WINGS, type BuildingPlan, type StairWing,
+  F_ATRIUM, F_ENTRANCE, F_STAIRS, FLOOR_H, fToPx, LINKS, PLANS, STAIR_WINGS, type BuildingPlan, type StairWing,
 } from './buildingPlans'
 import { MAP_METERS_PER_PIXEL, mapPixelToWorld } from './constants'
 import { toShape, type Px } from './Ground'
@@ -142,19 +142,19 @@ function buildLayout() {
     let room = 1
     for (let k = 0; k < plan.floors; k++) {
       const y0 = k * FLOOR_H
-      // F's top floor: classrooms on the outside as usual, but their walls on the gallery side are full glass
-      const glassInside = plan.id === 'F' && k === plan.floors - 1
+      // F's top floor: the atrium is closed by full-height glass instead of a railing
+      const glassAtrium = plan.id === 'F' && k === plan.floors - 1
       // Gallery wall with corridor gaps, and the classroom doors along it
       for (const [a, b] of edges(plan.gallery)) {
         for (const [p, q] of cut(a, b, corridors.map((c) => c.gap))) {
-          walls.push({ a: p, b: q, y0, h: CLEAR, glass: glassInside })
+          walls.push({ a: p, b: q, y0, h: CLEAR })
           const L = len(sub(q, p)) * M
           const count = L > 3 ? Math.max(1, Math.floor(L / 7.5)) : 0
           for (let i = 0; i < count; i++) doors.push({ at: lerp(p, q, (i + 0.5) / count), inward: inwardOf(a, b), y: y0, label: `${plan.id}${room++}` })
         }
       }
       // Corridor side walls; outer wall with openings where the corridors meet links and wings
-      for (const c of corridors) for (const [p, q] of c.walls) walls.push({ a: p, b: q, y0, h: CLEAR, glass: glassInside })
+      for (const c of corridors) for (const [p, q] of c.walls) walls.push({ a: p, b: q, y0, h: CLEAR })
       for (const [a, b] of edges(plan.outer)) {
         for (const [p, q] of cut(a, b, [...openEnds[k], ...windowEnds[k]])) walls.push({ a: p, b: q, y0, h: CLEAR })
       }
@@ -168,7 +168,8 @@ function buildLayout() {
         // Thick white band round the atrium edge under each slab (open where F's stairs arrive)
         if (!roof) for (const [a, b] of edges(plan.atrium)) for (const [p, q] of cut(a, b, railGaps(k + 1))) walls.push({ a: p, b: q, y0: top - SLAB - 0.6, h: 0.6, t: 0.3 })
         // Railings on the upper galleries
-        if (k > 0) for (const [a, b] of edges(plan.atrium)) for (const [p, q] of cut(a, b, railGaps(k))) railings.push({ a: p, b: q, y: y0 })
+        if (glassAtrium) for (const [a, b] of edges(plan.atrium)) walls.push({ a, b, y0, h: CLEAR, glass: true })
+        else if (k > 0) for (const [a, b] of edges(plan.atrium)) for (const [p, q] of cut(a, b, railGaps(k))) railings.push({ a: p, b: q, y: y0 })
       }
       // Ceiling grilles along the middle of the gallery (or of K's hall)
       const c0 = centroid(plan.gallery)
@@ -506,6 +507,69 @@ function useScene() {
   }, [])
 }
 
+// Doors on the inside of the exits back to the campus, at the same spots as the doors outside.
+// facing = rotation that turns the door's front toward the room (0 = south, PI/2 = east).
+const EXIT_DOORS: { at: Px; facing: number }[] = [
+  { at: [210, 510], facing: Math.PI / 2 }, // H wing, west door
+  { at: [265, 510], facing: -Math.PI / 2 }, // H wing, east door
+  { at: [(F_ENTRANCE[0][0] + F_ENTRANCE[1][0]) / 2, (F_ENTRANCE[0][1] + F_ENTRANCE[1][1]) / 2], facing: (5 * Math.PI) / 4 }, // F glass entrance
+  { at: [567, 160], facing: 0 }, // K wing, north door
+  { at: [567, 195], facing: Math.PI }, // K wing, south door
+]
+
+let exitSignTexture: THREE.CanvasTexture | null = null
+function exitSign() {
+  if (exitSignTexture) return exitSignTexture
+  const c = document.createElement('canvas')
+  c.width = 256
+  c.height = 96
+  const g = c.getContext('2d')!
+  g.fillStyle = '#1f9d55'
+  g.fillRect(0, 0, 256, 96)
+  g.fillStyle = '#fff'
+  g.font = 'bold 54px Arial, sans-serif'
+  g.textAlign = 'center'
+  g.textBaseline = 'middle'
+  g.fillText('SORTIE', 128, 50)
+  exitSignTexture = new THREE.CanvasTexture(c)
+  exitSignTexture.colorSpace = THREE.SRGBColorSpace
+  return exitSignTexture
+}
+
+function ExitDoor({ at, facing, frame, glass }: { at: Px; facing: number; frame: THREE.Material; glass: THREE.Material }) {
+  const [x, z] = W(at)
+  return (
+    <group position={[x, 0, z]} rotation-y={facing}>
+      <group position-z={WALL_T / 2 + 0.01}>
+        {/* Frame: two jambs, head and the middle post */}
+        {[-1.2, 1.2, 0].map((dx) => (
+          <mesh key={dx} position={[dx, 1.3, 0.04]} material={frame}>
+            <boxGeometry args={[dx === 0 ? 0.06 : 0.1, 2.6, 0.08]} />
+          </mesh>
+        ))}
+        <mesh position={[0, 2.55, 0.04]} material={frame}>
+          <boxGeometry args={[2.5, 0.1, 0.08]} />
+        </mesh>
+        {[-0.6, 0.6].map((dx) => (
+          <group key={dx} position-x={dx}>
+            <mesh position={[0, 1.25, 0.03]} material={glass}>
+              <planeGeometry args={[1.08, 2.4]} />
+            </mesh>
+            {/* Push bar */}
+            <mesh position={[0, 1.0, 0.1]} material={frame}>
+              <boxGeometry args={[0.9, 0.05, 0.05]} />
+            </mesh>
+          </group>
+        ))}
+        <mesh position={[0, 2.85, 0.03]}>
+          <planeGeometry args={[0.6, 0.22]} />
+          <meshBasicMaterial map={exitSign()} toneMapped={false} />
+        </mesh>
+      </group>
+    </group>
+  )
+}
+
 export function Buildings() {
   const { layout, geo, colliders, mat } = useScene()
   if (import.meta.env.DEV) (window as unknown as { __bld: unknown }).__bld = { walls: layout.walls.length, doors: layout.doors.length, slabs: layout.slabs.length, ramps: layout.ramps.length, white: geo.white?.attributes.position.count, firstWalls: layout.walls.slice(0, 6) }
@@ -549,6 +613,9 @@ export function Buildings() {
       {geo.plates && <mesh geometry={geo.plates} material={mat.plate} />}
       <mesh geometry={geo.grilles} material={mat.grille} />
 
+      {EXIT_DOORS.map((d, i) => (
+        <ExitDoor key={i} at={d.at} facing={d.facing} frame={mat.frame} glass={mat.glass} />
+      ))}
       {BUILDING_DOORS.map((d) => (
         <TravelZone key={d.id} position={d.insideMarker} to={d.toCampus} />
       ))}
