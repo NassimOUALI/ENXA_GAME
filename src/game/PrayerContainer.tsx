@@ -6,8 +6,8 @@ import { InteractDoor } from './InteractDoor'
 
 // Prayer room in a 40 ft shipping container, behind the F-K link between the link's stairs and K.
 // It stands north-south; two grey doors on its west side face F and open with E: one at the road
-// end, one at the link end. Inside, a partition splits it in two: the road half, with a clear
-// window in its end wall, and the girls' half at the link end, whose window is frosted.
+// end, one at the link end, with a window opposite each on the east side. Inside, a partition splits
+// it in two: the road half, with clear windows, and the girls' half at the link end, whose windows are frosted.
 const BOX = { x1: 347, x2: 356, y1: 112, y2: 156 } // map pixels
 const HEIGHT = 2.6 // outside, from the corner castings up
 const BASE = 0.12 // corner castings: the floor sits this high
@@ -99,11 +99,19 @@ export function PrayerContainer() {
       z = dz + DOOR.w / 2 + 0.05
     }
     box(x1, x1 + T, y0, y0 + H, z, z2, 'x-')
-    box(x2 - T, x2, y0, y0 + H, z1, z2, 'x+') // east
+    // East side, with a window opposite each door
+    const wy0 = y0 + WINDOW.y - WINDOW.h / 2
+    const wy1 = y0 + WINDOW.y + WINDOW.h / 2
+    z = z1
+    for (const dz of doors) {
+      box(x2 - T, x2, y0, y0 + H, z, dz - WINDOW.w / 2, 'x+')
+      box(x2 - T, x2, y0, wy0, dz - WINDOW.w / 2, dz + WINDOW.w / 2, 'x+')
+      box(x2 - T, x2, wy1, y0 + H, dz - WINDOW.w / 2, dz + WINDOW.w / 2, 'x+')
+      z = dz + WINDOW.w / 2
+    }
+    box(x2 - T, x2, y0, y0 + H, z, z2, 'x+')
     // Ends, with a window opening each
     for (const [za, zb, outer] of [[z1, z1 + T, 'z-'], [z2 - T, z2, 'z+']] as const) {
-      const wy0 = y0 + WINDOW.y - WINDOW.h / 2
-      const wy1 = y0 + WINDOW.y + WINDOW.h / 2
       box(x1, cx - WINDOW.w / 2, y0, y0 + H, za, zb, outer)
       box(cx + WINDOW.w / 2, x2, y0, y0 + H, za, zb, outer)
       box(cx - WINDOW.w / 2, cx + WINDOW.w / 2, y0, wy0, za, zb, outer)
@@ -175,17 +183,25 @@ export function PrayerContainer() {
           <pointLight position-y={-0.4} intensity={4} distance={6} decay={1.5} color="#fff6e6" />
         </group>
       ))}
-      {/* End windows: clear on the north (road) end, frosted on the south (link, girls') end */}
-      {([-1, 1] as const).map((s) => (
-        <mesh key={s} position={[cx, y0 + WINDOW.y, s < 0 ? z1 + T / 2 : z2 - T / 2]}>
-          <boxGeometry args={[WINDOW.w, WINDOW.h, 0.02]} />
-          {s < 0 ? (
+      {/* Windows: in each end wall and opposite each door; clear in the road half, frosted in the girls' half */}
+      {([-1, 1] as const).flatMap((s) => {
+        const glass =
+          s < 0 ? (
             <meshStandardMaterial color="#9fb8c4" roughness={0.05} metalness={0.2} transparent opacity={0.35} />
           ) : (
             <meshStandardMaterial color="#e6ecef" roughness={0.9} emissive="#dfe7ea" emissiveIntensity={0.25} />
-          )}
-        </mesh>
-      ))}
+          )
+        return [
+          <mesh key={`end${s}`} position={[cx, y0 + WINDOW.y, s < 0 ? z1 + T / 2 : z2 - T / 2]}>
+            <boxGeometry args={[WINDOW.w, WINDOW.h, 0.02]} />
+            {glass}
+          </mesh>,
+          <mesh key={`side${s}`} position={[g.x2 - T / 2, y0 + WINDOW.y, doors[s < 0 ? 0 : 1]]}>
+            <boxGeometry args={[0.02, WINDOW.h, WINDOW.w]} />
+            {glass}
+          </mesh>,
+        ]
+      })}
       {/* Low shelf with books against the east wall in each half */}
       {[-1, 1].map((s) => (
         <group key={s} position={[g.x2 - T - 0.2, y0, cz + s * (L / 2 - 1.2)]}>
