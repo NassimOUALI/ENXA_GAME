@@ -10,7 +10,7 @@ import { Entrance } from './Entrance'
 import { GenieMeca } from './GenieMeca'
 import { Ground } from './Ground'
 import { Lamps } from './Lamps'
-import { MediathequeEntrance } from './MediathequeEntrance'
+import { MediathequeCorner, MediathequeEntrance } from './MediathequeEntrance'
 import { Parking } from './Parking'
 import { Scooters } from './Scooter'
 import { TravelZone } from './TravelZone'
@@ -37,6 +37,7 @@ export function Campus() {
       <Ground />
       <CampusBuildings />
       <MediathequeEntrance />
+      <MediathequeCorner />
       <Cafeteria />
       <GenieMeca />
       <Entrance />

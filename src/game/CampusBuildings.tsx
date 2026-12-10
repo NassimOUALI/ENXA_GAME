@@ -65,7 +65,8 @@ const BUILDINGS: Building[] = [
     name: 'H wing (stairs)', footprint: rect(210, 500, 265, 540), floors: 3, facade: 'louvers', fascia: 'grey',
     doors: [{ at: [210, 510], facing: 'west', raise: GAP_RAISE }, { at: [265, 510], facing: 'east', raise: GAP_RAISE }],
   },
-  { name: 'Médiathèque', footprint: rect(146, 600, 330, 785), floors: 2, facade: 'glass', fascia: 'grey', canopy: true }, // entrance: MediathequeEntrance.tsx
+  // North-west corner open full height under the roof, on tall columns (MediathequeEntrance.tsx)
+  { name: 'Médiathèque', footprint: [[146, 622], [230, 622], [230, 600], [330, 600], [330, 785], [146, 785]], floors: 2, facade: 'glass', fascia: 'grey', canopy: true }, // entrance: MediathequeEntrance.tsx
   { name: 'Administration west', footprint: rect(565, 685, 648, 755), floors: 4, facade: 'ribbon', canopy: true, pilotis: true, redPipe: true },
   { name: 'Administration link', footprint: rect(648, 700, 700, 740), floors: 2, facade: 'ribbon', fascia: 'grey' },
   { name: 'Administration east', footprint: rect(700, 680, 785, 752), floors: 4, facade: 'ribbon', canopy: true, pilotis: true, redPipe: true },

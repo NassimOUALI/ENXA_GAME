@@ -191,3 +191,27 @@ function DoorLeaf({ m, position, width, height, angle }: { m: Record<string, THR
     </group>
   )
 }
+
+// ---------------------------------------------------------------------------------------------
+// North-west corner, facing H: the ground and upper floor are cut back 6 m, leaving a paved,
+// full-height covered space; tall grey round columns on the old wall line carry the roof.
+// ---------------------------------------------------------------------------------------------
+const CORNER_COLUMNS: [number, number][] = [[150, 602], [170, 602], [190, 602], [210, 602], [228, 602]]
+const CORNER_HEIGHT = 2 * 3.6 + 2.0 // building height + floating roof gap
+
+export function MediathequeCorner() {
+  const spots = CORNER_COLUMNS.map(([px, py]) => mapPixelToWorld(px, py))
+  return (
+    <RigidBody type="fixed" colliders={false}>
+      {spots.map(([x, z], i) => (
+        <group key={i} position={[x, CURB_HEIGHT, z]}>
+          <mesh position-y={CORNER_HEIGHT / 2} castShadow receiveShadow>
+            <cylinderGeometry args={[0.42, 0.42, CORNER_HEIGHT, 28]} />
+            <meshStandardMaterial color="#6f7478" roughness={0.6} metalness={0.2} />
+          </mesh>
+          <CuboidCollider args={[0.42, CORNER_HEIGHT / 2, 0.42]} position-y={CORNER_HEIGHT / 2} />
+        </group>
+      ))}
+    </RigidBody>
+  )
+}
