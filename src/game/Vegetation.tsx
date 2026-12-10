@@ -41,7 +41,7 @@ const ROWS: { from: Px; to: Px; every: number; kind: 'tree' | 'cypress' | 'palm'
   { from: [130, 818], to: [445, 818], every: 9, kind: 'cypress', y: CURB_HEIGHT },
   { from: [552, 818], to: [795, 818], every: 9, kind: 'cypress', y: CURB_HEIGHT },
   // Tree strip outside the west wall and along the east road
-  { from: [100, 40], to: [100, 905], every: 14, kind: 'cypress', y: CURB_HEIGHT },
+  { from: [84, 40], to: [84, 905], every: 14, kind: 'cypress', y: CURB_HEIGHT },
   { from: [885, 270], to: [885, 815], every: 22, kind: 'tree', y: 0 },
   // Along the inside of the wall: top (not the top-left), round the Génie Mécanique workshop
   // (its front too, except the iron door), the back parking lot and the whole east side

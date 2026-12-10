@@ -18,10 +18,10 @@ const F_HALF: [number, number][] = [[-81.5, 28], [-63, 28], [-63, 42], [-30, 75]
 const mirrorHalf = (half: [number, number][]): Px[] =>
   [...half, ...half.slice().reverse().map(([u, v]): [number, number] => [u, -v])].map(([u, v]) => fToPx(u, v))
 export const F_FOOTPRINT: Px[] = mirrorHalf(F_HALF)
-/** F's north-west porch: a recess in the ground floor, `hv` half width and `depth` in pixels */
-export const F_PORCH = { hv: 24.7, depth: 11.6 }
-/** F's ground floor: the footprint with the porch recess cut out of its north-west end */
-export const F_GROUND: Px[] = mirrorHalf([[-81.5 + F_PORCH.depth, F_PORCH.hv], [-81.5, F_PORCH.hv], ...F_HALF])
+/** F's north-west porch: a recess across the whole ground floor of that end, open at both sides; `depth` in pixels */
+export const F_PORCH = { hv: 28, depth: 11.6 }
+/** F's ground floor: the footprint with the porch cut out of its north-west end */
+export const F_GROUND: Px[] = mirrorHalf([[-81.5 + F_PORCH.depth, F_PORCH.hv], ...F_HALF.slice(1)])
 /** The glass entrance face (u = 108), north-east end first */
 export const F_ENTRANCE: [Px, Px] = [fToPx(108, 39.5), fToPx(108, -39.5)]
 export const F_ATRIUM = { hu: 20.5, hv: 31.5 } // half sizes of the skylit atrium, pixels

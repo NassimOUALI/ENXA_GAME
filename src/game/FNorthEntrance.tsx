@@ -12,7 +12,7 @@ import { CURB_HEIGHT, mapPixelToWorld } from './constants'
 const FLOOR = 3.6
 const FLOORS = 4
 const PX = 0.275
-const PORCH = { depth: F_PORCH.depth * PX, width: 2 * F_PORCH.hv * PX, top: FLOOR, beam: 0.55, columns: [-5.2, -1.75, 1.75, 5.2] }
+const PORCH = { depth: F_PORCH.depth * PX, width: 2 * F_PORCH.hv * PX, top: FLOOR, beam: 0.55, columns: [-6.6, -2.2, 2.2, 6.6] }
 const WIN = { w: 1.9, h: 1.55, xs: [-5.1, -2.7, 2.7, 5.1] }
 
 export function FNorthEntrance() {
@@ -73,24 +73,13 @@ export function FNorthEntrance() {
   const { depth, width: pw, top, beam } = PORCH
   return (
     <group position={pos} rotation-y={yaw}>
-      {/* Cream cladding: the upper floors over the whole face, the two strips beside the porch */}
+      {/* Cream cladding on the upper floors; the porch below runs the full width, open at both sides */}
       <mesh position={[0, (H + FLOOR) / 2, 0.03]} material={m.cream} receiveShadow>
         <planeGeometry args={[width, H - FLOOR]} />
       </mesh>
-      {[-1, 1].map((s) => (
-        <mesh key={s} position={[(s * (width + pw)) / 4, FLOOR / 2, 0.03]} material={m.cream} receiveShadow>
-          <planeGeometry args={[(width - pw) / 2, FLOOR]} />
-        </mesh>
-      ))}
-      {/* Inside the porch: cream ceiling, side walls and back wall */}
       <mesh position={[0, FLOOR - 0.02, -depth / 2]} rotation-x={Math.PI / 2} material={m.cream}>
         <planeGeometry args={[pw, depth]} />
       </mesh>
-      {[-1, 1].map((s) => (
-        <mesh key={s} position={[(s * pw) / 2 - s * 0.02, FLOOR / 2, -depth / 2]} rotation-y={-s * (Math.PI / 2)} material={m.cream} receiveShadow>
-          <planeGeometry args={[depth, FLOOR]} />
-        </mesh>
-      ))}
       <mesh position={[0, FLOOR / 2, -depth + 0.03]} material={m.cream} receiveShadow>
         <planeGeometry args={[pw, FLOOR]} />
       </mesh>
@@ -101,13 +90,13 @@ export function FNorthEntrance() {
       <mesh position={[0, (H + top) / 2, 0.16]} material={m.grey}>
         <cylinderGeometry args={[0.1, 0.1, H - top, 10]} />
       </mesh>
-      {/* Red box frame round the porch opening, on the facade line */}
+      {/* Red box frame along the top of the porch: front and both open sides */}
       <mesh position={[0, top - beam / 2, 0.1]} material={m.red} castShadow>
         <boxGeometry args={[pw + 0.36, beam, 0.4]} />
       </mesh>
       {[-1, 1].map((s) => (
-        <mesh key={s} position={[(s * (pw + 0.18)) / 2, (top - beam) / 2, 0.1]} material={m.red} castShadow>
-          <boxGeometry args={[0.36, top - beam, 0.4]} />
+        <mesh key={s} position={[(s * (pw + 0.16)) / 2, top - beam / 2, -depth / 2]} material={m.red} castShadow>
+          <boxGeometry args={[0.36, beam, depth + 0.4]} />
         </mesh>
       ))}
       {PORCH.columns.map((x) => (

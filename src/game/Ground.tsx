@@ -13,9 +13,9 @@ export type Px = [number, number]
 const rect = (x1: number, y1: number, x2: number, y2: number): Px[] => [[x1, y1], [x2, y1], [x2, y2], [x1, y2]]
 
 const ROADS: Px[][] = [
-  rect(30, 0, 85, 975), // west road
+  rect(14, 0, 69, 975), // west road
   rect(0, 960, 870, 990), // south road (in front of the entrance)
-  rect(119, 830, 143, 960), // access road from the south road up to the red iron gate
+  rect(103, 830, 127, 960), // access road from the south road up to the red iron gate
   rect(818, 255, 862, 975), // east road
   rect(652, 92, 845, 258), // north-east parking lot
   rect(143, 920, 470, 960), // front parking, north side (left / right of the footpath)
@@ -27,9 +27,9 @@ const ROADS: Px[][] = [
 const SIDEWALKS: Px[][] = [
   rect(652, 4, 800, 88), rect(625, 4, 652, 30), // yard around the Génie Mécanique workshop (school floor covers the rest)
   rect(12, 0, 30, 955), // outer sidewalk along the west road
-  rect(85, 0, 118, 920), // tree strip outside the west wall
-  rect(85, 920, 119, 960), // corner island
-  rect(143, 830, 818, 920), // forecourt between the school wall and the parking
+  rect(69, 0, 102, 920), // tree strip outside the west wall
+  rect(69, 920, 103, 960), // corner island
+  rect(127, 830, 818, 920), // forecourt between the school wall and the parking
   rect(800, 258, 818, 830), // strip along the east road
   rect(470, 920, 525, 960), // footpath to the crosswalk
   rect(470, 990, 540, 1032), // footpath on the other side
@@ -39,18 +39,18 @@ const SIDEWALKS: Px[][] = [
 // the bottom-left corner, up between the west wall and the buildings, a branch between the H building and
 // the Médiathèque, and along the back of the school, stopping before the back parking lot.
 export const INTERNAL_ROADS: Px[][] = [
-  rect(119, 40, 143, 830), // west lane
-  rect(143, 545, 332, 597), // branch between the H building and the Médiathèque
-  rect(143, 40, 550, 94), // back road (does not reach the parking lot at x = 652)
+  rect(103, 40, 127, 830), // west lane
+  rect(127, 545, 332, 597), // branch between the H building and the Médiathèque
+  rect(127, 40, 550, 94), // back road (does not reach the parking lot at x = 652)
 ]
 
 // Stamped paving laid over the roads where they don't reach: in front of F's north-west entrance
 const FORECOURTS: Px[][] = [
-  [[143.0, 94], [143, 131.2], [175.7, 98.6], [171.1, 94]], // stops at the west lane (x 143) and the back road (y 94)
+  [[175.7, 98.6], [171.1, 94.0], [137.1, 94.0], [127.0, 104.1], [127.0, 147.2]], // stops at the west lane (x 127) and the back road (y 94)
 ]
 
 // Everything inside the school wall (minus the north-east parking lot)
-export const SCHOOL_FLOOR: Px[] = [[118, 30], [652, 30], [652, 258], [800, 258], [800, 830], [118, 830]]
+export const SCHOOL_FLOOR: Px[] = [[102, 30], [652, 30], [652, 258], [800, 258], [800, 830], [102, 830]]
 
 // Light bands in the courtyard's stamped concrete, traced on the satellite map (pixels).
 // Smoothed into curves; `closed` joins the last point back to the first.
@@ -71,7 +71,7 @@ const CROSSWALK = { x1: 485, x2: 515, y1: 960, y2: 990 }
 const LANE_LINES: [Px, Px][] = [
   [[0, 975], [485, 975]],
   [[515, 975], [870, 975]],
-  [[57, 0], [57, 960]],
+  [[41, 0], [41, 960]],
   [[840, 258], [840, 960]],
 ]
 

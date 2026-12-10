@@ -23,7 +23,7 @@ const ROWS: Row[] = [
   { from: [665, 238], to: [800, 238], kind: 'bay', fill: 0.85 },
   // Street parking on the east and west roads
   { from: [823, 265], to: [823, 600], kind: 'street', fill: 0.35 },
-  { from: [42, 255], to: [42, 900], kind: 'street', fill: 0.5 },
+  { from: [26, 255], to: [26, 900], kind: 'street', fill: 0.5 },
 ]
 
 const BAY_SPACING = 2.7 // m

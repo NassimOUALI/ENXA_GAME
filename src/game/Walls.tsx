@@ -15,13 +15,13 @@ import { flagstoneTexture } from './textures'
 // The bottom wall has an opening where the east road passes through, with the barrier. Openings are cut where an opening's
 // centre lies on a wall.
 // The top-right bump goes around the Génie Mécanique workshop
-const OUTLINE: Px[] = [[118, 30], [625, 30], [625, 4], [800, 4], [800, 88], [918, 88], [918, 830], [118, 830]]
+const OUTLINE: Px[] = [[102, 30], [625, 30], [625, 4], [800, 4], [800, 88], [918, 88], [918, 830], [102, 830]]
 
 // East road passing through the bottom wall (road edges x = 818..862 px)
 const ROAD_GATE = { center: [840, WALL_LINE_PX] as Px, width: (862 - 818) * MAP_METERS_PER_PIXEL }
 
-// Service road through the bottom wall (lane edges x = 119..143 px)
-const SERVICE_GATE = { center: [131, WALL_LINE_PX] as Px, width: (143 - 119) * MAP_METERS_PER_PIXEL }
+// Service road through the bottom wall (lane edges x = 103..127 px)
+const SERVICE_GATE = { center: [115, WALL_LINE_PX] as Px, width: (127 - 103) * MAP_METERS_PER_PIXEL }
 
 const OPENINGS: { center: Px; width: number }[] = [
   { center: [GATE_CENTER_PX, WALL_LINE_PX], width: GATE_HALF_WIDTH * 2 }, // main entrance gate
