@@ -99,10 +99,9 @@ const buildingDoor = (id: string, title: string, outside: Px, outY: number, arri
 })
 const GAP_FLOOR = CURB_HEIGHT + 0.6 // raised floor in the gaps beside H's stair wing
 export const BUILDING_DOORS: BuildingDoor[] = [
-  buildingDoor('H-west', 'Bâtiment H', [201, 510], GAP_FLOOR, [196, 516], Math.PI, [215, 507], [237.5, 506], 0),
-  buildingDoor('H-east', 'Bâtiment H', [274, 510], GAP_FLOOR, [279, 516], Math.PI, [260, 507], [237.5, 506], 0),
+  buildingDoor('H-west', 'Bâtiment H', [185, 510], GAP_FLOOR, [180, 516], Math.PI, [199, 507], [221.5, 506], 0),
+  buildingDoor('H-east', 'Bâtiment H', [258, 510], GAP_FLOOR, [263, 516], Math.PI, [244, 507], [221.5, 506], 0),
   buildingDoor('F', 'Bâtiment F', fToPx(116, 0), CURB_HEIGHT, fToPx(128, 1.5), (-3 * Math.PI) / 4, fToPx(102, 0), fToPx(88, 0), Math.PI / 4),
-  buildingDoor('F-north', 'Bâtiment F', fToPx(-75, 0), CURB_HEIGHT, fToPx(-93, 0), Math.PI / 4, fToPx(-76, 0), fToPx(-62, 0), (-3 * Math.PI) / 4),
   buildingDoor('K-south', 'Bâtiment K', [567, 203], CURB_HEIGHT, [567, 213], Math.PI, [567, 190], [553, 188], Math.PI / 2),
 ]
 

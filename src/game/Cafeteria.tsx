@@ -23,7 +23,7 @@ const TERRACE = { x1: 563, x2: 603, y1: 98, y2: 160, height: 3.4 } // covered te
 // Red-framed glass stair towers: attach point = middle of the wall (pixels), facing = which way the glass looks
 const STAIR_TOWERS: { px: [number, number]; facing: 'east' | 'south'; width: number; depth: number; height: number }[] = [
   { px: [600, 177], facing: 'east', width: 6, depth: 1.9, height: 12.4 }, // the wing east of K (wing = rect 535,160 - 600,195)
-  { px: [238, 540], facing: 'south', width: 6, depth: 1.3, height: 12.4 }, // H, facing the Médiathèque
+  { px: [222, 540], facing: 'south', width: 6, depth: 1.3, height: 12.4 }, // H, facing the Médiathèque
 ]
 const PERGOLA = { x1: 580, y1: 70, x2: 616, y2: 95, height: 2.7 }
 const DOOR = { py: 133, width: 2.2, height: 2.6 } // south part of the shop front (left of the sign, as in the photo)

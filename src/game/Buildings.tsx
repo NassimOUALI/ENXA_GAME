@@ -161,6 +161,17 @@ function buildLayout() {
     return w.axis === 'y' ? [[x1, y1], [x2, y1]] : [[x1, y1], [x1, y2]]
   }
   for (const w of STAIR_WINGS) for (let k = 0; k < w.floors; k++) if (w.id.includes('link')) openEnds[k].push(wingOpening(w))
+  // Where a link meets a building, every link edge lying on the building's outline is open
+  // (the links fit into F's inner corners, so that boundary has several edges)
+  const onLine = (s: Seg, t: Seg) => {
+    const e = sub(t[1], t[0])
+    const n: Px = mul([-e[1], e[0]], 1 / len(e))
+    return Math.abs(dot(sub(s[0], t[0]), n)) < PIX_TOL && Math.abs(dot(sub(s[1], t[0]), n)) < PIX_TOL
+  }
+  for (const link of LINKS)
+    for (const edge of edges(link.footprint))
+      if (PLANS.some((plan) => edges(plan.outer).some((o) => onLine(edge, o))))
+        for (let k = 0; k < link.floors; k++) openEnds[k].push(edge)
 
   // ---- Buildings ----
   for (const plan of PLANS) {
@@ -183,10 +194,12 @@ function buildLayout() {
     let room = 1
     for (let k = 0; k < plan.floors; k++) {
       const y0 = k * FLOOR_H
+      // F's ground floor has no classrooms: one open hall round the atrium
+      const openHall = plan.id === 'F' && k === 0
       // F's top floor: the atrium is closed by full-height glass instead of a railing
       const glassAtrium = plan.id === 'F' && k === plan.floors - 1
       // Gallery wall with corridor gaps, and the classroom doors along it
-      for (const [a, b] of edges(plan.gallery)) {
+      if (!openHall) for (const [a, b] of edges(plan.gallery)) {
         for (const [p, q] of cutCorridors(a, b, plan.corridors)) {
           walls.push({ a: p, b: q, y0, h: CLEAR })
           if (plan.doors) continue // placed by hand below
@@ -210,7 +223,7 @@ function buildLayout() {
       }
       // Corridor side walls; outer wall with openings where the corridors meet links and wings
       // Corridor side walls, opened where another corridor crosses them (F's corridors cross, it is turned 45°)
-      corridors.forEach((c, ci) => {
+      if (!openHall) corridors.forEach((c, ci) => {
         const others = plan.corridors.filter((_, oi) => oi !== ci)
         for (const [p, q] of c.walls) for (const [s0, s1] of cutCorridors(p, q, others)) walls.push({ a: s0, b: s1, y0, h: CLEAR })
       })
@@ -578,11 +591,10 @@ function useScene() {
 // Doors on the inside of the exits back to the campus, at the same spots as the doors outside.
 // facing = rotation that turns the door's front toward the room (0 = south, PI/2 = east).
 const EXIT_DOORS: { at: Px; facing: number }[] = [
-  { at: [210, 510], facing: Math.PI / 2 }, // H wing, west door
-  { at: [265, 510], facing: -Math.PI / 2 }, // H wing, east door
+  { at: [194, 510], facing: Math.PI / 2 }, // H wing, west door
+  { at: [249, 510], facing: -Math.PI / 2 }, // H wing, east door
   { at: [(F_ENTRANCE[0][0] + F_ENTRANCE[1][0]) / 2, (F_ENTRANCE[0][1] + F_ENTRANCE[1][1]) / 2], facing: (5 * Math.PI) / 4 }, // F glass entrance
   { at: [567, 195], facing: Math.PI }, // K wing, south door
-  { at: fToPx(-81.5, 0), facing: Math.PI / 4 }, // F north-west porch entrance
 ]
 
 let exitSignTexture: THREE.CanvasTexture | null = null

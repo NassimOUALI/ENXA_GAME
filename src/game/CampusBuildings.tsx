@@ -39,8 +39,8 @@ type Door = { at: Px; facing: Facing | number; raise?: number } // facing: a sid
 // Gaps between H's wing and H's two outer edges: raised floor with steps up from the open (south) end
 const GAP_RAISE = 0.6
 const GAPS: { x1: number; x2: number; y1: number; y2: number }[] = [
-  { x1: 190, x2: 210, y1: 500, y2: 520 },
-  { x1: 265, x2: 285, y1: 500, y2: 520 },
+  { x1: 174, x2: 194, y1: 500, y2: 520 },
+  { x1: 249, x2: 269, y1: 500, y2: 520 },
 ]
 
 const rect = (x1: number, y1: number, x2: number, y2: number): Px[] => [[x1, y1], [x2, y1], [x2, y2], [x1, y2]]
@@ -70,12 +70,12 @@ const BUILDINGS: Building[] = [
   {
     // South side: the two outer edges come out by half the wing's length, the wing sits between them
     name: 'H (R+2)',
-    footprint: [[146, 345], [330, 345], [330, 520], [285, 520], [285, 500], [190, 500], [190, 520], [146, 520]],
-    floors: 3, facade: 'louvers', fascia: 'red', canopy: true, lantern: rect(186, 385, 290, 460), sign: { text: 'H', side: 'east' },
+    footprint: [[130, 345], [314, 345], [314, 520], [269, 520], [269, 500], [174, 500], [174, 520], [130, 520]],
+    floors: 3, facade: 'louvers', fascia: 'red', canopy: true, lantern: rect(170, 385, 274, 460), sign: { text: 'H', side: 'east' },
   },
   {
-    name: 'H wing (stairs)', footprint: rect(210, 500, 265, 540), floors: 3, facade: 'louvers', fascia: 'grey',
-    doors: [{ at: [210, 510], facing: 'west', raise: GAP_RAISE }, { at: [265, 510], facing: 'east', raise: GAP_RAISE }],
+    name: 'H wing (stairs)', footprint: rect(194, 500, 249, 540), floors: 3, facade: 'louvers', fascia: 'grey',
+    doors: [{ at: [194, 510], facing: 'west', raise: GAP_RAISE }, { at: [249, 510], facing: 'east', raise: GAP_RAISE }],
   },
   // North-west corner open full height under the roof, on tall columns (MediathequeEntrance.tsx)
   { name: 'Médiathèque', footprint: [[146, 622], [230, 622], [230, 600], [330, 600], [330, 785], [146, 785]], floors: 2, facade: 'glass', fascia: 'grey', canopy: true, canopyFootprint: rect(146, 600, 330, 785) }, // entrance: MediathequeEntrance.tsx
