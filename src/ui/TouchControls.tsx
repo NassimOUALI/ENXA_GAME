@@ -14,7 +14,7 @@ export function TouchControls() {
   const atComputer = useComputer((c) => c.active)
   const loading = useTravel((s) => s.phase !== 'idle')
   const [stick, setStick] = useState<{ x: number; y: number; dx: number; dy: number } | null>(null)
-  const ids = useRef<{ move: number | null; look: number | null; lastX: number; lastY: number }>({ move: null, look: null, lastX: 0, lastY: 0 })
+  const ids = useRef<{ move: number | null; look: number | null; lastX: number; lastY: number; ox: number; oy: number }>({ move: null, look: null, lastX: 0, lastY: 0, ox: 0, oy: 0 })
 
   useEffect(() => {
     if (!IS_TOUCH) return
@@ -25,6 +25,8 @@ export function TouchControls() {
         if ((p.target as HTMLElement).closest?.('[data-touch-ui], .pc-screen, .pc-leave')) continue
         if (p.clientX < innerWidth / 2 && t.move === null) {
           t.move = p.identifier
+          t.ox = p.clientX
+          t.oy = p.clientY
           setStick({ x: p.clientX, y: p.clientY, dx: 0, dy: 0 })
         } else if (p.clientX >= innerWidth / 2 && t.look === null) {
           t.look = p.identifier
@@ -36,19 +38,17 @@ export function TouchControls() {
     const move = (e: TouchEvent) => {
       for (const p of Array.from(e.changedTouches)) {
         if (p.identifier === t.move) {
-          setStick((s) => {
-            if (!s) return s
-            let dx = p.clientX - s.x
-            let dy = p.clientY - s.y
-            const l = Math.hypot(dx, dy)
-            if (l > STICK) {
-              dx = (dx / l) * STICK
-              dy = (dy / l) * STICK
-            }
-            touchInput.moveX = dx / STICK
-            touchInput.moveY = -dy / STICK
-            return { ...s, dx, dy }
-          })
+          // Write the input here, not inside a state updater: React may run that after the finger lifts
+          let dx = p.clientX - t.ox
+          let dy = p.clientY - t.oy
+          const l = Math.hypot(dx, dy)
+          if (l > STICK) {
+            dx = (dx / l) * STICK
+            dy = (dy / l) * STICK
+          }
+          touchInput.moveX = dx / STICK
+          touchInput.moveY = -dy / STICK
+          setStick({ x: t.ox, y: t.oy, dx, dy })
         } else if (p.identifier === t.look) {
           touchInput.lookX += p.clientX - t.lastX
           touchInput.lookY += p.clientY - t.lastY

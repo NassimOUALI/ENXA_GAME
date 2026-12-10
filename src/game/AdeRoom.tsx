@@ -15,7 +15,6 @@ export type AdeLayout = {
   shelf: Spot
   lowTable: Spot
   /** Pile of gold and money with its sign, against the wall (local +z faces into the room) */
-  treasure: Spot
   lights: [number, number, number][]
 }
 
@@ -233,73 +232,6 @@ function LowTable({ spot }: { spot: Spot }) {
   )
 }
 
-// ---- The "flous l BDE" sign ----
-
-function signTexture() {
-  const c = document.createElement('canvas')
-  c.width = 512
-  c.height = 256
-  const g = c.getContext('2d')!
-  // Painted wooden board
-  g.fillStyle = '#b07a45'
-  g.fillRect(0, 0, 512, 256)
-  g.strokeStyle = 'rgba(70,40,15,0.35)'
-  g.lineWidth = 3
-  for (let y = 20; y < 256; y += 38) {
-    g.beginPath()
-    g.moveTo(0, y)
-    g.bezierCurveTo(170, y + 8, 340, y - 8, 512, y + 4)
-    g.stroke()
-  }
-  g.fillStyle = '#fff6e0'
-  g.font = 'bold 92px "Comic Sans MS", Arial, sans-serif'
-  g.textAlign = 'center'
-  g.textBaseline = 'middle'
-  g.fillText('flous l BDE', 256, 112)
-  // Sticker, stuck on at an angle in the bottom-right corner
-  g.save()
-  g.translate(372, 204)
-  g.rotate(-0.12)
-  g.fillStyle = '#ffffff'
-  g.fillRect(-128, -30, 256, 60)
-  g.strokeStyle = '#1d4ed8'
-  g.lineWidth = 6
-  g.strokeRect(-125, -27, 250, 54)
-  g.fillStyle = '#d61f2c'
-  g.font = 'bold 30px Arial, sans-serif'
-  g.fillText('DD f fransa inshaalah', 0, 2)
-  g.restore()
-  const t = new THREE.CanvasTexture(c)
-  t.colorSpace = THREE.SRGBColorSpace
-  return t
-}
-
-/** The "flous l BDE" sign on its post (the pile of money in front of it was removed). */
-function BdeSign({ spot }: { spot: Spot }) {
-  const sign = useMemo(signTexture, [])
-  return (
-    <group position={spot.pos} rotation-y={spot.yaw}>
-      <group position={[0, 0, -0.75]}>
-        <mesh position={[0, 0.55, 0]}>
-          <boxGeometry args={[0.07, 1.1, 0.07]} />
-          <meshStandardMaterial color="#5b3a1e" roughness={0.8} />
-        </mesh>
-        <mesh position={[0, 1.25, 0.045]} rotation-z={0.04}>
-          <boxGeometry args={[1.1, 0.55, 0.03]} />
-          <meshStandardMaterial color="#8a5a2e" roughness={0.8} />
-        </mesh>
-        <mesh position={[0, 1.25, 0.062]} rotation-z={0.04}>
-          <planeGeometry args={[1.04, 0.5]} />
-          <meshStandardMaterial map={sign} roughness={0.7} />
-        </mesh>
-        <RigidBody type="fixed" colliders={false}>
-          <CuboidCollider args={[0.06, 0.6, 0.06]} position={[0, 0.6, 0]} />
-        </RigidBody>
-      </group>
-    </group>
-  )
-}
-
 export function AdeRoom({ layout }: { layout: AdeLayout }) {
   const { worktable, whiteboard, shelf } = layout
   return (
@@ -308,7 +240,6 @@ export function AdeRoom({ layout }: { layout: AdeLayout }) {
       <Doodles spot={layout.doodlesS} seed={29} />
       <Fridge spot={layout.fridge} />
       <LowTable spot={layout.lowTable} />
-      <BdeSign spot={layout.treasure} />
 
       {/* Table along the wall with bags on it */}
       <group position={worktable.pos} rotation-y={worktable.yaw}>
