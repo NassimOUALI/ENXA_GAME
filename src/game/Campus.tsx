@@ -7,6 +7,7 @@ import { Cafeteria } from './Cafeteria'
 import { CampusBuildings } from './CampusBuildings'
 import { CURB_HEIGHT, MAP_SIZE, mapPixelToWorld } from './constants'
 import { Entrance } from './Entrance'
+import { FNorthEntrance } from './FNorthEntrance'
 import { GenieMeca } from './GenieMeca'
 import { Ground } from './Ground'
 import { Lamps } from './Lamps'
@@ -50,6 +51,7 @@ export function Campus() {
       <Cafeteria />
       <GenieMeca />
       <PrayerContainer />
+      <FNorthEntrance />
       <Entrance />
       <Walls />
       <Parking />

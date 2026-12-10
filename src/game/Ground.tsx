@@ -44,6 +44,11 @@ export const INTERNAL_ROADS: Px[][] = [
   rect(143, 40, 550, 94), // back road (does not reach the parking lot at x = 652)
 ]
 
+// Stamped paving laid over the roads where they don't reach: in front of F's north-west entrance
+const FORECOURTS: Px[][] = [
+  [[137.1, 94], [119, 112.1], [119, 155.2], [175.7, 98.6], [171.1, 94]],
+]
+
 // Everything inside the school wall (minus the north-east parking lot)
 export const SCHOOL_FLOOR: Px[] = [[118, 30], [652, 30], [652, 258], [800, 258], [800, 830], [118, 830]]
 
@@ -115,7 +120,8 @@ export function Ground() {
     ])!
     const sidewalks = SIDEWALKS.map((s) => slab(s, CURB_HEIGHT))
     const school = slab(SCHOOL_FLOOR, CURB_HEIGHT)
-    return { roads, sidewalks, school }
+    const forecourts = mergeGeometries(FORECOURTS.map((f) => flat(f, CURB_HEIGHT + 0.03)))!
+    return { roads, sidewalks, school, forecourts }
   }, [])
 
   // [top, curb sides] for the raised slabs
@@ -132,6 +138,7 @@ export function Ground() {
       <mesh geometry={geometries.roads} receiveShadow>
         <meshStandardMaterial map={textures.asphalt} roughness={0.95} />
       </mesh>
+      <mesh geometry={geometries.forecourts} receiveShadow material={materials.school[0]} />
 
       <RigidBody type="fixed" colliders="trimesh">
         {geometries.sidewalks.map((g, i) => (
