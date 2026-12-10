@@ -17,6 +17,10 @@ type Props = {
   flashAt?: RefObject<number>
   /** A model held in the right fist (see weaponModel) */
   held?: THREE.Object3D | null
+  /** Plays one-shot actions (attacks) this much faster (slow heavy weapons: below 1) */
+  actionSpeed?: RefObject<number>
+  /** Bumped to restart the current action from its start (the same attack twice in a row) */
+  actionId?: RefObject<number>
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -144,8 +148,9 @@ function buildRig(def: CharacterDef, overrides?: Props['materials'], ownBody = f
 // ---- poses ------------------------------------------------------------------------------------
 // Angles in radians. Arms / legs: negative x swings forward. Elbows: negative bends the forearm
 // forward. Knees: positive bends the shin back. armZ: out to the side.
-type Pose = { hipsY: number; spineX: number; spineY: number; headX: number; armL: number; armR: number; armZ: number; elbowL: number; elbowR: number; legL: number; legR: number; kneeL: number; kneeR: number; fall: number }
-const rest = (): Pose => ({ hipsY: 0, spineX: 0, spineY: 0, headX: 0, armL: 0, armR: 0, armZ: 0.08, elbowL: -0.12, elbowR: -0.12, legL: 0, legR: 0, kneeL: 0, kneeR: 0, fall: 0 })
+// armLZ / armRZ: one arm out to its side (negative: across the body); spin: the whole body turning
+type Pose = { hipsY: number; spineX: number; spineY: number; headX: number; armL: number; armR: number; armZ: number; armLZ: number; armRZ: number; elbowL: number; elbowR: number; legL: number; legR: number; kneeL: number; kneeR: number; fall: number; spin: number }
+const rest = (): Pose => ({ hipsY: 0, spineX: 0, spineY: 0, headX: 0, armL: 0, armR: 0, armZ: 0.08, armLZ: 0, armRZ: 0, elbowL: -0.12, elbowR: -0.12, legL: 0, legR: 0, kneeL: 0, kneeR: 0, fall: 0, spin: 0 })
 
 /** Where the joints want to be for this action, t seconds into it, at gait phase p */
 function targetPose(a: CharacterAction, t: number, p: number, o: Pose) {
@@ -248,6 +253,71 @@ function targetPose(a: CharacterAction, t: number, p: number, o: Pose) {
         o.spineY = 0.2
       }
       break
+    // ---- weapon styles (the weapon is in the right hand and extends the forearm) ----
+    case 'swing':
+      // forehand: arm out to the right, sweep across to the left
+      stance(o)
+      guardL(o)
+      if (t < 0.13) Object.assign(o, { armR: -0.8, armRZ: 1.35, elbowR: -0.5, spineY: -0.75 })
+      else if (t < 0.34) Object.assign(o, { armR: -1.45, armRZ: -0.2, elbowR: -0.15, spineY: 0.8, spineX: -0.1 })
+      else Object.assign(o, { armR: -0.9, armRZ: 0.2, elbowR: -0.9, spineY: 0.3 })
+      break
+    case 'backswing':
+      // backhand: from across the chest back out to the right
+      stance(o)
+      guardL(o)
+      if (t < 0.13) Object.assign(o, { armR: -1.2, armRZ: -0.6, elbowR: -1.1, spineY: 0.75 })
+      else if (t < 0.34) Object.assign(o, { armR: -1.3, armRZ: 1.35, elbowR: -0.15, spineY: -0.7, spineX: -0.1 })
+      else Object.assign(o, { armR: -0.9, armRZ: 0.4, elbowR: -0.9, spineY: -0.2 })
+      break
+    case 'chop':
+      // overhead chop: up high and back, down hard with the whole body
+      stance(o)
+      guardL(o)
+      if (t < 0.22) Object.assign(o, { armR: -2.9, elbowR: -0.7, spineX: 0.18, headX: -0.1 })
+      else if (t < 0.5) Object.assign(o, { armR: -0.9, elbowR: -0.1, spineX: -0.4, hipsY: -0.12, kneeL: 0.5, kneeR: 0.5, legL: -0.5 })
+      else Object.assign(o, { armR: -0.7, elbowR: -0.6, spineX: -0.1 })
+      break
+    case 'slam':
+    case 'bigslam': {
+      // two hands up over the head, smash down; the big one jumps into it
+      const big = a === 'bigslam'
+      stance(o)
+      const up = big ? 0.32 : 0.26
+      if (t < up) Object.assign(o, { armR: -3, armL: -3, elbowR: -0.5, elbowL: -0.5, spineX: 0.22, hipsY: big ? 0.06 : 0 })
+      else if (t < up + 0.32)
+        Object.assign(o, { armR: -0.75, armL: -0.75, elbowR: -0.1, elbowL: -0.1, spineX: big ? -0.6 : -0.45, hipsY: big ? -0.2 : -0.14, kneeL: 0.65, kneeR: 0.65, legL: -0.45, legR: 0.1 })
+      else Object.assign(o, { armR: -0.6, armL: -0.6, elbowR: -0.5, elbowL: -0.5, spineX: -0.15, hipsY: -0.05 })
+      break
+    }
+    case 'thrust':
+    case 'lunge': {
+      // pull back, stab straight out; the lunge steps far forward into it
+      const big = a === 'lunge'
+      stance(o)
+      guardL(o)
+      const back = big ? 0.2 : 0.1
+      if (t < back) Object.assign(o, { armR: -1.25, elbowR: -2.2, spineY: -0.45, spineX: 0.05 })
+      else if (t < back + (big ? 0.3 : 0.2))
+        Object.assign(o, { armR: -1.6, elbowR: 0, spineY: 0.3, spineX: big ? -0.3 : -0.15, legL: big ? -0.95 : -0.6, kneeL: big ? 0.55 : 0.35, legR: big ? 0.5 : 0.3, hipsY: big ? -0.13 : -0.06 })
+      else Object.assign(o, { armR: -1.1, elbowR: -1.4, spineY: 0 })
+      break
+    }
+    case 'whip':
+      // lash: arm up and back over the shoulder, crack it down in front
+      stance(o)
+      guardL(o)
+      if (t < 0.16) Object.assign(o, { armR: -2.7, armRZ: 0.6, elbowR: -1.3, spineY: -0.45, spineX: 0.1 })
+      else if (t < 0.38) Object.assign(o, { armR: -0.7, armRZ: 0.25, elbowR: -0.05, spineY: 0.5, spineX: -0.22 })
+      else Object.assign(o, { armR: -0.5, armRZ: 0.3, elbowR: -0.6, spineY: 0.1 })
+      break
+    case 'spin':
+      // a full turn on the spot with the arm straight out: hits all around
+      stance(o)
+      Object.assign(o, { armR: -1.45, armRZ: 1.2, elbowR: -0.05, armL: -0.5, armLZ: 0.6, hipsY: -0.08 })
+      if (t < 0.1) o.spineY = -0.5
+      else if (t < 0.55) o.spin = ((t - 0.1) / 0.45) * Math.PI * 2
+      break
     case 'windup':
       // telegraph before a punch: right arm pulled back high, body leaning back and turned
       stance(o)
@@ -268,6 +338,12 @@ function targetPose(a: CharacterAction, t: number, p: number, o: Pose) {
   }
 }
 
+/** Left fist up guarding while the right hand works */
+function guardL(o: Pose) {
+  o.armL = -0.9
+  o.elbowL = -1.9
+}
+
 /** Fighting stance: feet apart, knees bent, a little lower */
 function stance(o: Pose) {
   o.legL = -0.25
@@ -280,7 +356,7 @@ const GAIT_SPEED: Partial<Record<CharacterAction, number>> = { walk: Math.PI * 2
 const KEYS = Object.keys(rest()) as (keyof Pose)[]
 
 /** A box character from the CHARACTERS list. Feet at y = 0, facing +z. */
-export function Character({ id, action, onFrame, materials, flashAt, held }: Props) {
+export function Character({ id, action, onFrame, materials, flashAt, held, actionSpeed, actionId }: Props) {
   // eslint-disable-next-line react-hooks/exhaustive-deps -- materials are fixed per instance
   const rig = useMemo(() => buildRig(CHARACTERS[id], materials, !!flashAt), [id])
   useEffect(() => {
@@ -289,7 +365,7 @@ export function Character({ id, action, onFrame, materials, flashAt, held }: Pro
     rig.fore.R.add(held)
     return () => void rig.fore.R.remove(held)
   }, [held, rig])
-  const st = useRef({ last: 'idle' as CharacterAction, t: 0, phase: 0, cur: rest(), tgt: rest() })
+  const st = useRef({ lastId: 0, last: 'idle' as CharacterAction, t: 0, phase: 0, cur: rest(), tgt: rest() })
 
   useFrame((_, delta) => {
     // Hit-stop: everyone holds their pose for a moment on a hit
@@ -300,24 +376,26 @@ export function Character({ id, action, onFrame, materials, flashAt, held }: Pro
       rig.bodyMat.emissive.setScalar(k * 0.9)
     }
     const a = action.current ?? 'idle'
-    if (a !== s.last) {
+    const aid = actionId?.current ?? 0
+    if (a !== s.last || aid !== s.lastId) {
       s.last = a
+      s.lastId = aid
       s.t = 0
-    } else s.t += dt
+    } else s.t += ONE_SHOT.includes(a) ? dt * (actionSpeed?.current ?? 1) : dt
     s.phase += (GAIT_SPEED[a] ?? 0) * dt
     targetPose(a, s.t, s.phase, s.tgt)
     const rate = a === 'death' ? 20 : ONE_SHOT.includes(a) ? 28 : 12
-    for (const k of KEYS) s.cur[k] = k === 'fall' ? s.tgt.fall : THREE.MathUtils.damp(s.cur[k], s.tgt[k], rate, dt)
+    for (const k of KEYS) s.cur[k] = k === 'fall' || k === 'spin' ? s.tgt[k] : THREE.MathUtils.damp(s.cur[k], s.tgt[k], rate, dt)
 
     const p = s.cur
     const r = rig
-    r.body.rotation.x = (-p.fall * Math.PI) / 2 // falls on its back
+    r.body.rotation.set((-p.fall * Math.PI) / 2, p.spin, 0) // falls on its back; spins on the spot
     r.body.position.y = p.fall * 0.12
     r.hips.position.y = 0.95 + p.hipsY
     r.spine.rotation.set(p.spineX, p.spineY, 0)
     r.head.rotation.set(p.headX, 0, 0)
-    r.arm.L.rotation.set(p.armL, 0, p.armZ)
-    r.arm.R.rotation.set(p.armR, 0, -p.armZ)
+    r.arm.L.rotation.set(p.armL, 0, p.armZ + p.armLZ)
+    r.arm.R.rotation.set(p.armR, 0, -(p.armZ + p.armRZ))
     r.fore.L.rotation.set(p.elbowL, 0, 0)
     r.fore.R.rotation.set(p.elbowR, 0, 0)
     r.leg.L.rotation.set(p.legL, 0, 0)

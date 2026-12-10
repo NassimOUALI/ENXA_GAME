@@ -50,13 +50,13 @@ const _to = new THREE.Vector3()
  * A melee strike from origin toward forward: hits every target within reach and in front
  * (anything in the front half). Returns how many were hit.
  */
-export function strike(origin: THREE.Vector3, forward: THREE.Vector3, damage: number, reach = 1.8, knock = 4, heavy = false) {
+export function strike(origin: THREE.Vector3, forward: THREE.Vector3, damage: number, reach = 1.8, knock = 4, heavy = false, minDot = 0) {
   let count = 0
   for (const t of targets) {
     _to.subVectors(t.position, origin).setY(0)
     const d = _to.length()
     if (d > reach || Math.abs(t.position.y - origin.y) > 1.5) continue
-    if (d > 0.5 && _to.divideScalar(d).dot(forward) < 0) continue // anything in the front half
+    if (d > 0.5 && _to.divideScalar(d).dot(forward) < minDot) continue // front half by default; -1: all around
     t.hit(damage, origin, knock, heavy)
     count++
   }

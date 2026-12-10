@@ -2,10 +2,13 @@
 // They're all built from simple boxes (see Character.tsx) and animated in code: no model files,
 // cheap enough for older machines. To add one: add an entry here with its colours.
 
-export type CharacterAction = 'idle' | 'walk' | 'run' | 'jump' | 'jab' | 'punch' | 'hook' | 'windup' | 'death'
+export type CharacterAction =
+  | 'idle' | 'walk' | 'run' | 'jump' | 'windup' | 'death'
+  // attacks: fists, then one set per weapon style (see WEAPON_STYLES)
+  | 'jab' | 'punch' | 'hook' | 'swing' | 'backswing' | 'chop' | 'slam' | 'bigslam' | 'thrust' | 'lunge' | 'whip' | 'spin'
 
 /** Actions that play once and hold their last pose instead of looping. */
-export const ONE_SHOT: CharacterAction[] = ['jab', 'punch', 'hook', 'windup', 'death']
+export const ONE_SHOT: CharacterAction[] = ['jab', 'punch', 'hook', 'swing', 'backswing', 'chop', 'slam', 'bigslam', 'thrust', 'lunge', 'whip', 'spin', 'windup', 'death']
 
 export type Extra = 'backpack' | 'tie' | 'glasses' | 'jacket'
 

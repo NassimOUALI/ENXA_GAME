@@ -126,3 +126,36 @@ export function weaponModel(id: string) {
   g.rotation.x = 0.45
   return g
 }
+
+// ---- attack styles ------------------------------------------------------------------------------
+// Every weapon fights in one style; each style has its own 3-hit combo (see COMBOS in Player).
+export type AttackStyle = 'fists' | 'swing' | 'slam' | 'thrust' | 'whip'
+
+export const WEAPON_STYLES: Record<string, AttackStyle> = {
+  // one-handed swings: forehand, backhand, overhead chop
+  mec_torque_wrench: 'swing',
+  mec_adjustable_wrench: 'swing',
+  sw_mechanical_keyboard: 'swing',
+  btp_shovel: 'swing',
+  btp_spirit_level: 'swing',
+  fin_calculator: 'swing',
+  gen_t_square: 'swing',
+  // heavy two-handed smashes
+  mec_hydraulic_hammer: 'slam',
+  sw_gaming_laptop: 'slam',
+  fin_cash_briefcase: 'slam',
+  gen_fire_extinguisher: 'slam',
+  btp_jackhammer: 'slam',
+  // stabs: long reach, quick
+  btp_rebar: 'thrust',
+  elec_soldering_iron: 'thrust',
+  elec_taser_probe: 'thrust',
+  // lashes, then a spin that hits all around
+  sw_ethernet_whip: 'whip',
+  elec_power_strip: 'whip',
+  mec_drive_chain: 'whip',
+}
+
+export function attackStyle(weaponId: string | undefined): AttackStyle {
+  return weaponId ? (WEAPON_STYLES[weaponId] ?? 'swing') : 'fists'
+}

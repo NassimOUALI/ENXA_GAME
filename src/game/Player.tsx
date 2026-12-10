@@ -11,7 +11,7 @@ import type { CharacterAction } from './character/characters'
 import { playerHit, strike, targetOnRay, useCombat } from './combat'
 import { fx, isFrozen, sfx } from './fx'
 import { canSprint, itemOf, spendEnergy, stat, statRatio, usePlayer } from './stats'
-import { weaponModel } from './character/weapons'
+import { attackStyle, weaponModel, type AttackStyle } from './character/weapons'
 import { TOUCH_RUN_AT, touchInput } from './touch'
 import { useUi } from './ui'
 import { useTravel } from './travel'
@@ -33,15 +33,39 @@ const CAMERA_CLEARANCE = 0.25
 const SHOULDER = 0.65
 const SETTLE_FRAMES = 10
 /**
- * Clicking again during a punch chains the next one: jab, cross, then a heavy hook that sends
- * the enemy flying. Waiting longer than CHAIN_WINDOW after a punch starts over from the jab.
- * time: length (no walking meanwhile); impact: when the fist lands; mult: damage x attack.
+ * Clicking again during an attack chains the next one; the third is a heavy finisher. Waiting
+ * longer than CHAIN_WINDOW after an attack starts over. Each weapon style has its own combo.
+ * time: length (no walking meanwhile); impact: when the blow lands; mult: damage x attack;
+ * arc: how wide it hits (0: the front half, -1: all around for the spin).
  */
-const COMBO: { action: CharacterAction; time: number; impact: number; mult: number; knock: number; reach: number; energy: number }[] = [
-  { action: 'jab', time: 0.38, impact: 0.12, mult: 0.8, knock: 3, reach: 2.3, energy: 4 },
-  { action: 'punch', time: 0.45, impact: 0.16, mult: 1, knock: 4, reach: 2.3, energy: 5 },
-  { action: 'hook', time: 0.75, impact: 0.3, mult: 1.8, knock: 11, reach: 2.6, energy: 10 },
-]
+type Move = { action: CharacterAction; time: number; impact: number; mult: number; knock: number; reach: number; energy: number; heavy?: boolean; arc?: number }
+const COMBOS: Record<AttackStyle, Move[]> = {
+  fists: [
+    { action: 'jab', time: 0.38, impact: 0.12, mult: 0.8, knock: 3, reach: 2.3, energy: 4 },
+    { action: 'punch', time: 0.45, impact: 0.16, mult: 1, knock: 4, reach: 2.3, energy: 5 },
+    { action: 'hook', time: 0.75, impact: 0.3, mult: 1.8, knock: 11, reach: 2.6, energy: 10, heavy: true },
+  ],
+  swing: [
+    { action: 'swing', time: 0.46, impact: 0.2, mult: 1, knock: 4.5, reach: 2.3, energy: 5 },
+    { action: 'backswing', time: 0.46, impact: 0.2, mult: 1, knock: 4.5, reach: 2.3, energy: 5 },
+    { action: 'chop', time: 0.72, impact: 0.36, mult: 1.8, knock: 10, reach: 2.5, energy: 10, heavy: true },
+  ],
+  slam: [
+    { action: 'slam', time: 0.8, impact: 0.42, mult: 1.3, knock: 7, reach: 2.4, energy: 9 },
+    { action: 'slam', time: 0.8, impact: 0.42, mult: 1.3, knock: 7, reach: 2.4, energy: 9 },
+    { action: 'bigslam', time: 1, impact: 0.5, mult: 2.2, knock: 13, reach: 2.7, energy: 14, heavy: true, arc: -0.3 },
+  ],
+  thrust: [
+    { action: 'thrust', time: 0.36, impact: 0.16, mult: 0.9, knock: 3, reach: 2.8, energy: 4 },
+    { action: 'thrust', time: 0.36, impact: 0.16, mult: 0.9, knock: 3, reach: 2.8, energy: 4 },
+    { action: 'lunge', time: 0.66, impact: 0.36, mult: 1.7, knock: 9, reach: 3.4, energy: 9, heavy: true, arc: 0.5 },
+  ],
+  whip: [
+    { action: 'whip', time: 0.5, impact: 0.25, mult: 1, knock: 5, reach: 3, energy: 6 },
+    { action: 'whip', time: 0.5, impact: 0.25, mult: 1, knock: 5, reach: 3, energy: 6 },
+    { action: 'spin', time: 0.75, impact: 0.42, mult: 1.6, knock: 9, reach: 3, energy: 11, heavy: true, arc: -1.01 },
+  ],
+}
 let tiredToastAt = -Infinity
 const CHAIN_WINDOW = 0.35 // s after a punch ends during which a click continues the combo
 const BUFFER = 0.4 // s a click is remembered while the current punch plays
@@ -78,7 +102,10 @@ export function Player() {
   // The equipped weapon, in his right hand
   const weaponId = usePlayer((s) => s.equipped.weapon)
   const held = useMemo(() => (weaponId ? weaponModel(weaponId) : null), [weaponId])
-  const punch = useRef({ until: 0, start: 0, step: -1, requested: false, queuedAt: -Infinity, landed: true, lunge: 0, aim: new THREE.Vector3() })
+  const punch = useRef({ until: 0, start: 0, step: -1, requested: false, queuedAt: -Infinity, landed: true, lunge: 0, aim: new THREE.Vector3(), combo: COMBOS.fists })
+  const actionSpeed = useRef(1)
+  if (import.meta.env.DEV) (window as unknown as { __punch: unknown }).__punch = punch.current
+  const actionId = useRef(0)
   const pull = useRef({ t: 0, active: false })
   const pcLook = useRef({ active: false, look: new THREE.Vector3() })
   const orbit = useRef({ yaw: START_YAW, pitch: 0.3, distance: 3.5 })
@@ -227,8 +254,11 @@ export function Player() {
     const hitStopped = isFrozen()
     if (now - pu.queuedAt < BUFFER && !frozen && !hitStopped && now >= pu.until && visual.current) {
       pu.queuedAt = -Infinity
-      const step = now - pu.until < CHAIN_WINDOW && pu.step < COMBO.length - 1 ? pu.step + 1 : 0
-      const move = COMBO[step]
+      // The combo of the weapon in hand (picked when a combo starts, kept until it ends)
+      const chain = now - pu.until < CHAIN_WINDOW && pu.step < pu.combo.length - 1
+      const combo = chain ? pu.combo : COMBOS[attackStyle(usePlayer.getState().equipped.weapon)]
+      const step = chain ? pu.step + 1 : 0
+      const move = combo[step]
       // Every punch costs energy (heavier weapons cost more); too tired: no punch
       if (!spendEnergy(Math.round(move.energy * weaponTiming()))) {
         if (now - tiredToastAt > 2) {
@@ -236,8 +266,10 @@ export function Player() {
           usePlayer.getState().toast('Trop fatigué pour frapper', 'var(--yellow)')
         }
       } else {
+        pu.combo = combo
         pu.step = step
         pu.start = now
+        actionId.current++ // restarts the pose even when it's the same move again
         pu.until = now + move.time * weaponTiming()
         pu.landed = false
         // Aim at exactly what is under the crosshair: the enemy it is on, else a point 6 m
@@ -260,13 +292,14 @@ export function Player() {
       }
     }
     const punching = now < pu.until
-    const move = COMBO[Math.max(0, pu.step)]
+    const move = pu.combo[Math.max(0, pu.step)]
     const timing = weaponTiming()
+    actionSpeed.current = 1 / timing
     if (punching && !pu.landed && now >= pu.start + move.impact * timing && visual.current) {
       pu.landed = true
       const t = rb.translation()
       const damage = Math.round(stat('attack') * move.mult)
-      const hits = strike(_dir.set(t.x, t.y, t.z), pu.aim, damage, move.reach + weaponReach(), move.knock * (timing > 1 ? 1.3 : 1), move.action === 'hook')
+      const hits = strike(_dir.set(t.x, t.y, t.z), pu.aim, damage, move.reach + weaponReach(), move.knock * (timing > 1 ? 1.3 : 1), !!move.heavy, move.arc ?? 0)
       if (!hits) sfx('swing')
     }
     if (punching) {
@@ -393,7 +426,7 @@ export function Player() {
       <CapsuleCollider args={[PLAYER.halfHeight, PLAYER.radius]} />
       <group ref={visual}>
         <group position-y={-(PLAYER.halfHeight + PLAYER.radius)}>
-          <Character id="student-male" action={action} held={held} />
+          <Character id="student-male" action={action} held={held} actionSpeed={actionSpeed} actionId={actionId} />
         </group>
       </group>
     </RigidBody>
