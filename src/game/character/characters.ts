@@ -14,17 +14,22 @@ export type CharacterDef = {
   clips: Record<CharacterAction, string[]>
 }
 
+// Clip names in the Quaternius "Animated Men" pack (CC0): Man_Idle, Man_Walk, Man_Run, Man_Jump,
+// Man_RunningJump, Man_Punch, Man_SwordSlash, Man_Death, Man_Sitting, Man_Standing, Man_Clapping.
+const MEN_CLIPS: CharacterDef['clips'] = {
+  idle: ['man_idle', 'idle'],
+  walk: ['man_walk', 'walk'],
+  run: ['man_run', 'run'],
+  jump: ['man_jump', 'jump'],
+}
+
 export const CHARACTERS = {
-  'student-male': {
-    url: '/models/characters/student-male.glb',
-    height: 1.78,
-    clips: {
-      idle: ['idle', 'idle_neutral'],
-      walk: ['walk'],
-      run: ['run'],
-      jump: ['jump_idle', 'jump', 'idle'],
-    },
-  },
+  // The player: green long-sleeve top, jeans
+  'student-male': { url: '/models/characters/student-male.glb', height: 1.78, clips: MEN_CLIPS },
+  // Same rig, other outfits: for NPC students, teachers and the Director later
+  'man-casual': { url: '/models/characters/man-casual.glb', height: 1.78, clips: MEN_CLIPS },
+  'man-shirt': { url: '/models/characters/man-shirt.glb', height: 1.8, clips: MEN_CLIPS },
+  'man-suit': { url: '/models/characters/man-suit.glb', height: 1.8, clips: MEN_CLIPS },
 } satisfies Record<string, CharacterDef>
 
 export type CharacterId = keyof typeof CHARACTERS

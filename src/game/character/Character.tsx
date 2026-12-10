@@ -41,8 +41,11 @@ function CharacterModel({ def, action }: { def: CharacterDef; action: RefObject<
         o.frustumCulled = false // skinned meshes move outside their bind-pose bounds
       }
     })
-    const box = new THREE.Box3().setFromObject(copy)
+    // Measure the skinned vertices as drawn (the rig's own scales, e.g. centimetre FBX exports, are then accounted for)
+    copy.updateMatrixWorld(true)
+    const box = new THREE.Box3().setFromObject(copy, true)
     const scale = def.height / (box.max.y - box.min.y || 1)
+    if (import.meta.env.DEV) console.info('[Character]', def.url, 'raw height', (box.max.y - box.min.y).toFixed(3), 'scale', scale.toFixed(5))
     copy.scale.setScalar(scale)
     copy.position.y = -box.min.y * scale
     return copy
