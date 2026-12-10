@@ -1,5 +1,5 @@
 import { KeyboardControls, Sky, Stats } from '@react-three/drei'
-import { Canvas } from '@react-three/fiber'
+import { Canvas, useThree } from '@react-three/fiber'
 import { Physics } from '@react-three/rapier'
 import { lazy, Suspense } from 'react'
 import { Campus } from './game/Campus'
@@ -38,9 +38,17 @@ export default function App() {
           </Physics>
         </Suspense>
         {debug && <Stats />}
+        {import.meta.env.DEV && <DevRenderer />}
       </Canvas>
       <Hud />
       <LoadingScreen />
     </KeyboardControls>
   )
+}
+
+/** Dev only: window.__gl is the renderer (gl.info has draw calls and triangles per frame) */
+function DevRenderer() {
+  const { gl, scene } = useThree()
+  Object.assign(window, { __gl: gl, __scene: scene })
+  return null
 }

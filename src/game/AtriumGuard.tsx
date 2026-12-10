@@ -1,11 +1,10 @@
-import { useGLTF } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useRapier } from '@react-three/rapier'
 import { useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { FLOOR_H, PLANS } from './buildingPlans'
 import { Character } from './character/Character'
-import { CHARACTERS, type CharacterAction, type CharacterId } from './character/characters'
+import { type CharacterAction, type CharacterId } from './character/characters'
 import { mapPixelToWorld } from './constants'
 import { playerPosition, playerScript } from './Player'
 
@@ -19,7 +18,6 @@ const DROP = 2 // m: no floor within this under the feet = jumping off
 const PULL_TIME = 0.45 // s
 const GESTURE_TIME = 2.2 // s of wagging, the student can't move meanwhile
 const STAY = 3.6 // s the teacher stays before leaving
-useGLTF.preload(CHARACTERS[TEACHER].url)
 
 type Edge = { a: THREE.Vector2; b: THREE.Vector2 }
 const _p = new THREE.Vector2()

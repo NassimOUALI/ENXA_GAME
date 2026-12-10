@@ -1,40 +1,38 @@
-// Every character model the game can show: the player, and later NPCs, teachers and enemies.
-// To add one: drop its .glb in public/models/characters/ and add an entry here.
+// Every character the game can show: the player, NPCs, teachers and enemies.
+// They're all built from simple boxes (see Character.tsx) and animated in code: no model files,
+// cheap enough for older machines. To add one: add an entry here with its colours.
 
 export type CharacterAction = 'idle' | 'walk' | 'run' | 'jump' | 'punch' | 'death'
 
-/** Actions that play once and hold their last frame instead of looping. */
+/** Actions that play once and hold their last pose instead of looping. */
 export const ONE_SHOT: CharacterAction[] = ['punch', 'death']
 
-export type CharacterDef = {
-  url: string
-  /** Height in metres the model is scaled to (feet at y = 0). */
-  height: number
-  /**
-   * Animation clip names to try for each action, first match wins. Matched case-insensitively
-   * against the clip name after any "Armature|" prefix, exactly first, then as a substring.
-   */
-  clips: Record<CharacterAction, string[]>
-}
+export type Extra = 'backpack' | 'tie' | 'glasses' | 'jacket'
 
-// Clip names in the Quaternius "Animated Men" pack (CC0): Man_Idle, Man_Walk, Man_Run, Man_Jump,
-// Man_RunningJump, Man_Punch, Man_SwordSlash, Man_Death, Man_Sitting, Man_Standing, Man_Clapping.
-const MEN_CLIPS: CharacterDef['clips'] = {
-  idle: ['man_idle', 'idle'],
-  walk: ['man_walk', 'walk'],
-  run: ['man_run', 'run'],
-  jump: ['man_jump', 'jump'],
-  punch: ['man_punch', 'punch'],
-  death: ['man_death', 'death'],
+export type CharacterDef = {
+  /** Height in metres (feet at y = 0). */
+  height: number
+  skin: string
+  hair: string
+  top: string
+  /** Sleeves the colour of the top down to the wrist (long) or only the upper arm (short). */
+  sleeves: 'long' | 'short'
+  bottom: string
+  shoes: string
+  extras?: Extra[]
+  /** Colour of the jacket / tie / backpack when there is one. */
+  accent?: string
 }
 
 export const CHARACTERS = {
-  // The player: green long-sleeve top, jeans
-  'student-male': { url: '/models/characters/student-male.glb', height: 1.78, clips: MEN_CLIPS },
-  // Same rig, other outfits: for NPC students, teachers and the Director later
-  'man-casual': { url: '/models/characters/man-casual.glb', height: 1.78, clips: MEN_CLIPS },
-  'man-shirt': { url: '/models/characters/man-shirt.glb', height: 1.8, clips: MEN_CLIPS },
-  'man-suit': { url: '/models/characters/man-suit.glb', height: 1.8, clips: MEN_CLIPS },
+  // The player: green long-sleeve top, jeans, white trainers, backpack
+  'student-male': { height: 1.78, skin: '#b07a52', hair: '#1d1612', top: '#55703f', sleeves: 'long', bottom: '#2f4166', shoes: '#ececec', extras: ['backpack'], accent: '#2b2b2e' },
+  // Grey hoodie, dark trousers: the Graded students (enemies)
+  'man-casual': { height: 1.78, skin: '#c48d62', hair: '#2a211b', top: '#6d7176', sleeves: 'long', bottom: '#37393d', shoes: '#25262a' },
+  // White shirt, tie, glasses: a teacher (fictional)
+  'man-shirt': { height: 1.8, skin: '#d2a27a', hair: '#5e5a55', top: '#e8edf1', sleeves: 'short', bottom: '#3b3f48', shoes: '#1d1d1f', extras: ['tie', 'glasses'], accent: '#7a2430' },
+  // Dark suit: for the Director later
+  'man-suit': { height: 1.8, skin: '#c9966c', hair: '#151515', top: '#e8edf1', sleeves: 'long', bottom: '#24272d', shoes: '#111', extras: ['jacket', 'tie'], accent: '#24272d' },
 } satisfies Record<string, CharacterDef>
 
 export type CharacterId = keyof typeof CHARACTERS

@@ -259,26 +259,9 @@ export function Player() {
       <CapsuleCollider args={[PLAYER.halfHeight, PLAYER.radius]} />
       <group ref={visual}>
         <group position-y={-(PLAYER.halfHeight + PLAYER.radius)}>
-          <Character id="student-male" action={action} fallback={<Placeholder />} />
+          <Character id="student-male" action={action} />
         </group>
       </group>
     </RigidBody>
-  )
-}
-
-/** Capsule shown until the character model is in public/models/characters/. Feet at y = 0. */
-function Placeholder() {
-  const centre = PLAYER.halfHeight + PLAYER.radius
-  return (
-    <group position-y={centre}>
-      <mesh castShadow>
-        <capsuleGeometry args={[PLAYER.radius, PLAYER.halfHeight * 2, 8, 16]} />
-        <meshStandardMaterial color="#2f6fdf" />
-      </mesh>
-      <mesh position={[0, 0.45, PLAYER.radius]} castShadow>
-        <boxGeometry args={[0.25, 0.12, 0.15]} />
-        <meshStandardMaterial color="#ffd23f" />
-      </mesh>
-    </group>
   )
 }

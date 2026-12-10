@@ -183,6 +183,10 @@ function buildLayout() {
   const aisleSteps: THREE.BufferGeometry[] = []
   const seats: { pos: [number, number, number]; yaw: number }[] = []
   const desks: THREE.BufferGeometry[] = []
+  const deskLegs: THREE.BufferGeometry[] = []
+  const blockers: Box[] = [] // invisible collision boxes for props drawn separately
+  const rugs: { pos: [number, number, number]; rot: number; len: number; w: number }[] = []
+  const lecterns: { pos: [number, number, number]; rot: number }[] = []
   const boards: { pos: [number, number, number]; rot: number; w: number }[] = []
   const hallDoors: DoorSpot[] = []
   const lightStrips: Box[] = [] // glowing ceiling strips
@@ -244,35 +248,54 @@ function buildLayout() {
     // Top landing inside the student doors, full width
     tiers.push(prism([P(front, -1), P(rows0, -1), P(rows0, 1), P(front, 1)], 0, D))
     // Rows between the two aisles: stacked prisms, row j's top at -j * rise
+    // Rows in two blocks: an aisle down each side wall and a walkway down the middle
     const aisle = 1.3
-    const inner = (s: number, side: number) => at(s, side * (wi(s) - aisle))
+    const MID = 1.2
+    const edge = (s: number, side: number, outer: boolean) => at(s, side * (outer ? wi(s) - aisle : MID / 2))
     for (let j = 1; j < rowCount; j++) {
       const se = rows0 + j * ROW.depth
       const y = -j * ROW.rise
-      tiers.push(prism([inner(rows0, -1), inner(se, -1), inner(se, 1), inner(rows0, 1)], y, ROW.rise))
-      // Seat facing the stage, desk top at the edge in front of it
-      const sd = se - 0.18
-      const hd = wi(sd) - aisle - 0.2
-      const dc = at(sd, 0)
-      desks.push(box({ center: [dc[0], y + 0.74, dc[1]], size: [0.32, 0.04, hd * 2], yaw }))
-      desks.push(box({ center: [dc[0], y + 0.4, dc[1]], size: [0.04, 0.7, hd * 2], yaw }))
-      const ss = se - 0.62
-      const hs = wi(ss) - aisle - 0.4
-      for (let l = -hs; l <= hs; l += 0.62) seats.push({ pos: [...at(ss, l), y] as never, yaw })
+      const sd = se - 0.18 // desk top at the edge in front of the seats
+      const ss = se - 0.62 // seats, facing the stage
+      for (const side of [-1, 1]) {
+        tiers.push(prism([edge(rows0, side, false), edge(se, side, false), edge(se, side, true), edge(rows0, side, true)], y, ROW.rise))
+        const a0 = MID / 2 + 0.1
+        const a1 = wi(sd) - aisle - 0.2
+        const dc = at(sd, side * (a0 + a1) / 2)
+        desks.push(box({ center: [dc[0], y + 0.74, dc[1]], size: [0.34, 0.04, a1 - a0], yaw }))
+        desks.push(box({ center: [dc[0], y + 0.44, dc[1]], size: [0.03, 0.6, a1 - a0], yaw }))
+        for (const l of [a0 + 0.05, a1 - 0.05]) {
+          const lc = at(sd, side * l)
+          deskLegs.push(box({ center: [lc[0], y + 0.37, lc[1]], size: [0.06, 0.74, 0.05], yaw }))
+        }
+        for (let l = MID / 2 + 0.4; l <= wi(ss) - aisle - 0.35; l += 0.6) seats.push({ pos: [...at(ss, side * l), y] as never, yaw })
+      }
     }
-    // Aisles down both sides: steps to look at, a smooth ramp to walk on
-    for (const side of [-1, 1]) {
-      const lat = (s: number) => side * (wi(s) - aisle / 2)
+    // Aisles: steps to look at, a smooth ramp to walk on
+    const aisles: [(s: number) => number, number][] = [
+      [(s) => -(wi(s) - aisle / 2), aisle],
+      [() => 0, MID],
+      [(s) => wi(s) - aisle / 2, aisle],
+    ]
+    for (const [lat, w] of aisles) {
       const p0 = at(rows0, lat(rows0))
       const p1 = at(rowsEnd, lat(rowsEnd))
       const L = len(p0, p1)
-      solids.push({ center: [(p0[0] + p1[0]) / 2, -D / 2 - 0.12, (p0[1] + p1[1]) / 2], size: [Math.hypot(L, D), 0.24, aisle - 0.1], yaw: yawOf(p0, p1), pitch: Math.atan2(-D, L) })
+      solids.push({ center: [(p0[0] + p1[0]) / 2, -D / 2 - 0.12, (p0[1] + p1[1]) / 2], size: [Math.hypot(L, D), 0.24, w - 0.1], yaw: yawOf(p0, p1), pitch: Math.atan2(-D, L) })
       for (let s = rows0, i = 1; s < rowsEnd; s += ROW.depth / 2, i++) {
         const top = -i * (ROW.rise / 2)
         const c = at(s + ROW.depth / 4, lat(s))
-        if (top + D > 0.01) aisleSteps.push(box({ center: [c[0], (top - D) / 2, c[1]], size: [ROW.depth / 2, top + D, aisle - 0.1], yaw }))
+        if (top + D > 0.01) aisleSteps.push(box({ center: [c[0], (top - D) / 2, c[1]], size: [ROW.depth / 2, top + D, w - 0.1], yaw }))
       }
     }
+    // Red rug on the stage floor, wooden lectern on it facing the rows
+    const rugS0 = rowsEnd + 0.4
+    const rugS1 = back - 3.4
+    const rc = at((rugS0 + rugS1) / 2, 0)
+    rugs.push({ pos: toWorld(rc, -D + 0.012), rot: yaw, len: rugS1 - rugS0, w: Math.min(7.5, wi(rugS0) * 2 - 3) })
+    const lc = at(rowsEnd + 2.2, 1.6)
+    lecterns.push({ pos: toWorld(lc, -D), rot: Math.atan2(-axis[0], -axis[1]) })
+    blockers.push({ center: [lc[0], -D + 0.55, lc[1]], size: [0.5, 1.1, 0.6], yaw })
   }
 
   // ---- Central hall, lobby, wings -------------------------------------------------------------
@@ -389,6 +412,10 @@ function buildLayout() {
     aisleSteps,
     seats,
     desks,
+    deskLegs,
+    blockers,
+    rugs,
+    lecterns,
     boards,
     ade,
     adeDoor: { pos: toWorld(adeMid, 0), yaw: adeYaw },
@@ -434,8 +461,9 @@ export function Amphi() {
       step: new THREE.MeshStandardMaterial({ color: '#b9b2a6', roughness: 0.8 }),
       solid: new THREE.MeshStandardMaterial({ color: '#d7d1c6', roughness: 0.8 }),
       door: new THREE.MeshStandardMaterial({ color: '#6e1f22', roughness: 0.55 }),
-      desk: new THREE.MeshStandardMaterial({ color: '#e3dccd', roughness: 0.6 }),
-      seat: new THREE.MeshStandardMaterial({ color: '#8e2f2b', roughness: 0.8 }),
+      desk: new THREE.MeshStandardMaterial({ color: '#d9b178', roughness: 0.55 }),
+      deskLeg: new THREE.MeshStandardMaterial({ color: '#2c2e31', metalness: 0.4, roughness: 0.5 }),
+      seat: new THREE.MeshStandardMaterial({ color: '#d9a35a', roughness: 0.6 }),
       board: new THREE.MeshStandardMaterial({ color: '#f9f9f7', roughness: 0.3 }),
       frame: new THREE.MeshStandardMaterial({ color: '#3a3f43', metalness: 0.5, roughness: 0.45 }),
     }
@@ -454,6 +482,7 @@ export function Amphi() {
       tiers,
       steps: merge(L.aisleSteps),
       desks: merge(L.desks),
+      deskLegs: merge(L.deskLegs),
       colliders: [...L.walls, ...L.glassWalls].map(wallBox),
     }
   }, [])
@@ -500,6 +529,13 @@ export function Amphi() {
       {scene.solids && <mesh geometry={scene.solids} material={mats.solid} />}
       {scene.doors && <mesh geometry={scene.doors} material={mats.door} />}
       {scene.desks && <mesh geometry={scene.desks} material={mats.desk} />}
+      {scene.deskLegs && <mesh geometry={scene.deskLegs} material={mats.deskLeg} />}
+      {L.rugs.map((r, i) => (
+        <Rug key={i} {...r} />
+      ))}
+      {L.lecterns.map((l, i) => (
+        <Lectern key={i} {...l} />
+      ))}
       <primitive object={seatMesh} />
       {/* Boards on the back walls, behind the stages */}
       {L.boards.map((b, i) => (
@@ -533,7 +569,7 @@ export function Amphi() {
         {scene.colliders.map((c, i) => (
           <CuboidCollider key={`w${i}`} args={[c.size[0] / 2, c.size[1] / 2, c.size[2] / 2]} position={[c.center[0] + CX, c.center[1], c.center[2] + CZ]} rotation={[0, c.yaw, 0]} friction={0} />
         ))}
-        {[...L.solids, ...L.doorLeaves].map((c, i) => (
+        {[...L.solids, ...L.doorLeaves, ...L.blockers].map((c, i) => (
           <CuboidCollider key={`s${i}`} args={[c.size[0] / 2, c.size[1] / 2, c.size[2] / 2]} position={[c.center[0] + CX, c.center[1], c.center[2] + CZ]} rotation={[0, c.yaw, c.pitch ?? 0]} friction={0} />
         ))}
       </RigidBody>
@@ -571,5 +607,97 @@ function WcSign({ spot }: { spot: { pos: [number, number, number]; yaw: number }
       <planeGeometry args={[0.35, 0.35]} />
       <meshBasicMaterial map={tex} />
     </mesh>
+  )
+}
+
+/** Red Moroccan-style rug: deep red field, cream border, a medallion in the middle */
+function rugTexture() {
+  // landscape: the long side runs across the stage
+  const c = document.createElement('canvas')
+  c.width = 1024
+  c.height = 400
+  const ctx = c.getContext('2d')!
+  ctx.fillStyle = '#efe6d4'
+  ctx.fillRect(0, 0, 1024, 400)
+  ctx.fillStyle = '#8c1d24'
+  ctx.fillRect(40, 40, 944, 320)
+  ctx.strokeStyle = '#efe6d4'
+  ctx.lineWidth = 5
+  ctx.strokeRect(58, 58, 908, 284)
+  ctx.fillStyle = '#efe6d4'
+  for (const [x, r] of [[512, 80], [250, 45], [774, 45]] as const) {
+    ctx.beginPath()
+    for (let k = 0; k < 16; k++) {
+      const a = (k / 16) * Math.PI * 2
+      const rr = k % 2 ? r * 0.65 : r
+      ctx.lineTo(x + Math.cos(a) * rr, 200 + Math.sin(a) * rr)
+    }
+    ctx.closePath()
+    ctx.fill()
+  }
+  ctx.fillStyle = '#8c1d24'
+  ctx.beginPath()
+  ctx.arc(512, 200, 24, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.fillStyle = '#b8323a'
+  for (let x = 20; x < 1024; x += 40) {
+    ctx.fillRect(x, 12, 14, 14)
+    ctx.fillRect(x, 374, 14, 14)
+  }
+  const t = new THREE.CanvasTexture(c)
+  t.colorSpace = THREE.SRGBColorSpace
+  t.anisotropy = 4
+  return t
+}
+
+function Rug({ pos, rot, len, w }: { pos: [number, number, number]; rot: number; len: number; w: number }) {
+  const tex = useMemo(rugTexture, [])
+  // plane's height (v) runs along the petal axis
+  return (
+    <mesh position={pos} rotation={[-Math.PI / 2, 0, rot + Math.PI / 2]}>
+      <planeGeometry args={[w, len]} />
+      <meshStandardMaterial map={tex} roughness={0.95} />
+    </mesh>
+  )
+}
+
+/** Light wooden lectern with a slanted top and an open shelf, facing the rows */
+function Lectern({ pos, rot }: { pos: [number, number, number]; rot: number }) {
+  const wood = <meshStandardMaterial color="#c99a5b" roughness={0.55} />
+  return (
+    <group position={pos} rotation-y={rot}>
+      {/* sides and back (the speaker stands on the -z side) */}
+      {[-0.24, 0.24].map((x) => (
+        <mesh key={x} position={[x, 0.5, 0]}>
+          <boxGeometry args={[0.03, 1, 0.5]} />
+          {wood}
+        </mesh>
+      ))}
+      <mesh position={[0, 0.5, 0.235]}>
+        <boxGeometry args={[0.5, 1, 0.03]} />
+        {wood}
+      </mesh>
+      <mesh position={[0, 0.03, 0]}>
+        <boxGeometry args={[0.56, 0.06, 0.56]} />
+        {wood}
+      </mesh>
+      <mesh position={[0, 0.45, 0]}>
+        <boxGeometry args={[0.46, 0.02, 0.46]} />
+        {wood}
+      </mesh>
+      {/* slanted top with a lip, laptop on it */}
+      <mesh position={[0, 1.06, -0.02]} rotation-x={0.18}>
+        <boxGeometry args={[0.6, 0.04, 0.6]} />
+        {wood}
+      </mesh>
+      <mesh position={[0, 1.12, 0.02]} rotation-x={0.18}>
+        <boxGeometry args={[0.36, 0.02, 0.24]} />
+        <meshStandardMaterial color="#5b5f66" metalness={0.5} roughness={0.4} />
+      </mesh>
+      <mesh position={[0, 1.24, 0.13]} rotation-x={-0.25}>
+        <boxGeometry args={[0.36, 0.24, 0.01]} />
+        <meshStandardMaterial color="#1a2340" emissive="#2a4a8a" emissiveIntensity={0.6} />
+      </mesh>
+    </group>
   )
 }
