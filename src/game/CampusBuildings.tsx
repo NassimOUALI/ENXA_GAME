@@ -26,6 +26,7 @@ type Building = {
   lantern?: Px[] // raised glass lantern on the roof over this outline (H's atrium)
   pilotis?: boolean // glass ground floor set back behind columns
   groundFootprint?: Px[] // ground floor outline when it differs (e.g. a recessed porch)
+  groundHeight?: number // how tall that ground part is (default one floor); the full outline starts above it
   redPipe?: boolean // red vertical pipe on the south facade (Administration)
   sign?: { text: string; side: 'north' | 'south' | 'east' | 'west'; at?: Px } // building letter near the top of one facade; `at` = wall point when not on the bounding box
   doors?: Door[]
@@ -64,6 +65,12 @@ const BUILDINGS: Building[] = [
       [365, 120 + IMPRIMERIE.depth], [IMPRIMERIE.x2, 120 + IMPRIMERIE.depth], [IMPRIMERIE.x2, 120],
       [563 - (IMPRIMERIE.x2 - 365), 120], [563 - (IMPRIMERIE.x2 - 365), 120 + IMPRIMERIE.depth], [535, 120 + IMPRIMERIE.depth],
       [535, 283], [365, 283],
+    ],
+    // The whole ground floor is set back 3 m along the south wall; R+1 and R+2 overhang it
+    groundFootprint: [
+      [365, 120 + IMPRIMERIE.depth], [IMPRIMERIE.x2, 120 + IMPRIMERIE.depth], [IMPRIMERIE.x2, 120],
+      [563 - (IMPRIMERIE.x2 - 365), 120], [563 - (IMPRIMERIE.x2 - 365), 120 + IMPRIMERIE.depth], [535, 120 + IMPRIMERIE.depth],
+      [535, 283 - 3 / 0.275], [365, 283 - 3 / 0.275],
     ],
     floors: 3, facade: 'louvers', fascia: 'red', canopy: true, sign: { text: 'K', side: 'south' } },
   // Block of K east of it, down to the stair wing: the cafeteria is its ground floor (shop front in Cafeteria.tsx)
@@ -282,13 +289,13 @@ function BuildingSign({ b, height }: { b: Building; height: number }) {
 function BuildingMesh({ b, m }: { b: Building; m: Materials }) {
   const parts = useMemo(() => {
     const height = b.floors * FLOOR
-    const bodyFrom = b.pilotis || b.groundFootprint ? FLOOR : 0
+    const bodyFrom = b.pilotis ? FLOOR : b.groundFootprint ? b.groundHeight ?? FLOOR : 0
     const corners = (pts: Px[]) => pts.map(([px, py]) => mapPixelToWorld(px, py))
     return {
       height,
       body: prism(b.footprint, bodyFrom, height - bodyFrom),
       ground: b.pilotis ? prism(scaled(b.footprint, 0.82), 0, FLOOR) : null,
-      groundBody: b.groundFootprint ? prism(b.groundFootprint, 0, FLOOR) : null,
+      groundBody: b.groundFootprint ? prism(b.groundFootprint, 0, b.groundHeight ?? FLOOR) : null,
       stilts: b.pilotis ? corners(scaled(b.footprint, 0.94)) : [],
       fascia: b.fascia ? prism(scaled(b.footprint, 1.03), height - 0.1, 0.7) : null,
       glassTop: b.glassTop ? prism(scaled(b.footprint, 1.004), height - FLOOR, FLOOR - 0.1) : null,
