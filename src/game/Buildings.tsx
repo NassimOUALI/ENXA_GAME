@@ -577,7 +577,6 @@ const EXIT_DOORS: { at: Px; facing: number }[] = [
   { at: [210, 510], facing: Math.PI / 2 }, // H wing, west door
   { at: [265, 510], facing: -Math.PI / 2 }, // H wing, east door
   { at: [(F_ENTRANCE[0][0] + F_ENTRANCE[1][0]) / 2, (F_ENTRANCE[0][1] + F_ENTRANCE[1][1]) / 2], facing: (5 * Math.PI) / 4 }, // F glass entrance
-  { at: [567, 160], facing: 0 }, // K wing, north door
   { at: [567, 195], facing: Math.PI }, // K wing, south door
 ]
 

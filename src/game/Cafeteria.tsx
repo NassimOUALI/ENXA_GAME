@@ -9,7 +9,7 @@ import { flagstoneTexture } from './textures'
 // ---------------------------------------------------------------------------------------------
 // Cafeteria (the game's main shop), from the site photos:
 // - the wing east of K (3 levels, the stairs) sits south; the cafeteria takes the space north of it
-// - shop = one-storey building against K, door + "Cafétéria" letters facing east
+// - shop = the ground floor of a block of K (as tall as K, touching the wing), door + "Cafétéria" letters facing east
 // - covered terrace in front of the shop: grey roof with a red valance on dark posts; red chairs, foosball
 // - red-framed glass stair towers: middle of the wing's east wall, and the same on H's south wall
 // - wooden lattice pergola north of the wing, stone planters
@@ -18,8 +18,8 @@ import { flagstoneTexture } from './textures'
 const W = (px: number, py: number) => mapPixelToWorld(px, py)
 const Y = CURB_HEIGHT
 
-const SHOP = { x1: 535, x2: 563, y1: 100, y2: 150, height: 3.8 } // cafeteria building (pixels); its east wall is the shop front
-const TERRACE = { x1: 563, x2: 603, y1: 98, y2: 150, height: 3.4 } // covered terrace in front (east) of the shop
+const SHOP = { x1: 535, x2: 563, y1: 100, y2: 160 } // cafeteria block of K (pixels, built in CampusBuildings); its east wall is the shop front
+const TERRACE = { x1: 563, x2: 603, y1: 98, y2: 160, height: 3.4 } // covered terrace in front (east) of the shop
 // Red-framed glass stair towers: attach point = middle of the wall (pixels), facing = which way the glass looks
 const STAIR_TOWERS: { px: [number, number]; facing: 'east' | 'south'; width: number; depth: number; height: number }[] = [
   { px: [600, 177], facing: 'east', width: 6, depth: 1.9, height: 12.4 }, // the wing east of K (wing = rect 535,160 - 600,195)
@@ -198,8 +198,6 @@ function Box({ at, size, material, cast = true }: { at: [number, number, number]
 function Terrace({ m }: { m: ReturnType<typeof useAssets>['m'] }) {
   const [x1, z1] = W(TERRACE.x1, TERRACE.y1)
   const [x2, z2] = W(TERRACE.x2, TERRACE.y2)
-  const [sx1, sz1] = W(SHOP.x1, SHOP.y1)
-  const [sx2, sz2] = W(SHOP.x2, SHOP.y2)
   const w = x2 - x1
   const d = z2 - z1
   const h = TERRACE.height
@@ -216,10 +214,6 @@ function Terrace({ m }: { m: ReturnType<typeof useAssets>['m'] }) {
       <Box at={[(x1 + x2) / 2, Y + h - 0.2, z1]} size={[w, 0.45, 0.03]} material={m.valance} />
       <Box at={[(x1 + x2) / 2, Y + h - 0.2, z2]} size={[w, 0.45, 0.03]} material={m.valance} />
       <RigidBody type="fixed" colliders={false}>
-        {/* Cafeteria building: one storey, a little taller than the terrace roof */}
-        <Box at={[(sx1 + sx2) / 2, Y + SHOP.height / 2, (sz1 + sz2) / 2]} size={[sx2 - sx1, SHOP.height, sz2 - sz1]} material={m.white} />
-        <Box at={[(sx1 + sx2) / 2, Y + SHOP.height + 0.15, (sz1 + sz2) / 2]} size={[sx2 - sx1 + 0.3, 0.3, sz2 - sz1 + 0.3]} material={m.red} />
-        <CuboidCollider args={[(sx2 - sx1) / 2, SHOP.height / 2, (sz2 - sz1) / 2]} position={[(sx1 + sx2) / 2, Y + SHOP.height / 2, (sz1 + sz2) / 2]} />
         {posts.map(([x, z], i) => (
           <group key={i}>
             <Box at={[x, Y + h / 2, z]} size={[0.16, h, 0.16]} material={m.post} />

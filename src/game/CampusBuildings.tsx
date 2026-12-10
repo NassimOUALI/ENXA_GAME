@@ -55,9 +55,11 @@ const BUILDINGS: Building[] = [
   },
   { name: 'F-K link', footprint: LINKS[1].footprint, floors: LINKS[1].floors, facade: 'glass', fascia: 'red' },
   { name: 'K (R+2)', footprint: rect(365, 95, 535, 258), floors: 3, facade: 'louvers', fascia: 'red', canopy: true, sign: { text: 'K', side: 'south' } },
+  // Block of K east of it, down to the stair wing: the cafeteria is its ground floor (shop front in Cafeteria.tsx)
+  { name: 'K cafeteria block', footprint: rect(535, 100, 563, 160), floors: 3, facade: 'louvers', fascia: 'red' },
   {
     name: 'Cafeteria wing (stairs)', footprint: rect(535, 160, 600, 195), floors: 3, facade: 'louvers', fascia: 'grey',
-    doors: [{ at: [567, 160], facing: 'north' }, { at: [567, 195], facing: 'south' }],
+    doors: [{ at: [567, 195], facing: 'south' }], // the north side touches the cafeteria block
   },
   { name: 'H-F link', footprint: LINKS[0].footprint, floors: LINKS[0].floors, facade: 'glass', fascia: 'red' },
   ...ELEVATORS.map((e): Building => ({ name: `${e.id} elevator`, footprint: e.footprint, floors: e.floors, facade: 'plain', fascia: 'grey' })),
