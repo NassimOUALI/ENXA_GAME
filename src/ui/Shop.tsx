@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { describeEffect, UNLOCKED, useItems, type Item } from '../game/items'
+import { describeEffect, RARITY_LABELS, UNLOCKED, useItems, type Item } from '../game/items'
 import { usePlayer } from '../game/stats'
 import { useUi } from '../game/ui'
 import './panels.css'
@@ -58,7 +58,7 @@ export function Shop() {
           <div className="panel-dh">{dh} DH</div>
         </div>
         <div className="panel-quote">
-          {shop.keeper} {GREETINGS[shop.id] ?? ''}
+          <b style={{ color: 'var(--label)', fontWeight: 600 }}>{shop.keeper}</b> {GREETINGS[shop.id] ?? ''}
         </div>
         {locked ? (
           <div className="panel-quote">Fermé pour l'instant.</div>
@@ -69,12 +69,12 @@ export function Shop() {
                 <button
                   key={i.id}
                   className={`panel-row${i.id === item?.id ? ' selected' : ''}`}
-                  style={{ borderLeftColor: data.rarities[i.rarity]?.color }}
                   onClick={() => {
                     setSelected(i.id)
                     setMsg(null)
                   }}
                 >
+                  <span className="dot" style={{ background: data.rarities[i.rarity]?.color }} />
                   {i.name}
                   <span className="price">{i.price} DH</span>
                 </button>
@@ -84,7 +84,7 @@ export function Shop() {
               <div className="panel-detail">
                 <h3>{item.name}</h3>
                 <div className="rarity" style={{ color: data.rarities[item.rarity]?.color }}>
-                  {item.rarity} · {item.category === 'equipment' ? 'équipement' : 'consommable'}
+                  {RARITY_LABELS[item.rarity] ?? item.rarity} · {item.category === 'equipment' ? 'équipement' : 'consommable'}
                 </div>
                 <p>{item.description}</p>
                 <ul className="effects">
@@ -96,7 +96,7 @@ export function Shop() {
                   <button className="panel-btn" disabled={dh < item.price} onClick={buy}>
                     Acheter · {item.price} DH
                   </button>
-                  <span style={{ color: '#a9b0ba' }}>Possédé : {owned}</span>
+                  <span className="panel-owned">Possédé : {owned}</span>
                 </div>
                 {msg && <div className="panel-msg">{msg}</div>}
               </div>
@@ -104,7 +104,7 @@ export function Shop() {
           </div>
         )}
         <div className="panel-foot">
-          <span>Tab · Sac</span>
+          <span />
           <button className="panel-close" onClick={close}>
             Échap · Fermer
           </button>

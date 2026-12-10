@@ -137,7 +137,7 @@ export const usePlayer = create<PlayerState>()(
           const n = Math.round(amount)
           if (!n) return
           set({ dh: get().dh + n })
-          get().toast(`+${n} DH${reason ? ` · ${reason}` : ''}`, '#f2c14e')
+          get().toast(`+${n} DH${reason ? ` · ${reason}` : ''}`, 'var(--yellow)')
         },
         spendDH: (amount) => {
           if (get().dh < amount) return false
@@ -153,7 +153,7 @@ export const usePlayer = create<PlayerState>()(
           const bag = { ...s.bag, [item.id]: have + 1 }
           if (bagUsed(bag) > bagCapacity()) return 'Ton sac est plein'
           set({ dh: s.dh - item.price, bag })
-          get().toast(`${item.name} acheté · -${item.price} DH`, '#9ad0ff')
+          get().toast(`${item.name} acheté · -${item.price} DH`, '#64d2ff')
           return null
         },
         use: (id) => {
@@ -167,7 +167,7 @@ export const usePlayer = create<PlayerState>()(
           if (bag[id] <= 0) delete bag[id]
           set({ bag, cooldowns: { ...s.cooldowns, [id]: t + (item.cooldown ?? 0) } })
           for (const e of item.effects) applyNow(item, e)
-          get().toast(`${item.name} utilisé`, '#a5e3a5')
+          get().toast(`${item.name} utilisé`, 'var(--green)')
           return null
         },
         equip: (id) => {
@@ -179,7 +179,7 @@ export const usePlayer = create<PlayerState>()(
           const previous = s.equipped[item.slot]
           if (previous) bag[previous] = (bag[previous] ?? 0) + 1
           set({ bag, equipped: { ...s.equipped, [item.slot]: id } })
-          get().toast(`${item.name} équipé`, '#a5e3a5')
+          get().toast(`${item.name} équipé`, 'var(--green)')
           return null
         },
         unequip: (slot) => {

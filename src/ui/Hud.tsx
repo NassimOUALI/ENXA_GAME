@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useCombat } from '../game/combat'
-import { IS_TOUCH } from '../game/touch'
 import { useComputer } from '../game/computer'
 import { STATUS_LABELS, useItems } from '../game/items'
 import { ENERGY, STRESS, usePlayer } from '../game/stats'
+import { IS_TOUCH } from '../game/touch'
 import { useUi } from '../game/ui'
+import './panels.css'
 
 export function Hud() {
   const atComputer = useComputer((c) => c.active)
@@ -27,19 +28,26 @@ export function Hud() {
   return (
     <>
       {/* Health, energy, stress, money */}
-      <div style={{ position: 'fixed', left: 16, top: 16, width: 240, pointerEvents: 'none', fontSize: 12, textShadow: '0 1px 2px #000' }}>
-        <Bar label={`Santé ${Math.round(hp)} / ${maxHp}`} ratio={hp / maxHp} color={hp > maxHp * 0.3 ? '#4fc16a' : '#e0413a'} height={12} />
-        <Bar label={`Énergie ${Math.round(energy)}`} ratio={energy / ENERGY.max} color="#f2c14e" />
-        <Bar label={`Stress ${Math.round(stress)}`} ratio={stress / STRESS.max} color={stress > 70 ? '#e0413a' : '#b07ae8'} />
-        <div style={{ marginTop: 6, fontSize: 18, fontWeight: 800, color: '#f2c14e' }}>{dh} DH</div>
+      <div
+        className="glass"
+        style={{ position: 'fixed', left: 16, top: 16, width: 230, padding: '12px 14px 10px', borderRadius: 20, pointerEvents: 'none' }}
+      >
+        <Bar label="Santé" value={`${Math.round(hp)}`} ratio={hp / maxHp} color={hp > maxHp * 0.3 ? 'var(--green)' : 'var(--red)'} />
+        <Bar label="Énergie" value={`${Math.round(energy)}`} ratio={energy / ENERGY.max} color="var(--yellow)" />
+        <Bar label="Stress" value={`${Math.round(stress)}`} ratio={stress / STRESS.max} color={stress > 70 ? 'var(--red)' : 'var(--purple)'} />
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginTop: 4 }}>
+          <span style={{ fontSize: 22, fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--yellow)', fontVariantNumeric: 'tabular-nums' }}>{dh}</span>
+          <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--label-2)' }}>DH</span>
+        </div>
         <Effects />
       </div>
       <Toasts />
       {IS_TOUCH && !panel && !atComputer && (
         <button
           data-touch-ui
+          className="glass"
           onClick={() => useUi.getState().toggleInventory()}
-          style={{ position: 'fixed', right: 16, top: 16, padding: '10px 14px', borderRadius: 10, border: 0, background: 'rgba(0,0,0,0.55)', color: '#fff', font: '700 15px system-ui' }}
+          style={{ position: 'fixed', right: 16, top: 16, padding: '10px 18px', borderRadius: 999, font: '600 15px var(--font)' }}
         >
           Sac
         </button>
@@ -49,40 +57,45 @@ export function Hud() {
           position: 'fixed',
           inset: 0,
           pointerEvents: 'none',
-          boxShadow: 'inset 0 0 120px rgba(220,30,30,0.65)',
+          boxShadow: 'inset 0 0 120px rgba(255,69,58,0.6)',
           opacity: flash ? 1 : 0,
           transition: 'opacity 0.25s',
         }}
       />
-      {!atComputer && !IS_TOUCH && !panel && <div
-        style={{
-          position: 'fixed',
-          left: 16,
-          bottom: 16,
-          padding: '8px 12px',
-          background: 'rgba(0,0,0,0.5)',
-          borderRadius: 6,
-          fontSize: 13,
-          lineHeight: 1.5,
-          pointerEvents: 'none',
-        }}
-      >
-        Click to control the camera · Esc to release
-        <br />
-        ZQSD / WASD move · Shift sprint · Space jump · Left click punch · Wheel zoom
-        <br />
-        E use · Tab bag
-      </div>}
+      {!atComputer && !IS_TOUCH && !panel && (
+        <div
+          className="glass"
+          style={{ position: 'fixed', left: 16, bottom: 16, padding: '10px 14px', borderRadius: 16, fontSize: 12, lineHeight: 1.7, color: 'var(--label-2)', pointerEvents: 'none' }}
+        >
+          <Keys k="Clic" t="caméra" /> <Keys k="Échap" t="libérer la souris" />
+          <br />
+          <Keys k="ZQSD / WASD" t="marcher" /> <Keys k="Maj" t="courir" /> <Keys k="Espace" t="sauter" /> <Keys k="Clic gauche" t="frapper" />
+          <br />
+          <Keys k="E" t="utiliser" /> <Keys k="Tab" t="sac" /> <Keys k="Molette" t="zoom" />
+        </div>
+      )}
     </>
   )
 }
 
-function Bar({ label, ratio, color, height = 8 }: { label: string; ratio: number; color: string; height?: number }) {
+function Keys({ k, t }: { k: string; t: string }) {
   return (
-    <div style={{ marginBottom: 5 }}>
-      <div style={{ marginBottom: 2 }}>{label}</div>
-      <div style={{ height, background: 'rgba(0,0,0,0.55)', borderRadius: height / 2, overflow: 'hidden' }}>
-        <div style={{ width: `${Math.max(0, Math.min(1, ratio)) * 100}%`, height: '100%', background: color, transition: 'width 0.2s' }} />
+    <span style={{ marginRight: 8, whiteSpace: 'nowrap' }}>
+      <span style={{ padding: '1px 6px', marginRight: 4, borderRadius: 6, background: 'var(--fill)', color: 'var(--label)', fontWeight: 600 }}>{k}</span>
+      {t}
+    </span>
+  )
+}
+
+function Bar({ label, value, ratio, color }: { label: string; value: string; ratio: number; color: string }) {
+  return (
+    <div style={{ marginBottom: 8 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4, fontSize: 12, fontWeight: 600, color: 'var(--label-2)' }}>
+        <span>{label}</span>
+        <span style={{ color: 'var(--label)', fontVariantNumeric: 'tabular-nums' }}>{value}</span>
+      </div>
+      <div style={{ height: 6, background: 'var(--fill)', borderRadius: 3, overflow: 'hidden' }}>
+        <div style={{ width: `${Math.max(0, Math.min(1, ratio)) * 100}%`, height: '100%', borderRadius: 3, background: color, transition: 'width 0.25s ease-out' }} />
       </div>
     </div>
   )
@@ -104,12 +117,15 @@ function Effects() {
   if (!any) return null
   const t = performance.now() / 1000
   const rows = new Map<string, number>()
-  for (const e of [...buffs, ...overTime]) rows.set(byId[e.item]?.name ?? e.item, Math.max(rows.get(byId[e.item]?.name ?? e.item) ?? 0, e.until))
+  for (const e of [...buffs, ...overTime]) {
+    const name = byId[e.item]?.name ?? e.item
+    rows.set(name, Math.max(rows.get(name) ?? 0, e.until))
+  }
   for (const s of statuses) rows.set(STATUS_LABELS[s.name] ?? s.name, s.until)
   return (
-    <div style={{ marginTop: 6, display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+    <div style={{ marginTop: 8, display: 'flex', flexWrap: 'wrap', gap: 4 }}>
       {[...rows].map(([name, until]) => (
-        <span key={name} style={{ padding: '2px 7px', borderRadius: 5, background: 'rgba(0,0,0,0.55)', color: '#a5e3a5' }}>
+        <span key={name} style={{ padding: '3px 9px', borderRadius: 999, background: 'var(--fill)', color: 'var(--green)', fontSize: 11, fontWeight: 600 }}>
           {name} · {Math.max(0, Math.ceil(until - t))} s
         </span>
       ))}
@@ -117,13 +133,17 @@ function Effects() {
   )
 }
 
-/** Short messages: "+12 DH", "Msemen acheté"... */
+/** Short messages ("+12 DH", "Msemen acheté"...) as glass capsules at the top of the screen */
 function Toasts() {
   const toasts = usePlayer((s) => s.toasts)
   return (
-    <div style={{ position: 'fixed', top: 70, left: '50%', transform: 'translateX(-50%)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, pointerEvents: 'none', zIndex: 9 }}>
+    <div style={{ position: 'fixed', top: 16, left: '50%', transform: 'translateX(-50%)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, pointerEvents: 'none', zIndex: 9 }}>
       {toasts.map((t) => (
-        <div key={t.id} style={{ padding: '6px 14px', borderRadius: 8, background: 'rgba(0,0,0,0.7)', color: t.color, font: '700 15px system-ui' }}>
+        <div
+          key={t.id}
+          className="glass"
+          style={{ padding: '9px 18px', borderRadius: 999, color: t.color, font: '600 14px var(--font)', boxShadow: '0 8px 24px rgba(0,0,0,0.3)', animation: 'pop-in 0.25s cubic-bezier(0.2,0.9,0.3,1.2)' }}
+        >
           {t.text}
         </div>
       ))}

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { playerPosition } from './Player'
 import { useUi } from './ui'
+import '../ui/panels.css'
 
 // A spot the player uses with E (a counter, a locker...): shows "E · label" when close enough.
 type Props = {
@@ -46,8 +47,8 @@ export function Interact({ position, label, onUse, reach = 1.8, height = 2, disa
   if (!near || panel) return null
   return (
     <Html position={[position[0], position[1] + height, position[2]]} center zIndexRange={[10, 0]}>
-      <div style={{ padding: '4px 10px', borderRadius: 6, background: 'rgba(0,0,0,0.65)', color: '#fff', font: '600 14px system-ui', whiteSpace: 'nowrap' }}>
-        <b style={{ padding: '0 6px', marginRight: 6, borderRadius: 4, background: '#fff', color: '#000' }}>E</b>
+      <div className="glass" style={{ display: 'flex', alignItems: 'center', padding: '6px 14px 6px 6px', borderRadius: 999, font: '600 14px var(--font)', whiteSpace: 'nowrap', boxShadow: '0 6px 20px rgba(0,0,0,0.3)' }}>
+        <b style={{ display: 'grid', placeItems: 'center', width: 24, height: 24, marginRight: 8, borderRadius: '50%', background: 'var(--label)', color: '#000', fontSize: 13 }}>E</b>
         {label}
       </div>
     </Html>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { describeEffect, useItems, type Slot } from '../game/items'
+import { describeEffect, RARITY_LABELS, useItems, type Slot } from '../game/items'
 import { bagCapacity, bagUsed, usePlayer } from '../game/stats'
 import { useUi } from '../game/ui'
 import { Backdrop } from './Shop'
@@ -55,24 +55,24 @@ export function Inventory() {
       <div className="panel" onClick={(e) => e.stopPropagation()}>
         <div className="panel-head">
           <div className="panel-title">Sac</div>
-          <span style={{ color: '#a9b0ba' }}>
+          <span className="panel-sub">
             {bagUsed(bag)} / {bagCapacity(equipped)} places
           </span>
           <div className="panel-dh">{dh} DH</div>
         </div>
         <div className="panel-body">
           <div className="panel-list">
-            {ids.length === 0 && <div className="panel-quote" style={{ paddingTop: 14 }}>Ton sac est vide. La cafétéria est derrière K.</div>}
+            {ids.length === 0 && <div className="panel-empty">Ton sac est vide. La cafétéria est derrière K.</div>}
             {ids.map((i) => (
               <button
                 key={i}
                 className={`panel-row${i === id ? ' selected' : ''}`}
-                style={{ borderLeftColor: data?.rarities[byId[i].rarity]?.color }}
                 onClick={() => {
                   setSelected(i)
                   setMsg(null)
                 }}
               >
+                <span className="dot" style={{ background: data?.rarities[byId[i].rarity]?.color }} />
                 {byId[i].name}
                 <span className="count">× {bag[i]}</span>
               </button>
@@ -82,7 +82,7 @@ export function Inventory() {
             <div className="panel-detail">
               <h3>{item.name}</h3>
               <div className="rarity" style={{ color: data?.rarities[item.rarity]?.color }}>
-                {item.rarity}
+                {RARITY_LABELS[item.rarity] ?? item.rarity}
                 {item.slot ? ` · ${SLOT_LABELS[item.slot]}` : ''}
               </div>
               <p>{item.description}</p>
@@ -106,11 +106,11 @@ export function Inventory() {
           {(data?.equipment_slots ?? []).map((slot) => {
             const eq = equipped[slot]
             return (
-              <div key={slot} className="slot" style={eq ? { borderStyle: 'solid', borderColor: '#4a5058' } : undefined}>
+              <div key={slot} className={`slot${eq ? ' filled' : ''}`}>
                 {SLOT_LABELS[slot] ?? slot}
                 <b>{eq ? byId[eq]?.name : '—'}</b>
                 {eq && (
-                  <button className="panel-close" style={{ padding: 0, fontSize: 12, color: '#ff8f7a' }} onClick={() => setMsg(usePlayer.getState().unequip(slot))}>
+                  <button onClick={() => setMsg(usePlayer.getState().unequip(slot))}>
                     Retirer
                   </button>
                 )}

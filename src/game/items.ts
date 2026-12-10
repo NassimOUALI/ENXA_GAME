@@ -80,6 +80,14 @@ export const STAT_LABELS: Record<string, string> = {
   dh: 'DH',
 }
 
+export const RARITY_LABELS: Record<string, string> = {
+  common: 'commun',
+  uncommon: 'peu commun',
+  rare: 'rare',
+  epic: 'épique',
+  legendary: 'légendaire',
+}
+
 export const STATUS_LABELS: Record<string, string> = { aggro_up: 'Attire les ennemis', shield: 'Bouclier', invisible: 'Invisible', reveal: 'Révèle' }
 
 /** One line per effect, for the shop and the inventory: "+30 Santé", "+20% Vitesse (30 s)" */
