@@ -19,6 +19,8 @@ export type Effect = {
   chance?: number
   action?: string // utility: what it does, e.g. inventory_slots
   description?: string
+  trigger?: string // damage: what sets it off (charged_attack, ability_button)
+  radius?: number // m, area effects
 }
 
 export type Item = {
@@ -118,6 +120,19 @@ export const STATUS_LABELS: Record<string, string> = {
   invisible: 'Invisible',
 }
 
+/** The engineering branch (filière) an item belongs to */
+export const FILIERE_LABELS: Record<string, string> = {
+  general: 'Tronc commun',
+  software: 'Génie Informatique',
+  mechanical: 'Génie Mécanique',
+  electronics: 'Génie Électrique',
+  finance: 'Finance & Ingénierie Décisionnelle',
+  btp: 'Génie Civil (BTP)',
+  all: 'Toutes filières',
+}
+/** Order of the filières in lists */
+export const FILIERE_ORDER = ['general', 'software', 'mechanical', 'electronics', 'finance', 'btp', 'all']
+
 export const CATEGORY_LABELS: Record<string, string> = {
   consumable: 'consommable',
   equipment: 'équipement',
@@ -153,6 +168,15 @@ export function describeEffect(e: Effect): string {
     }
     case 'utility':
       return e.action === 'inventory_slots' ? `+${e.value} places dans le sac` : (e.description ?? e.action ?? 'Utilitaire')
+    case 'damage': {
+      const when = e.trigger === 'charged_attack' ? 'Attaque chargée : ' : e.trigger === 'ability_button' ? 'Capacité : ' : ''
+      const dmg = typeof e.value === 'number' ? `${e.value} dégâts` : 'dégâts stockés'
+      return `${when}${dmg}${e.radius ? ` autour (${e.radius} m)` : ''}`
+    }
+    case 'damage_over_time':
+      return `${e.value} dégâts par seconde${time}`
+    case 'debuff_enemy':
+      return `Ennemis : ${amount} ${label}${time}`
     default:
       return e.description ?? e.type
   }

@@ -439,3 +439,39 @@
 @keyframes alert-out {
   to { opacity: 0; transform: translate(-50%, -50%) scale(0.96); }
 }
+
+/* ---- section title inside a panel list (filière groups in the shop) ---- */
+.panel-group {
+  padding: 12px 12px 4px;
+  font: 700 11px var(--font);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--label-3);
+}
+.panel-group:first-child {
+  padding-top: 2px;
+}
+
+/* ---- turning 3D weapon in the shop / bag details ---- */
+.weapon-preview {
+  height: 150px;
+  margin: 10px 0 4px;
+  border-radius: 16px;
+  background: radial-gradient(ellipse at 50% 60%, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.02) 70%);
+}
+
+/* ---- thin dark scrollbars in the panels ---- */
+.panel-list {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+}
+.panel-list::-webkit-scrollbar {
+  width: 6px;
+}
+.panel-list::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.25);
+  border-radius: 3px;
+}
+.panel-list::-webkit-scrollbar-track {
+  background: transparent;
+}

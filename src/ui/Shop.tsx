@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
-import { CATEGORY_LABELS, describeEffect, RARITY_LABELS, UNLOCK_LABELS, UNLOCKED, useItems, type Item } from '../game/items'
+import { Fragment, useEffect, useMemo, useState } from 'react'
+import { describeEffect, FILIERE_LABELS, FILIERE_ORDER, RARITY_LABELS, UNLOCK_LABELS, UNLOCKED, useItems, type Item } from '../game/items'
 import { usePlayer } from '../game/stats'
 import { useUi } from '../game/ui'
 import './panels.css'
+import { WeaponPreview } from './WeaponPreview'
 
 // What each shopkeeper says when you open their shop (shops not listed say nothing)
 const GREETINGS: Record<string, string> = {
@@ -20,7 +21,17 @@ export function Shop() {
   const equipped = usePlayer((s) => s.equipped)
   const shopId = panel?.kind === 'shop' ? panel.shop : null
   const shop = data?.shops.find((s) => s.id === shopId)
-  const items = useMemo(() => (data && shopId ? data.items.filter((i) => i.shop === shopId) : []), [data, shopId])
+  // Grouped by filière, cheapest first in each
+  const items = useMemo(
+    () =>
+      data && shopId
+        ? data.items
+            .filter((i) => i.shop === shopId)
+            .sort((a, b) => FILIERE_ORDER.indexOf(a.branch) - FILIERE_ORDER.indexOf(b.branch) || a.price - b.price)
+        : [],
+    [data, shopId],
+  )
+  const grouped = new Set(items.map((i) => i.branch)).size > 1
   const [selected, setSelected] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
   const item: Item | undefined = items.find((i) => i.id === selected) ?? items[0]
@@ -67,9 +78,10 @@ export function Shop() {
         ) : (
           <div className="panel-body">
             <div className="panel-list">
-              {items.map((i) => (
+              {items.map((i, k) => (
+                <Fragment key={i.id}>
+                {grouped && i.branch !== items[k - 1]?.branch && <div className="panel-group">{FILIERE_LABELS[i.branch] ?? i.branch}</div>}
                 <button
-                  key={i.id}
                   className={`panel-row${i.id === item?.id ? ' selected' : ''}`}
                   onClick={() => {
                     setSelected(i.id)
@@ -82,14 +94,16 @@ export function Shop() {
                     {i.unlock && !UNLOCKED.has(i.unlock) ? 'Verrouillé' : `${i.price} DH`}
                   </span>
                 </button>
+                </Fragment>
               ))}
             </div>
             {item && (
               <div className="panel-detail">
                 <h3>{item.name}</h3>
                 <div className="rarity" style={{ color: data.rarities[item.rarity]?.color }}>
-                  {RARITY_LABELS[item.rarity] ?? item.rarity} · {CATEGORY_LABELS[item.category] ?? item.category}
+                  {RARITY_LABELS[item.rarity] ?? item.rarity} · {FILIERE_LABELS[item.branch] ?? item.branch}
                 </div>
+                {item.slot === 'weapon' && <WeaponPreview id={item.id} />}
                 <p>{item.description}</p>
                 <ul className="effects">
                   {typeof item.stats?.attack === 'number' && <li>+{item.stats.attack} Attaque</li>}

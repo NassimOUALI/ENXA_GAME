@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
-import { describeEffect, RARITY_LABELS, useItems, type Slot } from '../game/items'
+import { describeEffect, FILIERE_LABELS, RARITY_LABELS, useItems, type Slot } from '../game/items'
 import { bagCapacity, bagUsed, usePlayer } from '../game/stats'
 import { useUi } from '../game/ui'
 import { Backdrop } from './Shop'
 import './panels.css'
+import { WeaponPreview } from './WeaponPreview'
 
 const SLOT_LABELS: Record<Slot, string> = {
   weapon: 'Arme',
@@ -82,9 +83,10 @@ export function Inventory() {
             <div className="panel-detail">
               <h3>{item.name}</h3>
               <div className="rarity" style={{ color: data?.rarities[item.rarity]?.color }}>
-                {RARITY_LABELS[item.rarity] ?? item.rarity}
+                {RARITY_LABELS[item.rarity] ?? item.rarity} · {FILIERE_LABELS[item.branch] ?? item.branch}
                 {item.slot ? ` · ${SLOT_LABELS[item.slot]}` : ''}
               </div>
+              {item.slot === 'weapon' && <WeaponPreview id={item.id} />}
               <p>{item.description}</p>
               <ul className="effects">
                 {item.effects.map((e, k) => (

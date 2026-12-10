@@ -512,6 +512,90 @@
       "price": 0, "shop": null, "source": "boss_drop", "stackable": true, "max_stack": 5, "slot": null,
       "description": "A fragment of a teacher's freed passion for their field.",
       "effects": []
+    },
+    {
+      "id": "gen_t_square", "name": "T-Square Ruler", "branch": "general", "category": "weapon", "rarity": "common",
+      "price": 60, "shop": "shop_imprimerie", "unlock": "prologue_start", "stackable": false, "slot": "weapon",
+      "description": "Drawn straight from the technical drawing class. Straight lines, straight hits.",
+      "stats": { "attack": 8, "attack_speed": 1.4, "range": 1.9, "element": "physical" },
+      "effects": []
+    },
+    {
+      "id": "gen_fire_extinguisher", "name": "Fire Extinguisher", "branch": "general", "category": "weapon", "rarity": "rare",
+      "price": 320, "shop": "shop_imprimerie", "unlock": "prologue_start", "stackable": false, "slot": "weapon",
+      "description": "Pulled off the wall of the H corridor. Heavy, red, and very convincing.",
+      "stats": { "attack": 28, "attack_speed": 0.7, "range": 1.5, "element": "physical" },
+      "effects": [ { "type": "on_hit", "status": "knockdown", "chance": 0.15, "duration": 1.0, "target": "enemy" } ]
+    },
+    {
+      "id": "sw_ethernet_whip", "name": "RJ45 Cable Whip", "branch": "software", "category": "weapon", "rarity": "uncommon",
+      "price": 180, "shop": "shop_imprimerie", "unlock": "prologue_start", "stackable": false, "slot": "weapon",
+      "description": "Fifteen metres of Cat6, crimped at the end. Lag spikes included.",
+      "stats": { "attack": 13, "attack_speed": 1.6, "range": 2.6, "element": "data" },
+      "effects": [ { "type": "on_hit", "status": "slow", "chance": 0.2, "duration": 2.0, "target": "enemy" } ]
+    },
+    {
+      "id": "sw_gaming_laptop", "name": "Gaming Laptop", "branch": "software", "category": "weapon", "rarity": "rare",
+      "price": 380, "shop": "shop_imprimerie", "unlock": "prologue_start", "stackable": false, "slot": "weapon",
+      "description": "RGB, 3 kg, never closed. The battery lasts exactly one fight.",
+      "stats": { "attack": 30, "attack_speed": 0.8, "range": 1.4, "element": "data" },
+      "effects": [ { "type": "on_hit", "status": "confused", "chance": 0.12, "duration": 2.0, "target": "enemy" } ]
+    },
+    {
+      "id": "elec_soldering_iron", "name": "Soldering Iron", "branch": "electronics", "category": "weapon", "rarity": "uncommon",
+      "price": 150, "shop": "shop_imprimerie", "unlock": "prologue_start", "stackable": false, "slot": "weapon",
+      "description": "350 degrees at the tip. Do not hold it by the wrong end.",
+      "stats": { "attack": 14, "attack_speed": 1.6, "range": 1.4, "element": "electric" },
+      "effects": [ { "type": "on_hit", "status": "shock", "chance": 0.15, "duration": 1.0, "target": "enemy" } ]
+    },
+    {
+      "id": "elec_power_strip", "name": "Power Strip Flail", "branch": "electronics", "category": "weapon", "rarity": "rare",
+      "price": 340, "shop": "shop_imprimerie", "unlock": "prologue_start", "stackable": false, "slot": "weapon",
+      "description": "Six sockets, all of them live. Swung by the cable.",
+      "stats": { "attack": 26, "attack_speed": 1.0, "range": 2.2, "element": "electric" },
+      "effects": [ { "type": "on_hit", "status": "shock", "chance": 0.25, "duration": 1.5, "target": "enemy" } ]
+    },
+    {
+      "id": "fin_calculator", "name": "Financial Calculator", "branch": "finance", "category": "weapon", "rarity": "common",
+      "price": 70, "shop": "shop_imprimerie", "unlock": "prologue_start", "stackable": false, "slot": "weapon",
+      "description": "Computes the net present value of your next hit.",
+      "stats": { "attack": 10, "attack_speed": 1.5, "range": 1.2, "element": "financial" },
+      "effects": []
+    },
+    {
+      "id": "fin_cash_briefcase", "name": "Cash Briefcase", "branch": "finance", "category": "weapon", "rarity": "rare",
+      "price": 400, "shop": "shop_imprimerie", "unlock": "prologue_start", "stackable": false, "slot": "weapon",
+      "description": "Locked, full, and swung with the confidence of a CFO.",
+      "stats": { "attack": 32, "attack_speed": 0.8, "range": 1.5, "element": "financial" },
+      "effects": [ { "type": "on_hit", "status": "stun", "chance": 0.12, "duration": 1.0, "target": "enemy" } ]
+    },
+    {
+      "id": "btp_spirit_level", "name": "Spirit Level", "branch": "btp", "category": "weapon", "rarity": "common",
+      "price": 75, "shop": "shop_imprimerie", "unlock": "prologue_start", "stackable": false, "slot": "weapon",
+      "description": "Perfectly balanced. So are its hits.",
+      "stats": { "attack": 11, "attack_speed": 1.3, "range": 1.6, "element": "structural" },
+      "effects": []
+    },
+    {
+      "id": "btp_shovel", "name": "Site Shovel", "branch": "btp", "category": "weapon", "rarity": "uncommon",
+      "price": 160, "shop": "shop_imprimerie", "unlock": "prologue_start", "stackable": false, "slot": "weapon",
+      "description": "Still has concrete from the last site on it.",
+      "stats": { "attack": 20, "attack_speed": 0.9, "range": 2.2, "element": "structural" },
+      "effects": [ { "type": "on_hit", "status": "knockdown", "chance": 0.1, "duration": 1.0, "target": "enemy" } ]
+    },
+    {
+      "id": "mec_adjustable_wrench", "name": "Giant Adjustable Wrench", "branch": "mechanical", "category": "weapon", "rarity": "uncommon",
+      "price": 200, "shop": "shop_imprimerie", "unlock": "prologue_start", "stackable": false, "slot": "weapon",
+      "description": "Fits every bolt, and every head.",
+      "stats": { "attack": 22, "attack_speed": 0.9, "range": 1.7, "element": "physical" },
+      "effects": [ { "type": "on_hit", "status": "stun", "chance": 0.1, "duration": 1.0, "target": "enemy" } ]
+    },
+    {
+      "id": "mec_drive_chain", "name": "Drive Chain", "branch": "mechanical", "category": "weapon", "rarity": "epic",
+      "price": 600, "shop": "shop_imprimerie", "unlock": "prologue_start", "stackable": false, "slot": "weapon",
+      "description": "Torn from a test bench in the workshop. Long reach, heavy links.",
+      "stats": { "attack": 40, "attack_speed": 1.1, "range": 2.4, "element": "physical" },
+      "effects": [ { "type": "on_hit", "status": "armor_break", "chance": 0.2, "duration": 3.0, "target": "enemy" } ]
     }
   ]
 }
