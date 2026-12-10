@@ -21,11 +21,24 @@ const _q = new THREE.Quaternion()
 /** Camera stays this far in front of anything between it and the player */
 const CAMERA_CLEARANCE = 0.25
 const SETTLE_FRAMES = 10
+const PUNCH_TIME = 0.85 // s, length of the punch animation; no walking meanwhile
+
+/**
+ * Lets other systems take over the player for a scripted moment: slide them to a spot (gravity
+ * off), turn them to face a direction, and freeze their input until a time (performance.now() / 1000).
+ */
+export const playerScript = {
+  pull: null as null | { to: THREE.Vector3; face: number; duration: number },
+  frozenUntil: 0,
+}
+const _pullFrom = new THREE.Vector3()
 
 export function Player() {
   const body = useRef<RapierRigidBody>(null)
   const visual = useRef<THREE.Group>(null)
   const action = useRef<CharacterAction>('idle')
+  const punch = useRef({ until: 0, requested: false })
+  const pull = useRef({ t: 0, active: false })
   const orbit = useRef({ yaw: START_YAW, pitch: 0.35, distance: 6 })
   const cameraFollow = useRef({
     anchor: new THREE.Vector3(PLAYER_SPAWN[0], PLAYER_SPAWN[1] + 0.8, PLAYER_SPAWN[2]),
@@ -39,6 +52,7 @@ export function Player() {
   const [, getKeys] = useKeyboardControls<Control>()
   const { camera, gl } = useThree()
   const { rapier, world } = useRapier()
+  if (import.meta.env.DEV) (window as unknown as { __physics: unknown }).__physics = { rapier, world }
 
   // Mouse look: click the canvas to lock the pointer, Esc to release. Wheel = zoom.
   useEffect(() => {
@@ -54,11 +68,17 @@ export function Player() {
       const o = orbit.current
       o.distance = THREE.MathUtils.clamp(o.distance + e.deltaY * 0.01, CAMERA.minDistance, CAMERA.maxDistance)
     }
+    // Left click while the mouse is captured: punch
+    const onDown = (e: MouseEvent) => {
+      if (document.pointerLockElement === canvas && e.button === 0) punch.current.requested = true
+    }
     canvas.addEventListener('click', lock)
+    canvas.addEventListener('mousedown', onDown)
     document.addEventListener('mousemove', onMove)
     canvas.addEventListener('wheel', onWheel, { passive: true })
     return () => {
       canvas.removeEventListener('click', lock)
+      canvas.removeEventListener('mousedown', onDown)
       document.removeEventListener('mousemove', onMove)
       canvas.removeEventListener('wheel', onWheel)
     }
@@ -97,9 +117,33 @@ export function Player() {
       }
     }
 
-    // No walking while the screen fades or loads
+    // Scripted pull: slide to the spot with gravity off, then hand control back
+    const now = performance.now() / 1000
+    const sp = playerScript.pull
+    if (sp) {
+      const pr = pull.current
+      if (!pr.active) {
+        const t = rb.translation()
+        _pullFrom.set(t.x, t.y, t.z)
+        pr.t = 0
+        pr.active = true
+        rb.setGravityScale(0, true)
+        visual.current?.quaternion.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, sp.face)
+      }
+      pr.t = Math.min(1, pr.t + dt / sp.duration)
+      const e = 1 - (1 - pr.t) ** 3
+      rb.setTranslation({ x: THREE.MathUtils.lerp(_pullFrom.x, sp.to.x, e), y: THREE.MathUtils.lerp(_pullFrom.y, sp.to.y, e), z: THREE.MathUtils.lerp(_pullFrom.z, sp.to.z, e) }, true)
+      rb.setLinvel({ x: 0, y: 0, z: 0 }, true)
+      if (pr.t >= 1) {
+        rb.setGravityScale(1, true)
+        pr.active = false
+        playerScript.pull = null
+      }
+    }
+
+    // No walking while the screen fades or loads, or during a scripted moment
     const keys = getKeys()
-    const frozen = travel.phase !== 'idle' || a.settling
+    const frozen = travel.phase !== 'idle' || a.settling || !!playerScript.pull || now < playerScript.frozenUntil
     const { forward, back, left, right, sprint, jump } = frozen
       ? { forward: false, back: false, left: false, right: false, sprint: false, jump: false }
       : keys
@@ -112,13 +156,19 @@ export function Player() {
     const cos = Math.cos(yaw)
     _move.set(-sin * fwd + cos * side, 0, -cos * fwd - sin * side)
     if (_move.lengthSq() > 0) _move.normalize().multiplyScalar(walkSpeed * (sprint ? PLAYER.sprintMultiplier : 1))
+    // Punch: one at a time, standing still while it plays
+    const pu = punch.current
+    if (pu.requested && !frozen && now >= pu.until) pu.until = now + PUNCH_TIME
+    pu.requested = false
+    const punching = now < pu.until
+    if (punching) _move.set(0, 0, 0)
 
     const vel = rb.linvel()
     let vy = vel.y
     const grounded = isGrounded(rb)
-    if (jump && grounded) vy = PLAYER.jumpVelocity
-    action.current = !grounded && !a.settling ? 'jump' : _move.lengthSq() === 0 ? 'idle' : sprint ? 'run' : 'walk'
-    rb.setLinvel({ x: _move.x, y: vy, z: _move.z }, true)
+    if (jump && grounded && !punching) vy = PLAYER.jumpVelocity
+    action.current = punching ? 'punch' : !grounded && !a.settling && !sp ? 'jump' : _move.lengthSq() === 0 ? 'idle' : sprint ? 'run' : 'walk'
+    if (!sp) rb.setLinvel({ x: _move.x, y: vy, z: _move.z }, true)
 
     // Fell off the world: respawn
     const p = rb.translation()

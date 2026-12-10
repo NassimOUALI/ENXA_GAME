@@ -8,6 +8,7 @@ import {
 import { MAP_METERS_PER_PIXEL, mapPixelToWorld } from './constants'
 import { toShape, type Px } from './Ground'
 import { tileTexture, uvsInMeters } from './textures'
+import { AtriumGuard } from './AtriumGuard'
 import { BUILDING_DOORS } from './travel'
 import { TravelZone } from './TravelZone'
 
@@ -432,7 +433,8 @@ function useScene() {
         const t = i / n
         steel.push(new THREE.CylinderGeometry(0.02, 0.02, 1.05, 8).translate(ax + (bx - ax) * t, r.y + 0.525, az + (bz - az) * t).toNonIndexed())
       }
-      railColliders.push({ args: [b.L / 2, 0.55, 0.06], position: [b.center[0], r.y + 0.55, b.center[2]], rotation: [0, b.yaw, 0] })
+      // Lower than the rail (0.8 m): you can't walk through, but a jump clears it
+      railColliders.push({ args: [b.L / 2, 0.4, 0.06], position: [b.center[0], r.y + 0.4, b.center[2]], rotation: [0, b.yaw, 0] })
     }
 
     // Doors: maroon double leaves in a dark frame, red round plate beside each
@@ -624,7 +626,8 @@ export function Buildings() {
         {/* Ground everywhere below the buildings */}
         <CuboidCollider args={[400, 0.5, 400]} position={[0, -0.5, 0]} />
         {colliders.map((c, i) => (
-          <CuboidCollider key={i} args={c.args} position={c.position} rotation={c.rotation} />
+          // No friction: the player can't stick to walls or railings while jumping
+          <CuboidCollider key={i} args={c.args} position={c.position} rotation={c.rotation} friction={0} />
         ))}
         {layout.discs.map((d, i) => {
           const [x, z] = W(d.center)
@@ -650,6 +653,7 @@ export function Buildings() {
       {geo.plates && <mesh geometry={geo.plates} material={mat.plate} />}
       <mesh geometry={geo.grilles} material={mat.grille} />
 
+      <AtriumGuard />
       {EXIT_DOORS.map((d, i) => (
         <ExitDoor key={i} at={d.at} facing={d.facing} frame={mat.frame} glass={mat.glass} />
       ))}

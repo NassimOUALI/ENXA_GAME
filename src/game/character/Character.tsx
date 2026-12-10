@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import { Component, Suspense, useEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
 import * as THREE from 'three'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
-import { CHARACTERS, type CharacterAction, type CharacterDef, type CharacterId } from './characters'
+import { CHARACTERS, ONE_SHOT, type CharacterAction, type CharacterDef, type CharacterId } from './characters'
 
 type Props = {
   id: CharacterId
@@ -11,23 +11,25 @@ type Props = {
   action: RefObject<CharacterAction>
   /** Shown while the model loads, or if its file is missing. */
   fallback?: ReactNode
+  /** Called every frame after the animation is applied: adjust bones here for gestures. */
+  onFrame?: (model: THREE.Object3D, dt: number) => void
 }
 
 /**
  * A rigged, animated character from the CHARACTERS list. Feet at y = 0, facing +z.
  * Each instance gets its own copy of the skeleton, so the same model can appear many times.
  */
-export function Character({ id, action, fallback = null }: Props) {
+export function Character({ id, action, fallback = null, onFrame }: Props) {
   return (
     <LoadBoundary fallback={fallback}>
       <Suspense fallback={fallback}>
-        <CharacterModel def={CHARACTERS[id]} action={action} />
+        <CharacterModel def={CHARACTERS[id]} action={action} onFrame={onFrame} />
       </Suspense>
     </LoadBoundary>
   )
 }
 
-function CharacterModel({ def, action }: { def: CharacterDef; action: RefObject<CharacterAction> }) {
+function CharacterModel({ def, action, onFrame }: { def: CharacterDef; action: RefObject<CharacterAction>; onFrame?: Props['onFrame'] }) {
   const { scene, animations } = useGLTF(def.url)
   const root = useRef<THREE.Group>(null)
 
@@ -79,11 +81,16 @@ function CharacterModel({ def, action }: { def: CharacterDef; action: RefObject<
     playing.current?.stop()
   }, [])
 
-  useFrame(() => {
-    const name = clipFor[action.current ?? 'idle'] ?? clipFor.idle
+  useFrame((_, dt) => {
+    const wanted = action.current ?? 'idle'
+    const name = clipFor[wanted] ?? clipFor.idle
     const next = name ? actions[name] : null
+    onFrame?.(model, dt)
     if (!next || next === playing.current) return
-    next.reset().setEffectiveWeight(1).fadeIn(0.2).play()
+    const once = ONE_SHOT.includes(wanted)
+    next.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity)
+    next.clampWhenFinished = once
+    next.reset().setEffectiveWeight(1).fadeIn(once ? 0.08 : 0.2).play()
     playing.current?.fadeOut(0.2)
     playing.current = next
   })
