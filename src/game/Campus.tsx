@@ -10,8 +10,11 @@ import { Entrance } from './Entrance'
 import { GenieMeca } from './GenieMeca'
 import { Ground } from './Ground'
 import { Lamps } from './Lamps'
+import { MediathequeEntrance } from './MediathequeEntrance'
 import { Parking } from './Parking'
 import { Scooters } from './Scooter'
+import { TravelZone } from './TravelZone'
+import { CAMPUS_LIBRARY_MARKER, TO_LIBRARY } from './travel'
 import { Vegetation } from './Vegetation'
 import { Walls } from './Walls'
 
@@ -33,6 +36,7 @@ export function Campus() {
 
       <Ground />
       <CampusBuildings />
+      <MediathequeEntrance />
       <Cafeteria />
       <GenieMeca />
       <Entrance />
@@ -42,6 +46,8 @@ export function Campus() {
       <Bikes />
       <Vegetation />
       <Lamps />
+
+      <TravelZone position={CAMPUS_LIBRARY_MARKER} to={TO_LIBRARY} />
     </>
   )
 }

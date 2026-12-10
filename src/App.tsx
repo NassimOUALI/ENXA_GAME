@@ -1,33 +1,44 @@
 import { KeyboardControls, Sky, Stats } from '@react-three/drei'
 import { Canvas } from '@react-three/fiber'
 import { Physics } from '@react-three/rapier'
-import { Suspense } from 'react'
+import { lazy, Suspense } from 'react'
 import { Campus } from './game/Campus'
 import { TOP_VIEW } from './game/constants'
 import { keyMap } from './game/controls'
 import { Player } from './game/Player'
 import { Sun } from './game/Sun'
+import { useTravel } from './game/travel'
 import { Hud } from './ui/Hud'
+import { LoadingScreen } from './ui/LoadingScreen'
+
+// Interior maps load only when the player first goes in
+const Library = lazy(() => import('./game/Library').then((m) => ({ default: m.Library })))
 
 // Add ?debug to the URL to see physics colliders and the FPS counter.
 const debug = new URLSearchParams(location.search).has('debug')
 
 export default function App() {
+  const map = useTravel((s) => s.map)
   return (
     <KeyboardControls map={keyMap}>
       <Canvas shadows camera={{ fov: 60, near: 0.1, far: 1000 }}>
-        <Sky sunPosition={[40, 100, 60]} />
-        {!TOP_VIEW && <fog attach="fog" args={['#cfe6f5', 80, 300]} />}
-        <Sun />
+        {map === 'campus' && (
+          <>
+            <Sky sunPosition={[40, 100, 60]} />
+            {!TOP_VIEW && <fog attach="fog" args={['#cfe6f5', 80, 300]} />}
+            <Sun />
+          </>
+        )}
         <Suspense fallback={null}>
           <Physics debug={debug}>
-            <Campus />
+            <Suspense fallback={null}>{map === 'campus' ? <Campus /> : <Library />}</Suspense>
             <Player />
           </Physics>
         </Suspense>
         {debug && <Stats />}
       </Canvas>
       <Hud />
+      <LoadingScreen />
     </KeyboardControls>
   )
 }

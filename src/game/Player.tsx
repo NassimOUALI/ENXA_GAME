@@ -5,6 +5,7 @@ import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 import { PLAYER, PLAYER_SPAWN, START_YAW, TOP_VIEW } from './constants'
 import type { Control } from './controls'
+import { useTravel } from './travel'
 
 /** Shared, mutable player position (read by the sun, later by the minimap and enemies). Not React state on purpose. */
 export const playerPosition = new THREE.Vector3(...PLAYER_SPAWN)
@@ -12,6 +13,11 @@ export const playerPosition = new THREE.Vector3(...PLAYER_SPAWN)
 const CAMERA = { minDistance: 3, maxDistance: 12, minPitch: 0.05, maxPitch: 1.2, sensitivity: 0.0025 }
 const walkSpeed = PLAYER.walkSpeed * (import.meta.env.DEV ? 2 : 1)
 const _move = new THREE.Vector3()
+const _dir = new THREE.Vector3()
+const _q = new THREE.Quaternion()
+/** Camera stays this far in front of anything between it and the player */
+const CAMERA_CLEARANCE = 0.25
+const SETTLE_FRAMES = 10
 
 export function Player() {
   const body = useRef<RapierRigidBody>(null)
@@ -24,6 +30,8 @@ export function Player() {
     desiredOffset: new THREE.Vector3(),
     initialized: false,
   })
+  // Map travel: last arrival handled, and the "wait until there is ground under the player" state
+  const arrival = useRef({ id: 0, settling: false, grounded: 0 })
   const [, getKeys] = useKeyboardControls<Control>()
   const { camera, gl } = useThree()
   const { rapier, world } = useRapier()
@@ -55,7 +63,42 @@ export function Player() {
   useFrame((_, dt) => {
     const rb = body.current
     if (!rb) return
-    const { forward, back, left, right, sprint, jump } = getKeys()
+    const travel = useTravel.getState()
+
+    // Arrived on a new map: teleport, freeze, then wait for solid ground before revealing the scene
+    const a = arrival.current
+    if (travel.arrival && travel.arrival.id !== a.id) {
+      const to = travel.arrival
+      a.id = to.id
+      a.settling = true
+      a.grounded = 0
+      rb.setTranslation({ x: to.position[0], y: to.position[1], z: to.position[2] }, true)
+      rb.setLinvel({ x: 0, y: 0, z: 0 }, true)
+      rb.setGravityScale(0, true)
+      orbit.current.yaw = to.yaw
+      cameraFollow.current.initialized = false
+      visual.current?.quaternion.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, Math.atan2(-Math.sin(to.yaw), -Math.cos(to.yaw)))
+    }
+    if (a.settling) {
+      rb.setLinvel({ x: 0, y: 0, z: 0 }, true)
+      const p = rb.translation()
+      const hit = world.castRay(new rapier.Ray({ x: p.x, y: p.y, z: p.z }, { x: 0, y: -1, z: 0 }), 6, true, undefined, undefined, undefined, rb)
+      a.grounded = hit ? a.grounded + 1 : 0
+      if (hit && a.grounded >= SETTLE_FRAMES) {
+        const groundY = p.y - hit.timeOfImpact
+        rb.setTranslation({ x: p.x, y: groundY + PLAYER.halfHeight + PLAYER.radius + 0.02, z: p.z }, true)
+        rb.setGravityScale(1, true)
+        a.settling = false
+        travel.arrived()
+      }
+    }
+
+    // No walking while the screen fades or loads
+    const keys = getKeys()
+    const frozen = travel.phase !== 'idle' || a.settling
+    const { forward, back, left, right, sprint, jump } = frozen
+      ? { forward: false, back: false, left: false, right: false, sprint: false, jump: false }
+      : keys
     const { yaw, pitch, distance } = orbit.current
 
     // Movement relative to the camera direction
@@ -74,8 +117,9 @@ export function Player() {
     // Fell off the world: respawn
     const p = rb.translation()
     const respawning = p.y < -20
+    const spawn = travel.arrival?.position ?? PLAYER_SPAWN
     if (respawning) {
-      rb.setTranslation({ x: PLAYER_SPAWN[0], y: PLAYER_SPAWN[1], z: PLAYER_SPAWN[2] }, true)
+      rb.setTranslation({ x: spawn[0], y: spawn[1], z: spawn[2] }, true)
       rb.setLinvel({ x: 0, y: 0, z: 0 }, true)
     }
     playerPosition.set(p.x, p.y, p.z)
@@ -83,8 +127,8 @@ export function Player() {
     // Face the movement direction
     if (visual.current && _move.lengthSq() > 0) {
       const targetAngle = Math.atan2(_move.x, _move.z)
-      const q = new THREE.Quaternion().setFromAxisAngle(THREE.Object3D.DEFAULT_UP, targetAngle)
-      visual.current.quaternion.slerp(q, 1 - Math.exp(-15 * dt))
+      _q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, targetAngle)
+      visual.current.quaternion.slerp(_q, 1 - Math.exp(-15 * dt))
     }
 
     if (TOP_VIEW) {
@@ -97,7 +141,7 @@ export function Player() {
     // Position and aim share one smoothed anchor so small steps don't jerk the view.
     const follow = cameraFollow.current
     if (respawning) {
-      follow.target.set(...PLAYER_SPAWN)
+      follow.target.set(...spawn)
     } else {
       visual.current?.getWorldPosition(follow.target)
     }
@@ -116,7 +160,20 @@ export function Player() {
       follow.anchor.lerp(follow.target, smoothing)
       follow.offset.lerp(follow.desiredOffset, smoothing)
     }
-    camera.position.copy(follow.anchor).add(follow.offset)
+    // Keep the camera in front of walls and columns between it and the player
+    const length = follow.offset.length()
+    _dir.copy(follow.offset).divideScalar(length || 1)
+    const block = world.castRay(
+      new rapier.Ray({ x: follow.anchor.x, y: follow.anchor.y, z: follow.anchor.z }, { x: _dir.x, y: _dir.y, z: _dir.z }),
+      length,
+      true,
+      undefined,
+      undefined,
+      undefined,
+      rb,
+    )
+    const reach = block ? Math.max(0.8, block.timeOfImpact - CAMERA_CLEARANCE) : length
+    camera.position.copy(follow.anchor).addScaledVector(_dir, reach)
     camera.lookAt(follow.anchor)
   })
 
