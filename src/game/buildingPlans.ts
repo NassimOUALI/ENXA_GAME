@@ -44,6 +44,10 @@ export type BuildingPlan = {
   corridors: Corridor[]
   /** Raised glass lantern over the atrium (H); otherwise the roof is closed over it */
   lantern?: boolean
+  /** Classroom doors on every floor, placed by hand: where, and which way the walkway is */
+  doors?: { at: Px; inward: Px }[]
+  /** K's top floor: roofless patio in the middle of the hall, walled with windows (offices round it) */
+  patio?: Px[]
 }
 
 export const PLANS: BuildingPlan[] = [
@@ -54,6 +58,21 @@ export const PLANS: BuildingPlan[] = [
     atrium: rect(186, 385, 290, 460),
     gallery: rect(186 - GALLERY, 385 - GALLERY, 290 + GALLERY, 460 + GALLERY),
     lantern: true,
+    // 6 classes round the gallery: 1 and 2 either side of the passage to F (a door on the gallery
+    // and one inside the passage), 3 and 4 down the long sides (a door at each end), 5 and 6
+    // either side of the passage to the stair wing
+    doors: [
+      { at: [184, 374], inward: [0, 1] },
+      { at: [197.5, 361], inward: [1, 0] },
+      { at: [264, 374], inward: [0, 1] },
+      { at: [212.5, 361], inward: [-1, 0] },
+      { at: [175, 384], inward: [1, 0] },
+      { at: [175, 461], inward: [1, 0] },
+      { at: [301, 384], inward: [-1, 0] },
+      { at: [301, 461], inward: [-1, 0] },
+      { at: [199, 471], inward: [0, -1] },
+      { at: [276, 471], inward: [0, -1] },
+    ],
     corridors: [
       { at: [205, 420], dir: [0, -1], width: 15, open: [0, 1, 2] }, // north, to the H-F link
       { at: [237.5, 420], dir: [0, 1], width: 15, open: [0, 1, 2] }, // south, to the stair wing
@@ -78,6 +97,7 @@ export const PLANS: BuildingPlan[] = [
     // Like H: a big open hall in the middle with classrooms all round (same ring depth as H),
     // but every floor is closed over it (no atrium void)
     gallery: rect(394, 124, 506, 229),
+    patio: rect(408, 138, 492, 215),
     corridors: [
       { at: [450, 180], dir: [-1, 0], width: 15, open: [0, 1, 2] }, // west, to the F-K link
       { at: [450, 177.5], dir: [1, 0], width: 15, open: [0, 1, 2] }, // east, to the stair wing

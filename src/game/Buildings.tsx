@@ -186,9 +186,20 @@ function buildLayout() {
       for (const [a, b] of edges(plan.gallery)) {
         for (const [p, q] of cutCorridors(a, b, plan.corridors)) {
           walls.push({ a: p, b: q, y0, h: CLEAR })
+          if (plan.doors) continue // placed by hand below
           const L = len(sub(q, p)) * M
           const count = L > 3 ? Math.max(1, Math.floor(L / 7.5)) : 0
           for (let i = 0; i < count; i++) doors.push({ at: lerp(p, q, (i + 0.5) / count), inward: inwardOf(a, b), y: y0, label: `${plan.id}${room++}` })
+        }
+      }
+      if (plan.doors) for (const d of plan.doors) doors.push({ at: d.at, inward: d.inward, y: y0, label: `${plan.id}${room++}` })
+      // K's top floor (teachers' offices): a roofless patio in the middle, walls with a band of windows
+      const patioHere = plan.patio && k === plan.floors - 1
+      if (patioHere) {
+        for (const [a, b] of edges(plan.patio!)) {
+          walls.push({ a, b, y0, h: 1 })
+          walls.push({ a, b, y0: y0 + 1, h: 1.5, glass: true })
+          walls.push({ a, b, y0: y0 + 2.5, h: CLEAR - 2.5 })
         }
       }
       // Corridor side walls; outer wall with openings where the corridors meet links and wings
@@ -201,7 +212,7 @@ function buildLayout() {
       const top = (k + 1) * FLOOR_H
       const roof = k === plan.floors - 1
       // Slab above: open over the atrium, except the roof, which is closed (H: open under its lantern)
-      slabs.push({ outer: plan.outer, hole: plan.atrium && (!roof || plan.lantern) ? plan.atrium : undefined, top })
+      slabs.push({ outer: plan.outer, hole: plan.atrium && (!roof || plan.lantern) ? plan.atrium : roof && plan.patio ? plan.patio : undefined, top })
       if (plan.atrium) {
         // Thick white band round the atrium edge under each slab (open where F's stairs arrive)
         if (!roof) for (const [a, b] of edges(plan.atrium)) for (const [p, q] of cut(a, b, railGaps(k + 1))) walls.push({ a: p, b: q, y0: top - SLAB - 0.6, h: 0.6, t: 0.3 })
@@ -211,7 +222,8 @@ function buildLayout() {
       }
       // Ceiling grilles along the middle of the gallery (or of K's hall)
       const c0 = centroid(plan.gallery)
-      const mid = plan.atrium ? plan.atrium.map((p, i) => lerp(p, plan.gallery[i], 0.5)) : plan.gallery.map((p) => lerp(p, c0, 0.5))
+      const inner = plan.atrium ?? (patioHere ? plan.patio : undefined)
+      const mid = inner ? inner.map((p, i) => lerp(p, plan.gallery[i], 0.5)) : plan.gallery.map((p) => lerp(p, c0, 0.5))
       for (const [a, b] of edges(mid)) {
         const L = len(sub(b, a)) * M
         const n = Math.max(1, Math.round(L / 3.2))
