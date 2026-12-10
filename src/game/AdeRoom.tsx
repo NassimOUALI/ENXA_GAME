@@ -14,6 +14,8 @@ export type AdeLayout = {
   whiteboard: Spot
   shelf: Spot
   lowTable: Spot
+  /** Pile of gold and money with its sign, against the wall (local +z faces into the room) */
+  treasure: Spot
   lights: [number, number, number][]
 }
 
@@ -231,6 +233,124 @@ function LowTable({ spot }: { spot: Spot }) {
   )
 }
 
+// ---- Pile of gold and money, and the sign behind it ----
+const GOLD = new THREE.MeshStandardMaterial({ color: '#e8b931', metalness: 0.9, roughness: 0.25, emissive: '#5a3c00', emissiveIntensity: 0.25 })
+const NOTES = new THREE.MeshStandardMaterial({ color: '#7fae7a', roughness: 0.8 })
+const BAND = new THREE.MeshStandardMaterial({ color: '#f4efe2', roughness: 0.8 })
+
+function signTexture() {
+  const c = document.createElement('canvas')
+  c.width = 512
+  c.height = 256
+  const g = c.getContext('2d')!
+  // Painted wooden board
+  g.fillStyle = '#b07a45'
+  g.fillRect(0, 0, 512, 256)
+  g.strokeStyle = 'rgba(70,40,15,0.35)'
+  g.lineWidth = 3
+  for (let y = 20; y < 256; y += 38) {
+    g.beginPath()
+    g.moveTo(0, y)
+    g.bezierCurveTo(170, y + 8, 340, y - 8, 512, y + 4)
+    g.stroke()
+  }
+  g.fillStyle = '#fff6e0'
+  g.font = 'bold 92px "Comic Sans MS", Arial, sans-serif'
+  g.textAlign = 'center'
+  g.textBaseline = 'middle'
+  g.fillText('flous l BDE', 256, 112)
+  // Sticker, stuck on at an angle in the bottom-right corner
+  g.save()
+  g.translate(372, 204)
+  g.rotate(-0.12)
+  g.fillStyle = '#ffffff'
+  g.fillRect(-128, -30, 256, 60)
+  g.strokeStyle = '#1d4ed8'
+  g.lineWidth = 6
+  g.strokeRect(-125, -27, 250, 54)
+  g.fillStyle = '#d61f2c'
+  g.font = 'bold 30px Arial, sans-serif'
+  g.fillText('DD f fransa inshaalah', 0, 2)
+  g.restore()
+  const t = new THREE.CanvasTexture(c)
+  t.colorSpace = THREE.SRGBColorSpace
+  return t
+}
+
+function Treasure({ spot }: { spot: Spot }) {
+  const { bars, coins, stacks, sign } = useMemo(() => {
+    let seed = 7
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+    const m = new THREE.Matrix4()
+    const e = new THREE.Euler()
+    const q = new THREE.Quaternion()
+    const one = new THREE.Vector3(1, 1, 1)
+    const at = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) => m.compose(new THREE.Vector3(x, y, z), q.setFromEuler(e.set(rx, ry, rz)), one).clone()
+    // Gold bars in a stepped pyramid (4 x 3, 3 x 2, 2 x 1, 1)
+    const bars: THREE.Matrix4[] = []
+    ;[[4, 3], [3, 2], [2, 1], [1, 1]].forEach(([nx, nz], layer) => {
+      for (let i = 0; i < nx; i++)
+        for (let j = 0; j < nz; j++) bars.push(at((i - (nx - 1) / 2) * 0.27, 0.045 + layer * 0.085, (j - (nz - 1) / 2) * 0.14, 0, (layer % 2) * 0.08, 0))
+    })
+    // Loose coins spilling round it
+    const coins: THREE.Matrix4[] = []
+    for (let i = 0; i < 70; i++) {
+      const a = rnd() * Math.PI * 2
+      const r = 0.45 + rnd() * 0.5
+      coins.push(at(Math.cos(a) * r, 0.006 + rnd() * 0.04, Math.sin(a) * r * 0.7 + 0.1, (rnd() - 0.5) * 0.6, rnd() * 3, (rnd() - 0.5) * 0.6))
+    }
+    // Banknote bundles, some piled up
+    const stacks: THREE.Matrix4[] = []
+    for (let i = 0; i < 16; i++) {
+      const side = i % 2 ? 1 : -1
+      const x = side * (0.65 + rnd() * 0.35)
+      const layer = Math.floor(i / 6)
+      stacks.push(at(x, 0.03 + layer * 0.06, (rnd() - 0.3) * 0.6, 0, rnd() * 1.2 - 0.6, 0))
+    }
+    return { bars, coins, stacks, sign: signTexture() }
+  }, [])
+  const inst = (list: THREE.Matrix4[]) => (mesh: THREE.InstancedMesh | null) => {
+    if (!mesh) return
+    list.forEach((mm, i) => mesh.setMatrixAt(i, mm))
+    mesh.instanceMatrix.needsUpdate = true
+    mesh.computeBoundingSphere()
+  }
+  return (
+    <group position={spot.pos} rotation-y={spot.yaw}>
+      <instancedMesh ref={inst(bars)} args={[undefined, GOLD, bars.length]} castShadow>
+        <boxGeometry args={[0.25, 0.08, 0.12]} />
+      </instancedMesh>
+      <instancedMesh ref={inst(coins)} args={[undefined, GOLD, coins.length]}>
+        <cylinderGeometry args={[0.035, 0.035, 0.008, 12]} />
+      </instancedMesh>
+      <instancedMesh ref={inst(stacks)} args={[undefined, NOTES, stacks.length]}>
+        <boxGeometry args={[0.16, 0.06, 0.08]} />
+      </instancedMesh>
+      <instancedMesh ref={inst(stacks)} args={[undefined, BAND, stacks.length]} scale={[0.25, 1.02, 1.03]}>
+        <boxGeometry args={[0.16, 0.06, 0.08]} />
+      </instancedMesh>
+      {/* Sign on a post behind the pile */}
+      <group position={[0, 0, -0.75]}>
+        <mesh position={[0, 0.55, 0]}>
+          <boxGeometry args={[0.07, 1.1, 0.07]} />
+          <meshStandardMaterial color="#5b3a1e" roughness={0.8} />
+        </mesh>
+        <mesh position={[0, 1.25, 0.045]} rotation-z={0.04}>
+          <boxGeometry args={[1.1, 0.55, 0.03]} />
+          <meshStandardMaterial color="#8a5a2e" roughness={0.8} />
+        </mesh>
+        <mesh position={[0, 1.25, 0.062]} rotation-z={0.04}>
+          <planeGeometry args={[1.04, 0.5]} />
+          <meshStandardMaterial map={sign} roughness={0.7} />
+        </mesh>
+      </group>
+      <RigidBody type="fixed" colliders={false}>
+        <CuboidCollider args={[1, 0.2, 0.55]} position={[0, 0.2, -0.15]} />
+      </RigidBody>
+    </group>
+  )
+}
+
 export function AdeRoom({ layout }: { layout: AdeLayout }) {
   const { worktable, whiteboard, shelf } = layout
   return (
@@ -239,6 +359,7 @@ export function AdeRoom({ layout }: { layout: AdeLayout }) {
       <Doodles spot={layout.doodlesS} seed={29} />
       <Fridge spot={layout.fridge} />
       <LowTable spot={layout.lowTable} />
+      <Treasure spot={layout.treasure} />
 
       {/* Table along the wall with bags on it */}
       <group position={worktable.pos} rotation-y={worktable.yaw}>

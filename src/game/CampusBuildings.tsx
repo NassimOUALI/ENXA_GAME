@@ -49,7 +49,7 @@ const BUILDINGS: Building[] = [
     // Turned 45 degrees, mirror-symmetric across the line from its north-west end to the entrance (buildingPlans.ts)
     name: 'F (R+3)',
     footprint: F_FOOTPRINT,
-    floors: 4, facade: 'louvers', fascia: 'red', sign: { text: 'F', side: 'east', at: [284.5, 176] },
+    floors: 4, facade: 'louvers', fascia: 'red', sign: { text: 'F', side: 'east', at: [284.5, 164] },
     doors: [{ at: [(F_ENTRANCE[0][0] + F_ENTRANCE[1][0]) / 2, (F_ENTRANCE[0][1] + F_ENTRANCE[1][1]) / 2], facing: Math.PI / 4 }], // centred on the glass face
     glassWalls: [F_ENTRANCE], // the face towards the courtyard is fully glazed, like the links
   },

@@ -396,6 +396,7 @@ function buildLayout() {
     whiteboard: { pos: toWorld(wS.at(15.5, 0.03), 1.45), yaw: face(wS.nrm) },
     shelf: { pos: toWorld(wS.at(12, 0.25), 0), yaw: face(wS.nrm) },
     lowTable: { pos: toWorld(center, 0), yaw: mid },
+    treasure: { pos: toWorld(wS.at(22, 1.1), 0), yaw: face(wS.nrm) },
     lights: [toWorld([Math.cos(mid) * 13, Math.sin(mid) * 13], WING_H - 0.03), toWorld([Math.cos(mid) * 21, Math.sin(mid) * 21], WING_H - 0.03)],
   }
   lamps.push([0, HUB_H - 2, 0], [-LOBBY.r * 0.6, LOBBY.h - 1, 0], [Math.cos(mid) * 17, WING_H - 1, Math.sin(mid) * 17])

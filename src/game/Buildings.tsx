@@ -1,9 +1,10 @@
+import { InteractDoor } from './InteractDoor'
 import { CuboidCollider, CylinderCollider, RigidBody } from '@react-three/rapier'
 import { useMemo } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import {
-  ELEVATORS, F_ATRIUM, F_ENTRANCE, F_STAIRS, FLOOR_H, fToPx, LINKS, PLANS, STAIR_WINGS, type BuildingPlan, type StairWing,
+  ELEVATORS, linkStairDoor, F_ATRIUM, F_ENTRANCE, F_STAIRS, FLOOR_H, fToPx, LINKS, PLANS, STAIR_WINGS, type BuildingPlan, type StairWing,
 } from './buildingPlans'
 import { MAP_METERS_PER_PIXEL, mapPixelToWorld } from './constants'
 import { toShape, type Px } from './Ground'
@@ -23,6 +24,8 @@ import { TravelZone } from './TravelZone'
 const M = MAP_METERS_PER_PIXEL
 const SLAB = 0.3
 const WALL_T = 0.2
+/** Height of the double doors between the links and their stairs, m */
+const STAIR_DOOR_H = 2.35
 const CLEAR = FLOOR_H - SLAB // floor-to-ceiling height
 const PIX_TOL = 6 // an opening counts as on a wall when within this many pixels of it
 
@@ -153,8 +156,8 @@ function buildLayout() {
   // Wing near landings open onto what they serve
   const wingOpening = (w: StairWing): Seg => {
     const { x1, y1, x2, y2 } = w.box
-    if (w.id === 'H-F link') return [[x2, y1], [x2, y1 + w.near]] // east side, at the near landing
-    if (w.id === 'F-K link') return [[x1, y2], [x1 + w.near, y2]] // south side, at the near landing
+    const door = linkStairDoor(w) // links: a double door onto the near landing
+    if (door) return [door.a, door.b]
     return w.axis === 'y' ? [[x1, y1], [x2, y1]] : [[x1, y1], [x1, y2]]
   }
   for (const w of STAIR_WINGS) for (let k = 0; k < w.floors; k++) if (w.id.includes('link')) openEnds[k].push(wingOpening(w))
@@ -192,7 +195,10 @@ function buildLayout() {
           for (let i = 0; i < count; i++) doors.push({ at: lerp(p, q, (i + 0.5) / count), inward: inwardOf(a, b), y: y0, label: `${plan.id}${room++}` })
         }
       }
-      if (plan.doors) for (const d of plan.doors) doors.push({ at: d.at, inward: d.inward, y: y0, label: `${plan.id}${room++}` })
+      if (plan.doors) {
+        const perFloor = Math.max(...plan.doors.map((d) => d.room))
+        for (const d of plan.doors) doors.push({ at: d.at, inward: d.inward, y: y0, label: `${plan.id}${k * perFloor + d.room}` })
+      }
       // K's top floor (teachers' offices): a roofless patio in the middle, walls with a band of windows
       const patioHere = plan.patio && k === plan.floors - 1
       if (patioHere) {
@@ -264,8 +270,11 @@ function buildLayout() {
     grounds.push(w.footprint)
     const { x1, y1, x2, y2 } = w.box
     const opening = wingOpening(w)
-    const farEnd: Seg = w.axis === 'y' ? [[x1, y2], [x2, y2]] : [[x2, y1], [x2, y2]]
+    const farEnd: Seg = w.axis === 'y' ? (w.reverse ? [[x1, y1], [x2, y1]] : [[x1, y2], [x2, y2]]) : w.reverse ? [[x1, y1], [x1, y2]] : [[x2, y1], [x2, y2]]
+    const stairDoor = linkStairDoor(w)
     for (let k = 0; k < w.floors; k++) {
+      // Wall over the double door, up to the slab
+      if (stairDoor) walls.push({ a: stairDoor.a, b: stairDoor.b, y0: k * FLOOR_H + STAIR_DOOR_H, h: FLOOR_H - STAIR_DOOR_H })
       for (const [a, b] of edges(w.footprint)) {
         const glass = sameSeg([a, b], farEnd)
         for (const [p, q] of cut(a, b, [opening, ...openEnds[k]])) walls.push({ a: p, b: q, y0: k * FLOOR_H, h: FLOOR_H, glass })
@@ -276,8 +285,10 @@ function buildLayout() {
     const P = (s: number, c: number): Px => (w.axis === 'y' ? [c, s] : [s, c])
     const [s1, s2, c1, c2] = w.axis === 'y' ? [y1, y2, x1, x2] : [x1, x2, y1, y2]
     const cm = (c1 + c2) / 2
-    const runFrom = s1 + w.near
-    const runTo = s2 - w.far
+    // Near landing at s1 climbing to s2, or the other way round
+    const [sNear, sFar, dir] = w.reverse ? [s2, s1, -1] : [s1, s2, 1]
+    const runFrom = sNear + dir * w.near
+    const runTo = sFar - dir * w.far
     const halfW = ((c2 - c1) / 2) * M - 0.15
     const landing = (sa: number, sb: number, top: number) => {
       const [xa, za] = W(P(sa, c1))
@@ -292,8 +303,8 @@ function buildLayout() {
       const [cx, cz] = W(P(runTo, (cm + c2) / 2))
       const [dx, dz] = W(P(runFrom, (cm + c2) / 2))
       ramps.push({ from: [cx, base + FLOOR_H / 2, cz], to: [dx, base + FLOOR_H, dz], width: halfW })
-      landing(runTo, s2, base + FLOOR_H / 2)
-      landing(s1, runFrom, base + FLOOR_H)
+      landing(runTo, sFar, base + FLOOR_H / 2)
+      landing(sNear, runFrom, base + FLOOR_H)
     }
     // Wall between the two flights, and a rail at the top landing over the last flight
     walls.push({ a: P(runFrom, cm), b: P(runTo, cm), y0: 0, h: w.floors * FLOOR_H, t: 0.15 })
@@ -695,6 +706,12 @@ export function Buildings() {
       <mesh geometry={geo.grilles} material={mat.grille} />
 
       <AtriumGuard />
+      {STAIR_WINGS.flatMap((w) => {
+        const d = linkStairDoor(w)
+        if (!d) return []
+        const [x, z] = W(lerp(d.a, d.b, 0.5))
+        return Array.from({ length: w.floors }, (_, k) => <InteractDoor key={`${w.id}${k}`} position={[x, k * FLOOR_H, z]} yaw={d.yaw} width={2.4} height={STAIR_DOOR_H - 0.05} double />)
+      })}
       {ELEVATORS.flatMap((e) => Array.from({ length: e.floors }, (_, k) => <ElevatorDoor key={`${e.id}${k}`} door={e.door} facing={e.facing} y={k * FLOOR_H} steel={mat.steel} frame={mat.frame} />))}
       {EXIT_DOORS.map((d, i) => (
         <ExitDoor key={i} at={d.at} facing={d.facing} frame={mat.frame} glass={mat.glass} />
