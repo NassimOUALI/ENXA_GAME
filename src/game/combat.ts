@@ -40,8 +40,8 @@ export const playerHit = { position: new THREE.Vector3(), knock: new THREE.Vecto
 /** Something the player's strikes can hit. Enemies add themselves while alive. */
 export type Target = {
   position: THREE.Vector3
-  /** knock: push speed in m/s; heavy: the last hit of a combo */
-  hit: (damage: number, from: THREE.Vector3, knock: number, heavy: boolean) => void
+  /** knock: push speed in m/s; heavy: the last hit of a combo; by: the co-op player who hit (none = us) */
+  hit: (damage: number, from: THREE.Vector3, knock: number, heavy: boolean, by?: string) => void
 }
 export const targets = new Set<Target>()
 

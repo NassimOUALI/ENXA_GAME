@@ -500,3 +500,190 @@
 @media (pointer: coarse) {
   .wave-badge { top: 64px; }
 }
+
+/* Start menu */
+.menu {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  z-index: 20;
+  font-family: var(--font);
+  background: radial-gradient(ellipse at 30% 35%, rgba(35, 38, 43, 0.82) 0%, rgba(10, 11, 13, 0.94) 75%);
+  animation: fade-in 0.25s ease-out;
+}
+.menu-card {
+  width: min(400px, 92vw);
+  padding: 30px 28px 24px;
+  border-radius: 22px;
+  background: var(--glass-strong);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5);
+}
+.menu-kicker {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.4em;
+  color: #e0262f;
+}
+.menu-title {
+  margin: 6px 0 24px;
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+.menu-label,
+.menu-sub {
+  display: block;
+  margin-bottom: 7px;
+  font-size: 13px;
+  color: var(--label-2);
+}
+.menu-input {
+  width: 100%;
+  box-sizing: border-box;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: var(--fill);
+  color: var(--label);
+  font: 500 16px var(--font);
+  outline: none;
+  transition: border-color 0.15s;
+}
+.menu-input:focus {
+  border-color: var(--blue);
+}
+.menu-input::placeholder {
+  color: var(--label-3);
+}
+.menu-input.code {
+  width: 120px;
+  text-align: center;
+  letter-spacing: 0.3em;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.menu-actions {
+  display: grid;
+  gap: 10px;
+  margin-top: 22px;
+}
+.menu-section {
+  margin-top: 22px;
+}
+.menu-btn {
+  height: 46px;
+  padding: 0 20px;
+  border: none;
+  border-radius: 999px;
+  background: var(--fill);
+  color: var(--label);
+  font: 600 16px var(--font);
+  cursor: pointer;
+  transition: transform 0.1s, filter 0.15s, opacity 0.15s;
+}
+.menu-btn.primary {
+  background: #e0262f;
+  color: #fff;
+}
+.menu-btn.wide {
+  width: 100%;
+}
+.menu-btn:hover:not(:disabled) {
+  filter: brightness(1.12);
+}
+.menu-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.menu-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.menu-or {
+  margin: 14px 0;
+  text-align: center;
+  font-size: 13px;
+  color: var(--label-3);
+}
+.menu-join {
+  display: flex;
+  gap: 10px;
+}
+.menu-join .menu-btn {
+  flex: 1;
+}
+.menu-back {
+  margin-top: 18px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--blue);
+  font: 15px var(--font);
+  cursor: pointer;
+}
+.menu-status {
+  margin-top: 16px;
+  font-size: 14px;
+  color: var(--label-2);
+}
+.menu-error {
+  margin-top: 16px;
+  font-size: 14px;
+  color: var(--red);
+}
+
+/* Co-op room, top left in game */
+.room-badge {
+  position: fixed;
+  top: 184px;
+  left: 16px;
+  width: 230px;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border-radius: 14px;
+  font-size: 13px;
+  z-index: 5;
+}
+.room-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.room-code {
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.room-count {
+  color: var(--label-2);
+  font-variant-numeric: tabular-nums;
+}
+.room-copy {
+  margin-left: auto;
+  padding: 3px 10px;
+  border: none;
+  border-radius: 999px;
+  background: var(--fill);
+  color: var(--blue);
+  font: 600 12px var(--font);
+  cursor: pointer;
+}
+.room-player {
+  padding: 2px 0;
+  color: var(--label);
+}
+.room-you {
+  color: var(--label-3);
+}
+.name-tag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font: 600 12px var(--font);
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+}

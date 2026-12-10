@@ -4,11 +4,12 @@ import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { Character } from './character/Character'
 import type { CharacterAction, CharacterId } from './character/characters'
-import { targets, useCombat, type Target } from './combat'
+import { targets, type Target } from './combat'
+import { enemyHitHandlers, hostEnemies, hurtPlayer, nearestFoe } from './coop'
+import { online, send } from './net'
 import { hitStop, isFrozen, popup, sfx, shake } from './fx'
 import { PLAYER } from './constants'
 import { usePlayer } from './stats'
-import { playerPosition } from './Player'
 
 // A melee enemy: waits until the student comes close, chases them, punches when in reach,
 // takes the student's punches, dies, and comes back after a while. Built on the shared Character,
@@ -63,9 +64,11 @@ type EnemyProps = {
   spawn: [number, number, number]
   /** Wave enemies: always chase the student, never come back; called a few seconds after the K.O. */
   onGone?: () => void
+  /** Co-op: its id for the other players (the host shares its enemies) */
+  netKey?: number
 }
 
-export function Enemy({ type, spawn, onGone }: EnemyProps) {
+export function Enemy({ type, spawn, onGone, netKey }: EnemyProps) {
   const sight = onGone ? 400 : ENEMY_TYPES[type].sight
   const goneRef = useRef(onGone)
   goneRef.current = onGone
@@ -82,7 +85,7 @@ export function Enemy({ type, spawn, onGone }: EnemyProps) {
   const target = useMemo<Target>(
     () => ({
       position: new THREE.Vector3(...spawn),
-      hit: (damage, from, knock, heavy) => {
+      hit: (damage, from, knock, heavy, by) => {
         const st = s.current
         if (st.hp <= 0) return
         const now = performance.now() / 1000
@@ -94,13 +97,19 @@ export function Enemy({ type, spawn, onGone }: EnemyProps) {
         const ko = st.hp === 0
         popup(target.position, ko ? 'K.O.' : String(damage), ko ? 'ko' : heavy ? 'heavy' : 'hit')
         sfx(ko ? 'ko' : heavy ? 'heavy' : 'hit')
-        hitStop(ko ? 0.16 : heavy ? 0.1 : 0.06)
-        shake(ko ? 0.5 : heavy ? 0.35 : 0.15)
+        // Another player's hit (co-op): no freeze or shake on this screen
+        if (!by) {
+          hitStop(ko ? 0.16 : heavy ? 0.1 : 0.06)
+          shake(ko ? 0.5 : heavy ? 0.35 : 0.15)
+        }
         if (ko) {
           st.diedAt = now
           st.knock.multiplyScalar(1.6)
           targets.delete(target)
-          usePlayer.getState().earnDH(def.dropDH[0] + Math.random() * (def.dropDH[1] - def.dropDH[0]), def.name)
+          // The K.O. reward goes to whoever landed it
+          const dh = Math.round(def.dropDH[0] + Math.random() * (def.dropDH[1] - def.dropDH[0]))
+          if (by) send({ t: 'ko', to: by, dh, name: def.name })
+          else usePlayer.getState().earnDH(dh, def.name)
         }
       },
     }),
@@ -109,8 +118,23 @@ export function Enemy({ type, spawn, onGone }: EnemyProps) {
   )
   useEffect(() => {
     targets.add(target)
-    return () => void targets.delete(target)
-  }, [target])
+    if (netKey !== undefined) enemyHitHandlers.set(netKey, (d, from, knock, heavy, by) => target.hit(d, from, knock, heavy, by))
+    return () => {
+      targets.delete(target)
+      if (netKey !== undefined) {
+        enemyHitHandlers.delete(netKey)
+        hostEnemies.delete(netKey)
+      }
+    }
+  }, [target, netKey])
+
+  // Co-op host: what the others should see of this enemy
+  const publish = () => {
+    if (netKey === undefined || !online()) return
+    const t = target.position
+    const q = visual.current?.quaternion
+    hostEnemies.set(netKey, { kind: type, x: t.x, y: t.y, z: t.z, yaw: q ? 2 * Math.atan2(q.y, q.w) : 0, action: action.current, hp: s.current.hp, flashAt: flashAt.current })
+  }
 
   useFrame(({ camera }, dt) => {
     const rb = body.current
@@ -130,6 +154,7 @@ export function Enemy({ type, spawn, onGone }: EnemyProps) {
     // Dead: thrown back as he falls, lie there, then come back at the spawn point
     if (st.hp <= 0) {
       action.current = 'death'
+      publish()
       st.knock.multiplyScalar(Math.exp(-6 * dt))
       rb.setLinvel({ x: st.knock.x, y: v.y, z: st.knock.z }, true)
       if (bar.current) bar.current.visible = false
@@ -148,9 +173,12 @@ export function Enemy({ type, spawn, onGone }: EnemyProps) {
       return
     }
 
-    _to.subVectors(playerPosition, target.position).setY(0)
+    // Goes for the nearest player (in co-op, maybe someone else's student)
+    const foe = nearestFoe(target.position)
+    const foePos = foe.position
+    _to.subVectors(foePos, target.position).setY(0)
     const dist = _to.length()
-    const sameLevel = Math.abs(playerPosition.y - t.y) < 1.5
+    const sameLevel = Math.abs(foePos.y - t.y) < 1.5
     const punching = now - st.punchAt < PUNCH_TIME
     const staggered = now < st.staggerUntil
     let vx = 0
@@ -173,8 +201,8 @@ export function Enemy({ type, spawn, onGone }: EnemyProps) {
       if (!st.landed && into >= PUNCH_IMPACT) {
         st.landed = true
         if (dist < REACH + 0.35 && sameLevel) {
-          useCombat.getState().hurt(def.attack, target.position)
-          hitStop(0.07)
+          hurtPlayer(foe.id, def.attack, target.position)
+          if (foe.id === null) hitStop(0.07)
         } else sfx('swing')
       }
     } else if (dist < REACH && sameLevel) {
@@ -193,11 +221,13 @@ export function Enemy({ type, spawn, onGone }: EnemyProps) {
 
     // Face the student while engaged
     if (visual.current && dist < sight && sameLevel && dist > 0.01) {
-      _q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, Math.atan2(playerPosition.x - t.x, playerPosition.z - t.z))
+      _q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, Math.atan2(foePos.x - t.x, foePos.z - t.z))
       visual.current.quaternion.slerp(_q, 1 - Math.exp(-10 * dt))
     }
     const into = now - st.punchAt
     action.current = into < WINDUP ? 'windup' : into < PUNCH_TIME ? 'punch' : staggered ? 'idle' : Math.hypot(vx, vz) > 0.5 && !staggered ? (def.speed > 4 ? 'run' : 'walk') : 'idle'
+
+    publish()
 
     // Health bar over the head, facing the camera, only once hurt
     if (bar.current && fill.current) {

@@ -1,12 +1,16 @@
 import { useFrame } from '@react-three/fiber'
+import * as THREE from 'three'
+import type { CharacterAction as EnemySnapshotAction } from './character/characters'
 import { useEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
 import { CURB_HEIGHT, mapPixelToWorld } from './constants'
 import { Enemy, ENEMY_TYPES, type EnemyKind } from './Enemy'
 import { sfx } from './fx'
 import { playerPosition } from './Player'
-import { usePlayer } from './stats'
-import { useUi } from './ui'
+import { announce, hostEnemies } from './coop'
+import { GhostEnemy, ghosts } from './GhostEnemy'
+import { useMenu } from './menu'
+import { onNet, online, send, useNet } from './net'
 
 // ---------------------------------------------------------------------------------------------
 // Fighting in waves: a wave of Graded comes at the student from round the courtyard; when the
@@ -79,26 +83,41 @@ function pickSpawn(): [number, number, number] {
   return [x + (Math.random() - 0.5) * 3, CURB_HEIGHT + 1.1, z + (Math.random() - 0.5) * 3]
 }
 
-/** Runs the waves on the campus. Leaving the campus and coming back starts again at wave 1. */
+/**
+ * Runs the waves on the campus. Leaving the campus and coming back starts again at wave 1.
+ * Co-op: only the host runs them; the others see the host's enemies as ghosts (GhostEnemy).
+ */
 export function Waves() {
+  const amHost = useNet((s) => s.status !== 'online' || s.id === s.host)
+  return amHost ? <HostWaves /> : <ClientWaves />
+}
+
+function HostWaves() {
   const [alive, setAlive] = useState<Spawned[]>([])
   const queue = useRef<EnemyKind[]>([])
+  const sentAt = useRef(0)
 
   useEffect(() => {
-    useWaves.setState({ wave: 1, phase: 'waiting', nextAt: performance.now() / 1000 + FIRST_DELAY, left: 0 })
-    return () => useWaves.setState({ phase: 'waiting', left: 0 })
+    // A new host taking over keeps the wave number; the wave starts again shortly
+    const w = useWaves.getState()
+    const takeover = online() && w.wave > 1
+    useWaves.setState({ wave: takeover ? w.wave : 1, phase: 'waiting', nextAt: performance.now() / 1000 + (takeover ? 5 : FIRST_DELAY), left: 0 })
+    return () => {
+      useWaves.setState({ phase: 'waiting', left: 0 })
+      hostEnemies.clear()
+    }
   }, [])
 
   // One down: take it off the field, bring in the next from the queue, end the wave when all are down
   const gone = (key: number) => {
     setAlive((list) => list.filter((e) => e.key !== key))
+    hostEnemies.delete(key)
     const w = useWaves.getState()
     const left = w.left - 1
     useWaves.setState({ left })
     if (left <= 0) {
       const bonus = 15 * w.wave
-      usePlayer.getState().earnDH(bonus, `Vague ${w.wave} terminée`)
-      useUi.getState().showAlert(`Vague ${w.wave} terminée`, `+${bonus} DH · la vague ${w.wave + 1} arrive dans ${BREAK} s`, '🏆', 3.5)
+      announce(`Vague ${w.wave} terminée`, `+${bonus} DH · la vague ${w.wave + 1} arrive dans ${BREAK} s`, '🏆', 3.5, bonus, `Vague ${w.wave} terminée`)
       useWaves.setState({ wave: w.wave + 1, phase: 'waiting', nextAt: performance.now() / 1000 + BREAK })
     }
   }
@@ -106,12 +125,17 @@ export function Waves() {
   useFrame(() => {
     const w = useWaves.getState()
     const now = performance.now() / 1000
+    // Nothing starts while the start menu is up
+    if (useMenu.getState().open) {
+      if (w.phase === 'waiting' && w.nextAt - now < FIRST_DELAY - 0.25) useWaves.setState({ nextAt: now + FIRST_DELAY })
+      return
+    }
     if (w.phase === 'waiting' && now >= w.nextAt) {
       const roster = waveRoster(w.wave)
       queue.current = roster
       useWaves.setState({ phase: 'fighting', left: roster.length })
       const strongest = roster[roster.length - 1]
-      useUi.getState().showAlert(`Vague ${w.wave}`, `${roster.length} ennemis · jusqu'au niveau ${ENEMY_TYPES[strongest].level}`, '⚔️', 2.5)
+      announce(`Vague ${w.wave}`, `${roster.length} ennemis · jusqu'au niveau ${ENEMY_TYPES[strongest].level}`, '⚔️', 2.5)
       sfx('windup')
     }
     // Bring enemies in while there is room on the field
@@ -119,12 +143,62 @@ export function Waves() {
       const kind = queue.current.shift()!
       setAlive((list) => [...list, { key: ++spawnKey, kind, spawn: pickSpawn() }])
     }
+    // Co-op: the enemies and the wave, for the others, 10 times a second
+    if (online() && now - sentAt.current >= 0.1) {
+      sentAt.current = now
+      const r2 = (v: number) => Math.round(v * 100) / 100
+      const e = [...hostEnemies].map(([k, m]) => [k, m.kind, r2(m.x), r2(m.y), r2(m.z), r2(m.yaw), m.action, Math.round(m.hp), r2(m.flashAt)])
+      const fresh = useWaves.getState()
+      send({ t: 'e', e, w: [fresh.wave, fresh.phase, r2(Math.max(0, fresh.nextAt - now)), fresh.left] })
+    }
   })
 
   return (
     <>
       {alive.map((e) => (
-        <Enemy key={e.key} type={e.kind} spawn={e.spawn} onGone={() => gone(e.key)} />
+        <Enemy key={e.key} netKey={e.key} type={e.kind} spawn={e.spawn} onGone={() => gone(e.key)} />
+      ))}
+    </>
+  )
+}
+
+/** Everyone but the host: the host's enemies, as they come in */
+function ClientWaves() {
+  const [keys, setKeys] = useState<number[]>([])
+  useEffect(() => {
+    useWaves.setState({ phase: 'waiting', nextAt: performance.now() / 1000 + FIRST_DELAY, left: 0 })
+    const off = onNet((msg) => {
+      if (msg.t !== 'e') return
+      const [wave, phase, inS, left] = msg.w as [number, WaveState['phase'], number, number]
+      useWaves.setState({ wave, phase, nextAt: performance.now() / 1000 + inS, left })
+      const seen = new Set<number>()
+      let changed = false
+      for (const [k, kind, x, y, z, yaw, action, hp, flashAt] of msg.e as [number, string, number, number, number, number, string, number, number][]) {
+        seen.add(k)
+        const snap = { kind, x, y, z, yaw, action: action as EnemySnapshotAction, hp, flashAt }
+        const g = ghosts.get(k)
+        if (g) g.snap = snap
+        else {
+          ghosts.set(k, { snap, pos: new THREE.Vector3(x, y, z), yaw, fresh: true })
+          changed = true
+        }
+      }
+      for (const k of ghosts.keys())
+        if (!seen.has(k)) {
+          ghosts.delete(k)
+          changed = true
+        }
+      if (changed) setKeys([...ghosts.keys()])
+    })
+    return () => {
+      off()
+      ghosts.clear()
+    }
+  }, [])
+  return (
+    <>
+      {keys.map((k) => (
+        <GhostEnemy key={k} netKey={k} />
       ))}
     </>
   )

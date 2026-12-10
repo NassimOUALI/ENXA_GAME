@@ -15,6 +15,8 @@ import { attackStyle, weaponModel, type AttackStyle } from './character/weapons'
 import { TOUCH_RUN_AT, touchInput } from './touch'
 import { useUi } from './ui'
 import { useTravel } from './travel'
+import { useMenu } from './menu'
+import { online, send } from './net'
 
 /** Shared, mutable player position (read by the sun, later by the minimap and enemies). Not React state on purpose. */
 export const playerPosition = new THREE.Vector3(...PLAYER_SPAWN)
@@ -106,6 +108,7 @@ export function Player() {
   const actionSpeed = useRef(1)
   if (import.meta.env.DEV) (window as unknown as { __punch: unknown }).__punch = punch.current
   const actionId = useRef(0)
+  const sent = useRef(0)
   const pull = useRef({ t: 0, active: false })
   const pcLook = useRef({ active: false, look: new THREE.Vector3() })
   const orbit = useRef({ yaw: START_YAW, pitch: 0.3, distance: 3.5 })
@@ -128,7 +131,7 @@ export function Player() {
   useEffect(() => {
     const canvas = gl.domElement
     const lock = () => {
-      if (!useComputer.getState().active && !useUi.getState().panel) canvas.requestPointerLock()
+      if (!useComputer.getState().active && !useUi.getState().panel && !useMenu.getState().open) canvas.requestPointerLock()
     }
     const onMove = (e: MouseEvent) => {
       if (document.pointerLockElement !== canvas) return
@@ -230,7 +233,7 @@ export function Player() {
     const stick = Math.min(1, Math.hypot(touchInput.moveX, touchInput.moveY))
     const pc = useComputer.getState()
     const panel = useUi.getState().panel
-    const frozen = travel.phase !== 'idle' || a.settling || !!playerScript.pull || now < playerScript.frozenUntil || pc.active || !!panel
+    const frozen = travel.phase !== 'idle' || a.settling || !!playerScript.pull || now < playerScript.frozenUntil || pc.active || !!panel || useMenu.getState().open
     const { forward, back, left, right, sprint, jump } = frozen
       ? { forward: false, back: false, left: false, right: false, sprint: false, jump: false }
       : { ...keys, sprint: (keys.sprint || stick >= TOUCH_RUN_AT) && canSprint(), jump: keys.jump || touchInput.jump }
@@ -334,6 +337,14 @@ export function Player() {
     }
     playerPosition.set(p.x, p.y, p.z)
     playerHit.position.copy(playerPosition)
+
+    // Co-op: tell the others where we are, about 15 times a second
+    if (online() && now - sent.current >= 1 / 15 && visual.current) {
+      sent.current = now
+      const q = visual.current.quaternion
+      const r2 = (v: number) => Math.round(v * 100) / 100
+      send({ t: 's', p: [r2(p.x), r2(p.y), r2(p.z)], y: r2(2 * Math.atan2(q.y, q.w)), a: action.current, i: actionId.current, m: travel.map, w: weaponId ?? null })
+    }
 
     // Face the movement direction (a punch keeps its aim)
     if (visual.current && _move.lengthSq() > 0 && !punching && kn.lengthSq() === 0) {

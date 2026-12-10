@@ -7,6 +7,7 @@ import { TOP_VIEW } from './game/constants'
 import { keyMap } from './game/controls'
 import { CombatFx } from './game/CombatFx'
 import { Player } from './game/Player'
+import { RemotePlayers } from './game/RemotePlayers'
 import { Sun } from './game/Sun'
 import { loadItems } from './game/items'
 import { IS_TOUCH } from './game/touch'
@@ -17,6 +18,7 @@ import { ComputerScreen } from './ui/ComputerScreen'
 import { Hud } from './ui/Hud'
 import { Inventory } from './ui/Inventory'
 import { LoadingScreen } from './ui/LoadingScreen'
+import { Menu, RoomBadge } from './ui/Menu'
 import { Shop } from './ui/Shop'
 import { TouchControls } from './ui/TouchControls'
 
@@ -58,6 +60,7 @@ export default function App() {
             <Suspense fallback={null}>{map === 'campus' ? <Campus /> : map === 'library' ? <Library /> : map === 'amphi' ? <Amphi /> : <Buildings />}</Suspense>
             <Player />
             <CombatFx />
+            <RemotePlayers />
           </Physics>
         </Suspense>
         {debug && <Stats />}
@@ -69,6 +72,8 @@ export default function App() {
       <Inventory />
       <TouchControls />
       <LoadingScreen />
+      <RoomBadge />
+      <Menu />
     </KeyboardControls>
   )
 }
