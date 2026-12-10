@@ -60,7 +60,13 @@ export function stat(id: StatId): number {
   let flat = 0
   let percent = 0
   const add = (e: { value: number; mode?: string }) => (e.mode === 'percent' ? (percent += e.value) : (flat += e.value))
-  for (const id2 of Object.values(s.equipped)) for (const e of itemOf(id2)?.effects ?? []) if (e.type === 'passive' && e.stat === id) add(e)
+  for (const id2 of Object.values(s.equipped)) {
+    const item = itemOf(id2)
+    for (const e of item?.effects ?? []) if (e.type === 'passive' && e.stat === id) add(e)
+    // A weapon's own stats (attack...) count while it is held
+    const v = item?.stats?.[id]
+    if (typeof v === 'number') flat += v
+  }
   const t = now()
   for (const b of s.buffs) if (b.stat === id && b.until > t) add(b)
   return (base + flat) * (1 + percent / 100)

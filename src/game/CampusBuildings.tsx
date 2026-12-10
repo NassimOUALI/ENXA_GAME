@@ -2,7 +2,7 @@ import { CuboidCollider, RigidBody } from '@react-three/rapier'
 import { useMemo } from 'react'
 import * as THREE from 'three'
 import { Amphitheatre } from './Amphitheatre'
-import { ELEVATORS, F_ENTRANCE, F_FOOTPRINT, F_GROUND, LINKS, STAIR_WINGS } from './buildingPlans'
+import { ELEVATORS, F_ENTRANCE, F_FOOTPRINT, F_GROUND, IMPRIMERIE, LINKS, STAIR_WINGS } from './buildingPlans'
 import { CURB_HEIGHT, mapPixelToWorld } from './constants'
 import { toShape, type Px } from './Ground'
 import { facadeTexture, sideUVsByHeight, type FacadeStyle } from './textures'
@@ -56,7 +56,10 @@ const BUILDINGS: Building[] = [
     glassWalls: [F_ENTRANCE], // the face towards the courtyard is fully glazed, like the links
   },
   { name: 'F-K link', footprint: LINKS[1].footprint, floors: LINKS[1].floors, facade: 'glass', fascia: 'red' },
-  { name: 'K (R+2)', footprint: rect(365, 120, 535, 283), floors: 3, facade: 'louvers', fascia: 'red', canopy: true, sign: { text: 'K', side: 'south' } },
+  {
+    name: 'K (R+2)', footprint: rect(365, 120, 535, 283),
+    groundFootprint: [[365, 120 + IMPRIMERIE.depth], [IMPRIMERIE.x2, 120 + IMPRIMERIE.depth], [IMPRIMERIE.x2, 120], [535, 120], [535, 283], [365, 283]],
+    floors: 3, facade: 'louvers', fascia: 'red', canopy: true, sign: { text: 'K', side: 'south' } },
   // Block of K east of it, down to the stair wing: the cafeteria is its ground floor (shop front in Cafeteria.tsx)
   { name: 'K cafeteria block', footprint: rect(535, 124, 563, 184), floors: 3, facade: 'louvers', fascia: 'red' },
   {

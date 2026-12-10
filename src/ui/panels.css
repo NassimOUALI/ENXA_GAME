@@ -121,6 +121,7 @@
   box-shadow: none;
 }
 .panel-row.selected .price,
+.panel-row.selected .price.locked,
 .panel-row.selected .count {
   color: #fff;
 }
@@ -136,6 +137,10 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+.panel-row .price.locked {
+  color: var(--label-3);
+  font-weight: 500;
 }
 .panel-row .count {
   margin-left: auto;

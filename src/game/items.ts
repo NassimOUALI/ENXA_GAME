@@ -35,6 +35,8 @@ export type Item = {
   description: string
   effects: Effect[]
   cooldown?: number
+  unlock?: string // sold only once this story step is reached (the shop's own unlock still applies)
+  stats?: Record<string, number | string> // weapons: attack, attack_speed, range...
 }
 
 export type Shop = { id: string; name: string; keeper: string; branch: string; unlock: string; location: string }
@@ -80,6 +82,16 @@ export const STAT_LABELS: Record<string, string> = {
   dh: 'DH',
 }
 
+// What the player must do before an item or shop unlocks
+export const UNLOCK_LABELS: Record<string, string> = {
+  boss_mechanical_defeated: 'Bats le prof de Génie Mécanique',
+  boss_finance_defeated: 'Bats le prof de Finance',
+  boss_software_defeated: 'Bats le prof de Génie Logiciel',
+  boss_electronics_defeated: "Bats le prof d'Électronique",
+  boss_btp_defeated: 'Bats le prof de BTP',
+  interlude_start: "Atteins l'Interlude",
+}
+
 export const RARITY_LABELS: Record<string, string> = {
   common: 'commun',
   uncommon: 'peu commun',
@@ -88,7 +100,35 @@ export const RARITY_LABELS: Record<string, string> = {
   legendary: 'légendaire',
 }
 
-export const STATUS_LABELS: Record<string, string> = { aggro_up: 'Attire les ennemis', shield: 'Bouclier', invisible: 'Invisible', reveal: 'Révèle' }
+export const STATUS_LABELS: Record<string, string> = {
+  aggro_up: 'Attire les ennemis',
+  armor_break: 'Brise l\'armure',
+  barrier: 'Barrière',
+  confused: 'Confusion',
+  corruption_immunity: 'Immunité à la corruption',
+  freeze: 'Gel',
+  invulnerable: 'Invulnérable',
+  knockdown: 'Renversement',
+  reveal: 'Révèle',
+  root: 'Immobilise',
+  shield: 'Bouclier',
+  shock: 'Électrocution',
+  slow: 'Ralentit',
+  stun: 'Étourdit',
+  invisible: 'Invisible',
+}
+
+export const CATEGORY_LABELS: Record<string, string> = {
+  consumable: 'consommable',
+  equipment: 'équipement',
+  weapon: 'arme',
+  throwable: 'à lancer',
+  gadget: 'gadget',
+  accessory: 'accessoire',
+  deployable: 'à poser',
+  key_item: 'objet clé',
+  material: 'matériau',
+}
 
 /** One line per effect, for the shop and the inventory: "+30 Santé", "+20% Vitesse (30 s)" */
 export function describeEffect(e: Effect): string {
@@ -106,6 +146,11 @@ export function describeEffect(e: Effect): string {
       return e.stat ? `${amount} ${label} (équipé)` : (e.description ?? 'Passif')
     case 'status':
       return `${STATUS_LABELS[e.status ?? ''] ?? e.status ?? 'Statut'}${time}`
+    case 'on_hit': {
+      const what = e.status ? STATUS_LABELS[e.status] ?? e.status : e.description ?? 'Effet'
+      const chance = e.chance != null && e.chance < 1 ? `${Math.round(e.chance * 100)} % de chance : ` : ''
+      return `À l'impact : ${chance}${what.toLowerCase()}${time}`
+    }
     case 'utility':
       return e.action === 'inventory_slots' ? `+${e.value} places dans le sac` : (e.description ?? e.action ?? 'Utilitaire')
     default:

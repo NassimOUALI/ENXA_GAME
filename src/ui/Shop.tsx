@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { describeEffect, RARITY_LABELS, UNLOCKED, useItems, type Item } from '../game/items'
+import { CATEGORY_LABELS, describeEffect, RARITY_LABELS, UNLOCK_LABELS, UNLOCKED, useItems, type Item } from '../game/items'
 import { usePlayer } from '../game/stats'
 import { useUi } from '../game/ui'
 import './panels.css'
@@ -7,6 +7,7 @@ import './panels.css'
 // What each shopkeeper says when you open their shop (shops not listed say nothing)
 const GREETINGS: Record<string, string> = {
   shop_cafeteria: '« Mange, mon enfant. Tu vas en avoir besoin. »',
+  shop_imprimerie: '« Ici on imprime tout. Même de quoi te défendre. »',
 }
 
 /** A shop from items.json: its items on the left, the chosen one's details and Buy on the right. */
@@ -43,6 +44,7 @@ export function Shop() {
   if (!shopId) return null
   if (!data || !shop) return <Backdrop onClose={close}>Chargement…</Backdrop>
   const locked = !UNLOCKED.has(shop.unlock)
+  const itemLocked = !!item?.unlock && !UNLOCKED.has(item.unlock)
   const owned = item ? (bag[item.id] ?? 0) + (Object.values(equipped).includes(item.id) ? 1 : 0) : 0
 
   const buy = () => {
@@ -76,7 +78,9 @@ export function Shop() {
                 >
                   <span className="dot" style={{ background: data.rarities[i.rarity]?.color }} />
                   {i.name}
-                  <span className="price">{i.price} DH</span>
+                  <span className={`price${i.unlock && !UNLOCKED.has(i.unlock) ? ' locked' : ''}`}>
+                    {i.unlock && !UNLOCKED.has(i.unlock) ? 'Verrouillé' : `${i.price} DH`}
+                  </span>
                 </button>
               ))}
             </div>
@@ -84,20 +88,22 @@ export function Shop() {
               <div className="panel-detail">
                 <h3>{item.name}</h3>
                 <div className="rarity" style={{ color: data.rarities[item.rarity]?.color }}>
-                  {RARITY_LABELS[item.rarity] ?? item.rarity} · {item.category === 'equipment' ? 'équipement' : 'consommable'}
+                  {RARITY_LABELS[item.rarity] ?? item.rarity} · {CATEGORY_LABELS[item.category] ?? item.category}
                 </div>
                 <p>{item.description}</p>
                 <ul className="effects">
+                  {typeof item.stats?.attack === 'number' && <li>+{item.stats.attack} Attaque</li>}
                   {item.effects.map((e, k) => (
                     <li key={k}>{describeEffect(e)}</li>
                   ))}
                 </ul>
                 <div className="panel-actions">
-                  <button className="panel-btn" disabled={dh < item.price} onClick={buy}>
+                  <button className="panel-btn" disabled={itemLocked || dh < item.price} onClick={buy}>
                     Acheter · {item.price} DH
                   </button>
                   <span className="panel-owned">Possédé : {owned}</span>
                 </div>
+                {itemLocked && <div className="panel-owned">🔒 {UNLOCK_LABELS[item.unlock!] ?? 'Pas encore disponible'}</div>}
                 {msg && <div className="panel-msg">{msg}</div>}
               </div>
             )}

@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import mapUrl from '../../assets/ENSA_MAP.png'
 import { Bikes } from './Bikes'
 import { Cafeteria } from './Cafeteria'
+import { Imprimerie } from './Imprimerie'
 import { Lockers } from './Lockers'
 import { CampusBuildings } from './CampusBuildings'
 import { CURB_HEIGHT, MAP_SIZE, mapPixelToWorld } from './constants'
@@ -51,6 +52,7 @@ export function Campus() {
       <MediathequeCorner />
       <Cafeteria />
       <Lockers />
+      <Imprimerie />
       <GenieMeca />
       <PrayerContainer />
       <FNorthEntrance />

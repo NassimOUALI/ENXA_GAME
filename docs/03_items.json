@@ -51,6 +51,7 @@
     { "id": "shop_terminal",    "name": "Hacker's Terminal",      "keeper": "Anonymous (CLI)",     "branch": "software",    "unlock": "boss_software_defeated",   "location": "Server room" },
     { "id": "shop_electronics", "name": "Electronics Lab Shop",   "keeper": "Lab assistant",       "branch": "electronics", "unlock": "boss_electronics_defeated","location": "Electronics lab" },
     { "id": "shop_site",        "name": "Site Office",            "keeper": "Site foreman",        "branch": "btp",         "unlock": "boss_btp_defeated",        "location": "Construction site" },
+    { "id": "shop_imprimerie",  "name": "Imprimerie",             "keeper": "L'imprimeur",        "branch": "general",     "unlock": "prologue_start",     "location": "K, north side, east end" },
     { "id": "shop_fablab",      "name": "FabLab Crafting Bench",  "keeper": "Pixel",               "branch": "all",         "unlock": "interlude_start",          "location": "FabLab", "currency": "knowledge_shard" }
   ],
 
@@ -132,14 +133,14 @@
 
     {
       "id": "mec_torque_wrench", "name": "Torque Wrench", "branch": "mechanical", "category": "weapon", "rarity": "common",
-      "price": 90, "shop": "shop_workshop", "stackable": false, "slot": "weapon",
+      "price": 90, "shop": "shop_imprimerie", "unlock": "boss_mechanical_defeated", "stackable": false, "slot": "weapon",
       "description": "Calibrated to exactly the right amount of pain.",
       "stats": { "attack": 14, "attack_speed": 1.0, "range": 1.6, "element": "physical" },
       "effects": [ { "type": "on_hit", "status": "stun", "chance": 0.08, "duration": 1.0, "target": "enemy" } ]
     },
     {
       "id": "mec_hydraulic_hammer", "name": "Hydraulic Press Hammer", "branch": "mechanical", "category": "weapon", "rarity": "rare",
-      "price": 420, "shop": "shop_workshop", "stackable": false, "slot": "weapon",
+      "price": 420, "shop": "shop_imprimerie", "unlock": "boss_mechanical_defeated", "stackable": false, "slot": "weapon",
       "description": "Pascal's law, applied to faces. Slow but crushing; charged hits make a shockwave.",
       "stats": { "attack": 38, "attack_speed": 0.6, "range": 2.0, "element": "physical" },
       "effects": [ { "type": "damage", "trigger": "charged_attack", "value": 60, "element": "physical", "radius": 4, "target": "area" } ]
@@ -253,7 +254,7 @@
     },
     {
       "id": "fin_coin_launcher", "name": "Dirham Coin Launcher", "branch": "finance", "category": "weapon", "rarity": "rare",
-      "price": 460, "shop": "shop_exchange", "stackable": false, "slot": "weapon",
+      "price": 460, "shop": "shop_imprimerie", "unlock": "boss_finance_defeated", "stackable": false, "slot": "weapon",
       "description": "Literally throws money at the problem. Each shot costs 1 DH.",
       "stats": { "attack": 22, "attack_speed": 2.5, "range": 18, "element": "financial", "ammo_cost_dh": 1 },
       "effects": [ { "type": "on_hit", "status": "slow", "value": 20, "mode": "percent", "chance": 0.15, "duration": 2, "target": "enemy" } ]
@@ -313,7 +314,7 @@
     },
     {
       "id": "sw_mechanical_keyboard", "name": "Mechanical Keyboard Blade", "branch": "software", "subbranch": "software", "category": "weapon", "rarity": "uncommon",
-      "price": 260, "shop": "shop_terminal", "stackable": false, "slot": "weapon",
+      "price": 260, "shop": "shop_imprimerie", "unlock": "boss_software_defeated", "stackable": false, "slot": "weapon",
       "description": "Blue switches. Very fast, very loud combos.",
       "stats": { "attack": 16, "attack_speed": 2.0, "range": 1.5, "element": "data" },
       "effects": [ { "type": "passive", "action": "combo_damage_bonus", "value": 5, "mode": "percent", "max_stacks": 10, "duration": -1, "target": "self" } ]
@@ -358,7 +359,7 @@
 
     {
       "id": "elec_taser_probe", "name": "Oscilloscope Probe Taser", "branch": "electronics", "category": "weapon", "rarity": "common",
-      "price": 110, "shop": "shop_electronics", "stackable": false, "slot": "weapon",
+      "price": 110, "shop": "shop_imprimerie", "unlock": "boss_electronics_defeated", "stackable": false, "slot": "weapon",
       "description": "Measures the signal. Then becomes the signal.",
       "stats": { "attack": 12, "attack_speed": 1.4, "range": 2.5, "element": "electric" },
       "effects": [ { "type": "on_hit", "status": "shock", "chance": 0.2, "duration": 1.5, "target": "enemy" } ]
@@ -427,7 +428,7 @@
 
     {
       "id": "btp_rebar", "name": "Rebar Spear", "branch": "btp", "category": "weapon", "rarity": "common",
-      "price": 95, "shop": "shop_site", "stackable": false, "slot": "weapon",
+      "price": 95, "shop": "shop_imprimerie", "unlock": "boss_btp_defeated", "stackable": false, "slot": "weapon",
       "description": "Reinforced steel bar. Long reach. Also works as a lightning rod (Pr. Benammar counter).",
       "stats": { "attack": 15, "attack_speed": 1.0, "range": 2.8, "element": "structural" },
       "effects": [ { "type": "passive", "action": "lightning_rod", "duration": -1, "target": "self" } ]
@@ -476,7 +477,7 @@
     },
     {
       "id": "btp_jackhammer", "name": "Jackhammer", "branch": "btp", "category": "weapon", "rarity": "rare",
-      "price": 440, "shop": "shop_site", "stackable": false, "slot": "weapon",
+      "price": 440, "shop": "shop_imprimerie", "unlock": "boss_btp_defeated", "stackable": false, "slot": "weapon",
       "description": "Breaks walls, shields and armour. Hold attack for continuous drilling.",
       "stats": { "attack": 9, "attack_speed": 8.0, "range": 1.2, "element": "structural" },
       "effects": [

@@ -6,6 +6,10 @@ import type { Px } from './Ground'
 // and links line up inside and out.
 // ---------------------------------------------------------------------------------------------
 export const FLOOR_H = 3.6 // m per storey
+// The Imprimerie: a 16 m x 6 m recess cut into K's north-west corner (beside the prayer container),
+// ground floor only, door at the back
+export const IMPRIMERIE = { x1: 365, x2: 365 + 16 / 0.275, y: 120, depth: 6 / 0.275 }
+
 export const rect = (x1: number, y1: number, x2: number, y2: number): Px[] => [[x1, y1], [x2, y1], [x2, y2], [x1, y2]]
 
 // F is turned 45 degrees and mirror-symmetric across the line from its north-west end to the
