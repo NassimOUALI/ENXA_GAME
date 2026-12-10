@@ -20,6 +20,7 @@ type Building = {
   facade: FacadeStyle
   fascia?: 'red' | 'grey' // band at the roof edge
   canopy?: boolean // floating roof on columns
+  canopyFootprint?: Px[] // roof outline when it differs from the walls (e.g. over an open corner)
   pilotis?: boolean // glass ground floor set back behind columns
   redPipe?: boolean // red vertical pipe on the south facade (Administration)
   sign?: { text: string; side: 'north' | 'south' | 'east' | 'west' } // building letter near the top of one facade
@@ -66,7 +67,7 @@ const BUILDINGS: Building[] = [
     doors: [{ at: [210, 510], facing: 'west', raise: GAP_RAISE }, { at: [265, 510], facing: 'east', raise: GAP_RAISE }],
   },
   // North-west corner open full height under the roof, on tall columns (MediathequeEntrance.tsx)
-  { name: 'Médiathèque', footprint: [[146, 622], [230, 622], [230, 600], [330, 600], [330, 785], [146, 785]], floors: 2, facade: 'glass', fascia: 'grey', canopy: true }, // entrance: MediathequeEntrance.tsx
+  { name: 'Médiathèque', footprint: [[146, 622], [230, 622], [230, 600], [330, 600], [330, 785], [146, 785]], floors: 2, facade: 'glass', fascia: 'grey', canopy: true, canopyFootprint: rect(146, 600, 330, 785) }, // entrance: MediathequeEntrance.tsx
   { name: 'Administration west', footprint: rect(565, 685, 648, 755), floors: 4, facade: 'ribbon', canopy: true, pilotis: true, redPipe: true },
   { name: 'Administration link', footprint: rect(648, 700, 700, 740), floors: 2, facade: 'ribbon', fascia: 'grey' },
   { name: 'Administration east', footprint: rect(700, 680, 785, 752), floors: 4, facade: 'ribbon', canopy: true, pilotis: true, redPipe: true },
@@ -256,7 +257,7 @@ function BuildingMesh({ b, m }: { b: Building; m: Materials }) {
       ground: b.pilotis ? prism(scaled(b.footprint, 0.82), 0, FLOOR) : null,
       stilts: b.pilotis ? corners(scaled(b.footprint, 0.94)) : [],
       fascia: b.fascia ? prism(scaled(b.footprint, 1.03), height - 0.1, 0.7) : null,
-      canopy: b.canopy ? prism(scaled(b.footprint, 1.12), height + CANOPY_GAP, 0.3) : null,
+      canopy: b.canopy ? prism(scaled(b.canopyFootprint ?? b.footprint, 1.12), height + CANOPY_GAP, 0.3) : null,
       canopyPosts: b.canopy ? corners(scaled(b.footprint, 0.97)) : [],
       // Red pipe on the south (+z) facade, in the middle
       pipe: b.redPipe
