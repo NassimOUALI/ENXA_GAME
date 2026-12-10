@@ -16,7 +16,7 @@ import { useTravel } from './travel'
 export const playerPosition = new THREE.Vector3(...PLAYER_SPAWN)
 if (import.meta.env.DEV) (window as unknown as { __player: THREE.Vector3 }).__player = playerPosition
 
-const CAMERA = { minDistance: 3, maxDistance: 12, minPitch: 0.05, maxPitch: 1.2, sensitivity: 0.0025 }
+const CAMERA = { minDistance: 2.5, maxDistance: 4.5, minPitch: 0.05, maxPitch: 1.2, sensitivity: 0.0025 }
 const walkSpeed = PLAYER.walkSpeed * (import.meta.env.DEV ? 2 : 1)
 const _move = new THREE.Vector3()
 const _dir = new THREE.Vector3()
@@ -44,7 +44,7 @@ export function Player() {
   const punch = useRef({ until: 0, requested: false, landed: true })
   const pull = useRef({ t: 0, active: false })
   const pcLook = useRef({ active: false, look: new THREE.Vector3() })
-  const orbit = useRef({ yaw: START_YAW, pitch: 0.35, distance: 6 })
+  const orbit = useRef({ yaw: START_YAW, pitch: 0.3, distance: 3.5 })
   const cameraFollow = useRef({
     anchor: new THREE.Vector3(PLAYER_SPAWN[0], PLAYER_SPAWN[1] + 0.8, PLAYER_SPAWN[2]),
     target: new THREE.Vector3(),
