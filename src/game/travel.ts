@@ -1,11 +1,13 @@
 import { create } from 'zustand'
+import { fToPx } from './buildingPlans'
 import { CURB_HEIGHT, mapPixelToWorld } from './constants'
+import type { Px } from './Ground'
 
 // Map travel: which map is loaded, and the trip in progress.
 // A trip goes: fadeOut (loading screen covers the view) -> loading (map swapped, player placed and
 // waiting to stand on solid ground) -> fadeIn (loading screen fades away) -> idle.
 
-export type MapId = 'campus' | 'library'
+export type MapId = 'campus' | 'library' | 'buildings'
 
 /** Where a travel zone sends the player. yaw = camera heading, same convention as ?yaw (0 = north / -z, -PI/2 = east). */
 export type Destination = { map: MapId; title: string; position: [number, number, number]; yaw: number }
@@ -68,6 +70,29 @@ export const LIBRARY_EXIT_MARKER: [number, number, number] = [16.6, 0, 2.1]
 export const TO_LIBRARY: Destination = { map: 'library', title: 'Médiathèque', position: [9.3, 1, 0], yaw: Math.PI / 2 }
 /** Back on campus a few metres east of the door marker, facing the courtyard */
 export const TO_CAMPUS: Destination = { map: 'campus', title: 'Campus ENSA', position: [backX, CURB_HEIGHT + 1, backZ], yaw: -Math.PI / 2 }
+
+// Doors of H, F and K: a marker outside each, a marker inside by the same door, and where you
+// arrive on each side (clear of the other marker). Inside, floor R is at y = 0 with campus x/z.
+type BuildingDoor = { id: string; outsideMarker: [number, number, number]; insideMarker: [number, number, number]; toBuilding: Destination; toCampus: Destination }
+const at = (p: Px, y: number): [number, number, number] => {
+  const [x, z] = mapPixelToWorld(p[0], p[1])
+  return [x, y, z]
+}
+const buildingDoor = (id: string, title: string, outside: Px, outY: number, arriveOut: Px, yawOut: number, inside: Px, arriveIn: Px, yawIn: number): BuildingDoor => ({
+  id,
+  outsideMarker: at(outside, outY),
+  insideMarker: at(inside, 0),
+  toBuilding: { map: 'buildings', title, position: at(arriveIn, 1), yaw: yawIn },
+  toCampus: { map: 'campus', title: 'Campus ENSA', position: at(arriveOut, outY + 1), yaw: yawOut },
+})
+const GAP_FLOOR = CURB_HEIGHT + 0.6 // raised floor in the gaps beside H's stair wing
+export const BUILDING_DOORS: BuildingDoor[] = [
+  buildingDoor('H-west', 'Bâtiment H', [201, 510], GAP_FLOOR, [196, 516], Math.PI, [215, 507], [237.5, 506], 0),
+  buildingDoor('H-east', 'Bâtiment H', [274, 510], GAP_FLOOR, [279, 516], Math.PI, [260, 507], [237.5, 506], 0),
+  buildingDoor('F', 'Bâtiment F', fToPx(116, 0), CURB_HEIGHT, fToPx(128, 1.5), (-3 * Math.PI) / 4, fToPx(102, 0), fToPx(88, 0), Math.PI / 4),
+  buildingDoor('K-north', 'Bâtiment K', [572, 155], CURB_HEIGHT, [590, 155], -Math.PI / 2, [567, 165], [553, 167], Math.PI / 2),
+  buildingDoor('K-south', 'Bâtiment K', [567, 203], CURB_HEIGHT, [567, 213], Math.PI, [567, 190], [553, 188], Math.PI / 2),
+]
 
 // Dev only: inspect travel state from the browser console (window.__travel.getState())
 if (import.meta.env.DEV) (window as unknown as { __travel: typeof useTravel }).__travel = useTravel

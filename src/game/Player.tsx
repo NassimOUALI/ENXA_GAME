@@ -9,6 +9,7 @@ import { useTravel } from './travel'
 
 /** Shared, mutable player position (read by the sun, later by the minimap and enemies). Not React state on purpose. */
 export const playerPosition = new THREE.Vector3(...PLAYER_SPAWN)
+if (import.meta.env.DEV) (window as unknown as { __player: THREE.Vector3 }).__player = playerPosition
 
 const CAMERA = { minDistance: 3, maxDistance: 12, minPitch: 0.05, maxPitch: 1.2, sensitivity: 0.0025 }
 const walkSpeed = PLAYER.walkSpeed * (import.meta.env.DEV ? 2 : 1)

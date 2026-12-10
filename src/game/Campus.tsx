@@ -14,7 +14,7 @@ import { MediathequeCorner, MediathequeEntrance } from './MediathequeEntrance'
 import { Parking } from './Parking'
 import { Scooters } from './Scooter'
 import { TravelZone } from './TravelZone'
-import { CAMPUS_LIBRARY_MARKER, TO_LIBRARY } from './travel'
+import { BUILDING_DOORS, CAMPUS_LIBRARY_MARKER, TO_LIBRARY } from './travel'
 import { Vegetation } from './Vegetation'
 import { Walls } from './Walls'
 
@@ -49,6 +49,9 @@ export function Campus() {
       <Lamps />
 
       <TravelZone position={CAMPUS_LIBRARY_MARKER} to={TO_LIBRARY} />
+      {BUILDING_DOORS.map((d) => (
+        <TravelZone key={d.id} position={d.outsideMarker} to={d.toBuilding} />
+      ))}
     </>
   )
 }

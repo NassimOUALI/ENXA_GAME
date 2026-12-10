@@ -2,6 +2,7 @@ import { CuboidCollider, RigidBody } from '@react-three/rapier'
 import { useMemo } from 'react'
 import * as THREE from 'three'
 import { Amphitheatre } from './Amphitheatre'
+import { F_ENTRANCE, F_FOOTPRINT, LINKS, STAIR_WINGS } from './buildingPlans'
 import { CURB_HEIGHT, mapPixelToWorld } from './constants'
 import { toShape, type Px } from './Ground'
 import { facadeTexture, sideUVsByHeight, type FacadeStyle } from './textures'
@@ -21,9 +22,11 @@ type Building = {
   fascia?: 'red' | 'grey' // band at the roof edge
   canopy?: boolean // floating roof on columns
   canopyFootprint?: Px[] // roof outline when it differs from the walls (e.g. over an open corner)
+  glassTop?: boolean // top storey glazed all round (F)
+  lantern?: Px[] // raised glass lantern on the roof over this outline (H's atrium)
   pilotis?: boolean // glass ground floor set back behind columns
   redPipe?: boolean // red vertical pipe on the south facade (Administration)
-  sign?: { text: string; side: 'north' | 'south' | 'east' | 'west' } // building letter near the top of one facade
+  sign?: { text: string; side: 'north' | 'south' | 'east' | 'west'; at?: Px } // building letter near the top of one facade; `at` = wall point when not on the bounding box
   doors?: Door[]
   glassWalls?: [Px, Px][] // wall segments in clockwise footprint order, covered in full-height glass
 }
@@ -43,24 +46,27 @@ const rect = (x1: number, y1: number, x2: number, y2: number): Px[] => [[x1, y1]
 
 const BUILDINGS: Building[] = [
   {
-    name: 'F (octagon, R+3)',
-    footprint: [[165, 105], [255, 108], [300, 150], [300, 235], [258, 280], [165, 280], [146, 255], [146, 130]],
-    floors: 4, facade: 'louvers', fascia: 'red', sign: { text: 'F', side: 'east' },
-    doors: [{ at: [279, 257.5], facing: Math.atan2(45, 42) }], // entrance, centred on the angled wall facing the courtyard
-    glassWalls: [[[300, 235], [258, 280]]], // that angled wall is fully glazed, like the links
+    // Turned 45 degrees, mirror-symmetric across the line from its north-west end to the entrance (buildingPlans.ts)
+    name: 'F (R+3)',
+    footprint: F_FOOTPRINT,
+    floors: 4, facade: 'louvers', fascia: 'red', glassTop: true, sign: { text: 'F', side: 'east', at: [284.5, 176] },
+    doors: [{ at: [(F_ENTRANCE[0][0] + F_ENTRANCE[1][0]) / 2, (F_ENTRANCE[0][1] + F_ENTRANCE[1][1]) / 2], facing: Math.PI / 4 }], // centred on the glass face
+    glassWalls: [F_ENTRANCE], // the face towards the courtyard is fully glazed, like the links
   },
-  { name: 'F-K link', footprint: rect(298, 150, 367, 210), floors: 3, facade: 'glass', fascia: 'red' },
+  { name: 'F-K link', footprint: LINKS[1].footprint, floors: LINKS[1].floors, facade: 'glass', fascia: 'red' },
   { name: 'K (R+2)', footprint: rect(365, 95, 535, 258), floors: 3, facade: 'louvers', fascia: 'red', canopy: true, sign: { text: 'K', side: 'south' } },
   {
     name: 'Cafeteria wing (stairs)', footprint: rect(535, 160, 600, 195), floors: 3, facade: 'louvers', fascia: 'grey',
     doors: [{ at: [567, 160], facing: 'north' }, { at: [567, 195], facing: 'south' }],
   },
-  { name: 'H-F link', footprint: rect(165, 276, 245, 349), floors: 3, facade: 'glass', fascia: 'red' },
+  { name: 'H-F link', footprint: LINKS[0].footprint, floors: LINKS[0].floors, facade: 'glass', fascia: 'red' },
+  // U-stair wings on the links' outer sides
+  ...STAIR_WINGS.filter((w) => w.id.includes('link')).map((w): Building => ({ name: `${w.id} stairs`, footprint: w.footprint, floors: w.floors, facade: 'louvers', fascia: 'grey' })),
   {
     // South side: the two outer edges come out by half the wing's length, the wing sits between them
     name: 'H (R+2)',
     footprint: [[146, 345], [330, 345], [330, 520], [285, 520], [285, 500], [190, 500], [190, 520], [146, 520]],
-    floors: 3, facade: 'louvers', fascia: 'red', canopy: true, sign: { text: 'H', side: 'east' },
+    floors: 3, facade: 'louvers', fascia: 'red', canopy: true, lantern: rect(186, 385, 290, 460), sign: { text: 'H', side: 'east' },
   },
   {
     name: 'H wing (stairs)', footprint: rect(210, 500, 265, 540), floors: 3, facade: 'louvers', fascia: 'grey',
@@ -236,6 +242,11 @@ function BuildingSign({ b, height }: { b: Building; height: number }) {
       east: { position: [x2 + off, (z1 + z2) / 2], rotation: Math.PI / 2 },
       west: { position: [x1 - off, (z1 + z2) / 2], rotation: -Math.PI / 2 },
     }[b.sign!.side]
+    if (b.sign!.at) {
+      const [sx, sz] = mapPixelToWorld(...b.sign!.at)
+      const n = { north: [0, -off], south: [0, off], east: [off, 0], west: [-off, 0] }[b.sign!.side]
+      at.position = [sx + n[0], sz + n[1]]
+    }
     return { texture, position: at.position, rotation: at.rotation }
   }, [b])
   return (
@@ -257,6 +268,9 @@ function BuildingMesh({ b, m }: { b: Building; m: Materials }) {
       ground: b.pilotis ? prism(scaled(b.footprint, 0.82), 0, FLOOR) : null,
       stilts: b.pilotis ? corners(scaled(b.footprint, 0.94)) : [],
       fascia: b.fascia ? prism(scaled(b.footprint, 1.03), height - 0.1, 0.7) : null,
+      glassTop: b.glassTop ? prism(scaled(b.footprint, 1.004), height - FLOOR, FLOOR - 0.1) : null,
+      lantern: b.lantern ? prism(b.lantern, height, 2.4) : null,
+      lanternRoof: b.lantern ? prism(scaled(b.lantern, 1.06), height + 2.4, 0.3) : null,
       canopy: b.canopy ? prism(scaled(b.canopyFootprint ?? b.footprint, 1.12), height + CANOPY_GAP, 0.3) : null,
       canopyPosts: b.canopy ? corners(scaled(b.footprint, 0.97)) : [],
       // Red pipe on the south (+z) facade, in the middle
@@ -287,6 +301,9 @@ function BuildingMesh({ b, m }: { b: Building; m: Materials }) {
       {b.sign && <BuildingSign b={b} height={parts.height} />}
       {b.doors?.map((d, i) => <DoorMesh key={`d${i}`} d={d} m={m} />)}
       {b.glassWalls?.map(([a, c], i) => <GlassWall key={`g${i}`} a={a} b={c} height={parts.height} m={m} />)}
+      {parts.glassTop && <mesh geometry={parts.glassTop} material={[m.roof, m.facades.glass]} castShadow receiveShadow />}
+      {parts.lantern && <mesh geometry={parts.lantern} material={[m.roof, m.facades.glass]} castShadow />}
+      {parts.lanternRoof && <mesh geometry={parts.lanternRoof} material={[m.grey, m.grey]} castShadow receiveShadow />}
       {parts.fascia && <mesh geometry={parts.fascia} material={[m.roof, b.fascia === 'red' ? m.red : m.grey]} castShadow receiveShadow />}
       {parts.canopy && <mesh geometry={parts.canopy} material={[m.canopy, m.canopy]} castShadow receiveShadow />}
       {parts.canopyPosts.map(([x, z], i) => (
