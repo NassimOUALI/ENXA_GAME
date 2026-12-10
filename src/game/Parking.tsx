@@ -1,6 +1,3 @@
-import { Instance, Instances } from '@react-three/drei'
-import { CuboidCollider, RigidBody } from '@react-three/rapier'
-import { useMemo } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { mapPixelToWorld } from './constants'
@@ -49,7 +46,7 @@ type CarModel = {
   color?: string // fixed colour, otherwise random from COLORS
 }
 
-const MODELS: CarModel[] = [
+export const CAR_MODELS: CarModel[] = [
   {
     name: 'hatchback', // small city car
     width: 1.75,
@@ -95,7 +92,8 @@ function extrudeProfile(points: [number, number][], depth: number) {
   return geometry
 }
 
-function buildGeometries(model: CarModel) {
+/** A car model's painted body and glass (front at +x, wheels on y = 0), and its size */
+export function buildCarGeometries(model: CarModel) {
   const lower = extrudeProfile(model.body, model.width - 0.08)
   const roofLength = model.roof.to - model.roof.from
   const roof = new THREE.BoxGeometry(roofLength + 0.08, 0.06, model.width * 0.88).toNonIndexed()
@@ -111,7 +109,7 @@ function buildGeometries(model: CarModel) {
 // ---------------------------------------------------------------------------------------------
 // Placement
 // ---------------------------------------------------------------------------------------------
-type Car = { model: number; position: [number, number, number]; rotation: number; color: string }
+export type Car = { model: number; position: [number, number, number]; rotation: number; color: string }
 
 /** Deterministic random numbers, so the same cars appear on every load. */
 function rng(seed: number) {
@@ -124,19 +122,20 @@ function rng(seed: number) {
 }
 
 function pickModel(r: number) {
-  const total = MODELS.reduce((sum, m) => sum + m.weight, 0)
+  const total = CAR_MODELS.reduce((sum, m) => sum + m.weight, 0)
   let acc = 0
   let last = 0
-  for (let i = 0; i < MODELS.length; i++) {
-    if (MODELS[i].weight === 0) continue
-    acc += MODELS[i].weight / total
+  for (let i = 0; i < CAR_MODELS.length; i++) {
+    if (CAR_MODELS[i].weight === 0) continue
+    acc += CAR_MODELS[i].weight / total
     last = i
     if (r < acc) return i
   }
   return last
 }
 
-function generateCars(): Car[] {
+/** Every parked car, the same on every load and on every player's computer */
+export function generateCars(): Car[] {
   const random = rng(2026)
   const cars: Car[] = []
   for (const row of ROWS) {
@@ -158,92 +157,9 @@ function generateCars(): Car[] {
         model,
         position: [x1 + dx * t + (random() - 0.5) * 0.3, 0, z1 + dz * t + (random() - 0.5) * 0.3],
         rotation: facing + (random() < 0.5 ? 0 : Math.PI) + (random() - 0.5) * 0.08,
-        color: MODELS[model].color ?? COLORS[Math.floor(random() * COLORS.length)],
+        color: CAR_MODELS[model].color ?? COLORS[Math.floor(random() * COLORS.length)],
       })
     }
   }
   return cars
-}
-
-/** Local offset inside a car -> world position (rotated with the car). */
-function carLocalToWorld(car: Car, [ox, oy, oz]: [number, number, number]): [number, number, number] {
-  const cos = Math.cos(car.rotation)
-  const sin = Math.sin(car.rotation)
-  return [car.position[0] + ox * cos + oz * sin, car.position[1] + oy, car.position[2] - ox * sin + oz * cos]
-}
-
-// ---------------------------------------------------------------------------------------------
-// Rendering: per model one instanced mesh for the paint and one for the glass, plus one for all
-// wheels = 9 draw calls for every car on the map.
-// ---------------------------------------------------------------------------------------------
-export function Parking() {
-  const cars = useMemo(generateCars, [])
-  const geometries = useMemo(() => MODELS.map(buildGeometries), [])
-
-  const wheels = cars.flatMap((car) => {
-    const m = MODELS[car.model]
-    const z = m.width / 2 - 0.12
-    return [
-      [m.wheelX, z],
-      [m.wheelX, -z],
-      [-m.wheelX, z],
-      [-m.wheelX, -z],
-    ].map(([x, wz]) => ({ car, position: carLocalToWorld(car, [x, m.wheelRadius, wz]), radius: m.wheelRadius }))
-  })
-
-  return (
-    <>
-      {MODELS.map((model, mi) => {
-        const modelCars = cars.filter((c) => c.model === mi)
-        if (modelCars.length === 0) return null
-        return (
-          <group key={model.name}>
-            <Instances limit={modelCars.length} castShadow receiveShadow>
-              <primitive object={geometries[mi].body} attach="geometry" />
-              <meshStandardMaterial roughness={0.35} metalness={0.3} />
-              {modelCars.map((c, i) => (
-                <Instance key={i} position={c.position} rotation-y={c.rotation} color={c.color} />
-              ))}
-            </Instances>
-            <Instances limit={modelCars.length} castShadow>
-              <primitive object={geometries[mi].glass} attach="geometry" />
-              <meshStandardMaterial color="#1c2733" roughness={0.1} metalness={0.6} />
-              {modelCars.map((c, i) => (
-                <Instance key={i} position={c.position} rotation-y={c.rotation} />
-              ))}
-            </Instances>
-          </group>
-        )
-      })}
-
-      <Instances limit={wheels.length}>
-        <cylinderGeometry args={[1, 1, 1, 14]} />
-        <meshStandardMaterial color="#151515" roughness={0.9} />
-        {wheels.map((w, i) => (
-          <Instance
-            key={i}
-            position={w.position}
-            rotation={[Math.PI / 2, w.car.rotation, 0, 'YXZ']}
-            scale={[w.radius, 0.22, w.radius]}
-          />
-        ))}
-      </Instances>
-
-      {/* One static body holding a box collider per car */}
-      <RigidBody type="fixed" colliders={false}>
-        {cars.map((c, i) => {
-          const { height, length } = geometries[c.model]
-          const width = MODELS[c.model].width
-          return (
-            <CuboidCollider
-              key={i}
-              args={[length / 2, height / 2, width / 2]}
-              position={[c.position[0], c.position[1] + height / 2, c.position[2]]}
-              rotation={[0, c.rotation, 0]}
-            />
-          )
-        })}
-      </RigidBody>
-    </>
-  )
 }

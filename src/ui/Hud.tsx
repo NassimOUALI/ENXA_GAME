@@ -8,6 +8,7 @@ import { useUi } from '../game/ui'
 import { useWaves } from '../game/Waves'
 import { useNet } from '../game/net'
 import { nameOf, usePvp, WIN_KILLS } from '../game/pvp'
+import { SPECS, useRide } from '../game/fleet'
 import './panels.css'
 
 export function Hud() {
@@ -20,6 +21,7 @@ export function Hud() {
   const dh = usePlayer((s) => s.dh)
   const panel = useUi((s) => s.panel)
   const pvp = useNet((s) => s.status === 'online' && s.mode === 'pvp')
+  const riding = useRide((s) => s.kind)
   // Red flash for a moment after each hit
   const [flash, setFlash] = useState(false)
   useEffect(() => {
@@ -58,6 +60,7 @@ export function Hud() {
       <BigAlert />
       {!panel && !atComputer && (pvp ? <PvpScore /> : <WaveBadge />)}
       {pvp && <KillFeed />}
+      {riding && !panel && !atComputer && <RideBadge />}
       {IS_TOUCH && !panel && !atComputer && (
         <button
           data-touch-ui
@@ -85,12 +88,36 @@ export function Hud() {
         >
           <Keys k="Clic" t="caméra" /> <Keys k="Échap" t="libérer la souris" />
           <br />
-          <Keys k="ZQSD / WASD" t="marcher" /> <Keys k="Maj" t="courir" /> <Keys k="Espace" t="sauter" /> <Keys k="Clic gauche" t="frapper" />
-          <br />
-          <Keys k="E" t="utiliser" /> <Keys k="Tab" t="sac" /> <Keys k="Molette" t="zoom" />
+          {riding ? (
+            <>
+              <Keys k="Z / W" t="accélérer" /> <Keys k="S" t="freiner, reculer" /> <Keys k="Q D / A D" t="tourner" />
+              <br />
+              <Keys k="Espace" t="frein" /> <Keys k="E" t="descendre" /> <Keys k="Tab" t="sac" />
+            </>
+          ) : (
+            <>
+              <Keys k="ZQSD / WASD" t="marcher" /> <Keys k="Maj" t="courir" /> <Keys k="Espace" t="sauter" /> <Keys k="Clic gauche" t="frapper" />
+              <br />
+              <Keys k="E" t="utiliser" /> <Keys k="Tab" t="sac" /> <Keys k="Molette" t="zoom" />
+            </>
+          )}
         </div>
       )}
     </>
+  )
+}
+
+/** On a vehicle: what it is and how fast it goes */
+function RideBadge() {
+  const kind = useRide((s) => s.kind)
+  const kmh = useRide((s) => s.kmh)
+  if (!kind) return null
+  return (
+    <div className="glass ride-badge">
+      <span className="ride-speed">{kmh}</span>
+      <span className="ride-unit">km/h</span>
+      <span className="ride-name">{SPECS[kind].name}</span>
+    </div>
   )
 }
 

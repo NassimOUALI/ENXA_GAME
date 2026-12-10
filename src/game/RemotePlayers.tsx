@@ -3,15 +3,15 @@ import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { Character } from './character/Character'
-import type { CharacterAction, CharacterId } from './character/characters'
+import { REMOTE_LOOKS, type CharacterAction, type CharacterId } from './character/characters'
 import { weaponModel } from './character/weapons'
 import { targets, type Target } from './combat'
+import { vehicleById } from './fleet'
 import { hitStop, popup, sfx, shake } from './fx'
 import { isPvp, remotes, send, useNet } from './net'
 import { pvpDamage, shielded } from './pvp'
 import { useTravel } from './travel'
 
-const LOOK_IDS: CharacterId[] = ['student-2', 'student-3', 'student-4']
 const FOOT = 0.9 // the sent position is the capsule centre; the character's feet are this far below
 const MAX_HP = 100
 
@@ -21,7 +21,7 @@ export function RemotePlayers() {
   return (
     <>
       {Object.entries(players).map(([id, p]) => (
-        <RemotePlayer key={id} id={id} name={p.name} look={LOOK_IDS[p.look % LOOK_IDS.length]} />
+        <RemotePlayer key={id} id={id} name={p.name} look={REMOTE_LOOKS[p.look % REMOTE_LOOKS.length]} />
       ))}
     </>
   )
@@ -29,6 +29,7 @@ export function RemotePlayers() {
 
 function RemotePlayer({ id, name, look }: { id: string; name: string; look: CharacterId }) {
   const group = useRef<THREE.Group>(null)
+  const walker = useRef<THREE.Group>(null)
   const action = useRef<CharacterAction>('idle')
   const actionId = useRef(0)
   const weapon = useRef<string | null>(null)
@@ -90,6 +91,8 @@ function RemotePlayer({ id, name, look }: { id: string; name: string; look: Char
     target.position.set(p.x, p.y, p.z)
     // Blinks while protected after a respawn
     if (r.shielded) g.visible = Math.floor(performance.now() / 120) % 2 === 0
+    // On a vehicle, the vehicle draws them on its seat
+    if (walker.current) walker.current.visible = !(r.vehicle && r.map === 'campus' && vehicleById.has(r.vehicle))
     action.current = r.action
     actionId.current = r.actionId
     if (weapon.current !== r.weapon) {
@@ -110,7 +113,9 @@ function RemotePlayer({ id, name, look }: { id: string; name: string; look: Char
 
   return (
     <group ref={group} visible={false}>
-      <Character id={look} action={action} actionId={actionId} held={heldHolder} flashAt={flashAt} />
+      <group ref={walker}>
+        <Character id={look} action={action} actionId={actionId} held={heldHolder} flashAt={flashAt} />
+      </group>
       <Html position={[0, 2.15, 0]} center zIndexRange={[4, 0]}>
         <div className="name-tag">{name}</div>
       </Html>
