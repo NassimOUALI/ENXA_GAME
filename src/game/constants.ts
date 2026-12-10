@@ -42,3 +42,18 @@ export const PLAYER_SPAWN = (() => {
   const [x, z] = mapPixelToWorld(px, py)
   return [x, 2, z] as [number, number, number]
 })()
+
+/** Where enemies appear, and where PvP players respawn (map pixels): open ground round the courtyard and the gate */
+export const SPAWN_POINTS: [number, number][] = [
+  [470, 400],
+  [420, 330],
+  [330, 420],
+  [470, 450],
+  [482, 760],
+  [600, 780],
+  [430, 702],
+  [250, 585],
+  [140, 500],
+  [580, 112],
+  [670, 160],
+]

@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import type { CharacterAction } from './character/characters'
 import { useCombat } from './combat'
-import { onNet, remotes, send, useNet } from './net'
+import { clampNum, fromHost, isHost, num, onNet, remotes, send, str, useNet, vec3 } from './net'
 import { playerPosition } from './Player'
 import { usePlayer } from './stats'
 import { useTravel } from './travel'
@@ -50,27 +50,68 @@ export function announce(title: string, text: string, icon: string, seconds: num
   send({ t: 'alert', title, text, icon, s: seconds, bonus, reason })
 }
 
+// Limits for what other games may claim (the real game never goes past these)
+const MAX_ENEMY_HIT = 60 // strongest enemy blow is 26
+const MAX_PLAYER_HIT = 300 // strongest weapon on the heaviest combo hit: ~280
+const MAX_KNOCK = 15
+const MAX_KO_DH = 200 // biggest K.O. drop is 180
+const MIN_HIT_GAP = 0.12 // s between two hits from one player (fastest combos: ~0.35 s a move)
+const HIT_RANGE = 7 // m from where that player last said they were (reach + lag)
+
+/** The wave the host last told us about (ClientWaves keeps it up to date) */
+export const waveSeen = { wave: 1 }
+
+/** Host side: when each player last hit, to refuse impossible hit rates */
+const lastHit = new Map<string, number>()
+/** When the last blows from the host's enemies landed on us */
+const hurtTimes: number[] = []
+
 const _from = new THREE.Vector3()
 onNet((msg) => {
   switch (msg.t) {
     case 'hurt': {
-      const f = msg.f as [number, number, number]
-      useCombat.getState().hurt(msg.d as number, _from.set(...f))
+      // Only the host's enemies hurt us
+      const f = vec3(msg.f)
+      const d = num(msg.d, 0, MAX_ENEMY_HIT)
+      if (!fromHost(msg) || !f || d === null) return
+      // At most ~8 blows a second, whatever the host sends (9 enemies on a 1.6 s cooldown: ~6)
+      const now = performance.now() / 1000
+      hurtTimes.push(now)
+      while (hurtTimes.length && now - hurtTimes[0] > 1) hurtTimes.shift()
+      if (hurtTimes.length > 8) return
+      useCombat.getState().hurt(d, _from.set(...f))
       break
     }
     case 'hit': {
+      // Another player says they hit one of our enemies: check it could really have happened
+      if (!isHost() || !msg.from) return
       const handler = enemyHitHandlers.get(msg.k as number)
-      const f = msg.f as [number, number, number]
-      handler?.(msg.d as number, new THREE.Vector3(...f), msg.kn as number, !!msg.h, msg.from!)
+      const f = vec3(msg.f)
+      const d = num(msg.d, 0, MAX_PLAYER_HIT)
+      const who = remotes.get(msg.from)
+      const enemy = hostEnemies.get(msg.k as number)
+      if (!handler || !f || d === null || !who || who.map !== 'campus' || !enemy) return
+      const now = performance.now() / 1000
+      if (now - (lastHit.get(msg.from) ?? -Infinity) < MIN_HIT_GAP) return
+      if (Math.hypot(enemy.x - who.target.x, enemy.z - who.target.z) > HIT_RANGE) return
+      lastHit.set(msg.from, now)
+      handler(Math.round(d), new THREE.Vector3(...f), clampNum(msg.kn, 0, MAX_KNOCK), msg.h === true, msg.from)
       break
     }
-    case 'ko':
-      usePlayer.getState().earnDH(msg.dh as number, msg.name as string)
+    case 'ko': {
+      const dh = num(msg.dh, 0, MAX_KO_DH)
+      if (!fromHost(msg) || dh === null) return
+      usePlayer.getState().earnDH(Math.round(dh), str(msg.name, 40))
       break
-    case 'alert':
-      useUi.getState().showAlert(msg.title as string, msg.text as string, msg.icon as string, msg.s as number)
-      if (msg.bonus) usePlayer.getState().earnDH(msg.bonus as number, msg.reason as string)
+    }
+    case 'alert': {
+      if (!fromHost(msg)) return
+      useUi.getState().showAlert(str(msg.title, 60), str(msg.text, 120), str(msg.icon, 4), clampNum(msg.s, 1, 6, 3))
+      // Wave bonus: 15 DH per wave number, so it can't be more than the wave reached allows
+      const bonus = num(msg.bonus, 0, 15 * waveSeen.wave + 15)
+      if (bonus) usePlayer.getState().earnDH(Math.round(bonus), str(msg.reason, 40))
       break
+    }
   }
 })
 
