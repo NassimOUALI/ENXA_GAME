@@ -6,8 +6,7 @@ import { AdeRoom, type AdeLayout } from './AdeRoom'
 import { MAP_METERS_PER_PIXEL, mapPixelToWorld } from './constants'
 import { InteractDoor } from './InteractDoor'
 import { tileTexture, uvsInMeters } from './textures'
-import { TravelZone } from './TravelZone'
-import { AMPHI_EXIT_MARKER, TO_CAMPUS_FROM_AMPHI } from './travel'
+import { TO_CAMPUS_FROM_AMPHI, useTravel } from './travel'
 
 // ---------------------------------------------------------------------------------------------
 // Inside the espace amphi, its own map (campus x/z, hall floor at y = 0), matching the building outside:
@@ -32,8 +31,10 @@ const WING_H = 4.4
 const ROW = { depth: 0.95, rise: 0.17 } // one row of seats
 const LANDING = 2 // m of flat floor inside the student doors, before the first step down
 const STAGE_LEN = 6 // flat floor + platform at the bottom, in front of the board
-const DOOR = { w: 1.6, h: 2.4 }
+const DOOR = { w: 1.6, h: 2.3 } // amphitheatre double doors on the hall (both leaves; they open with E)
+const WC_DOOR = { w: 1, h: 2.2 }
 const ADE_DOOR = { w: 1.1, h: 2.25 }
+const ENTRANCE = { w: 2.2, h: 2.6 } // glass entrance: open it with E to go back out
 
 type Petal = { name: string; angle: number; r0: number; r1: number; w0: number; w1: number; h0: number; h1: number }
 const PETALS: Petal[] = [
@@ -71,11 +72,6 @@ function geom(p: Petal) {
 }
 type G = ReturnType<typeof geom>
 
-// Side doors from the north-east wing onto the top landings: [petal, side]
-const SIDE_DOORS: [string, number][] = [
-  ['N', 1],
-  ['E', -1],
-]
 const WINGS = [
   { a: 'N', as: 1, b: 'E', bs: -1, r: 100 * PX }, // north-east
   { a: 'E', as: 1, b: 'S', bs: -1, r: 108 * PX }, // south-east (ADE room)
@@ -165,6 +161,14 @@ const wallBox = (w: Wall): Box => {
   return { center: [(ax + bx) / 2, w.y0 + h / 2, (az + bz) / 2], size: [len(w.a, w.b), h, 0.3], yaw: yawOf(w.a, w.b) }
 }
 const toWorld = (p: V, y: number): [number, number, number] => [p[0] + CX, y, p[1] + CZ]
+type DoorSpot = { pos: [number, number, number]; yaw: number }
+/** A door in wall a-b, `dist` from a, its leaf swinging away from the hall centre */
+function doorSpot(a: V, b: V, dist: number): DoorSpot {
+  const p = lerpV(a, b, dist / len(a, b))
+  let yaw = yawOf(a, b)
+  if (Math.sin(yaw) * p[0] + Math.cos(yaw) * p[1] < 0) yaw += Math.PI
+  return { pos: toWorld(p, 0), yaw }
+}
 
 // ---- the whole interior, in one pass ------------------------------------------------------------
 function buildLayout() {
@@ -180,6 +184,9 @@ function buildLayout() {
   const seats: { pos: [number, number, number]; yaw: number }[] = []
   const desks: THREE.BufferGeometry[] = []
   const boards: { pos: [number, number, number]; rot: number; w: number }[] = []
+  const hallDoors: DoorSpot[] = []
+  const lightStrips: Box[] = [] // glowing ceiling strips
+  const lamps: [number, number, number][] = [] // a few soft point lights
 
   for (const g of Object.values(G)) {
     const { front, back, rows0, rowCount, rowsEnd, D, P, at, ceil, wi, yaw, axis } = g
@@ -187,8 +194,22 @@ function buildLayout() {
     const fl = P(front, -1)
     const fr = P(front, 1)
     const half = len(fl, fr) / 2
-    const doorAt = g.p.name === 'E' ? [half - 0.2 - DOOR.w / 2, half + 0.2 + DOOR.w / 2] : [half]
-    walls.push(...withOpenings(fl, fr, 0, ceil(front), ceil(front), doorAt.map((dist) => ({ dist, width: DOOR.w, bottom: 0, top: DOOR.h }))))
+    const ow = DOOR.w + 0.12 // opening = leaf + frame
+    const doorAt = g.p.name === 'E' ? [half - 0.2 - ow / 2, half + 0.2 + ow / 2] : [half]
+    walls.push(...withOpenings(fl, fr, 0, ceil(front), ceil(front), doorAt.map((dist) => ({ dist, width: ow, bottom: 0, top: DOOR.h + 0.06 }))))
+    for (const dist of doorAt) hallDoors.push(doorSpot(fl, fr, dist))
+    // Light strips across the ceiling every 5 m, two soft lights over the rows, one over the stage
+    for (let s = front + 3; s < back - 1; s += 5) {
+      const c = at(s, 0)
+      lightStrips.push({ center: [c[0], ceil(s) - 0.05, c[1]], size: [0.35, 0.05, wi(s) * 2 - 2], yaw })
+    }
+    for (const f of [0.35, 0.7]) {
+      const s = front + (back - front) * f
+      const c = at(s, 0)
+      lamps.push([c[0], ceil(s) - 1.5, c[1]])
+    }
+    const st = at(back - 4, 0)
+    lamps.push([st[0], -D + 4.5, st[1]])
     // Back wall behind the stage, with the board
     walls.push({ a: P(back, 1), b: P(back, -1), y0: -D, ha: ceil(back) + D, hb: ceil(back) + D })
     const bp = at(back - 0.16, 0)
@@ -204,7 +225,6 @@ function buildLayout() {
       const t1 = P(sT + 0.6, side)
       const tc = lerpV(t0, t1, 0.5)
       doorLeaves.push({ center: [tc[0], -D + 1.15, tc[1]], size: [1.2, 2.3, 0.08], yaw: yawOf(t0, t1) })
-      if (SIDE_DOORS.some(([name, s]) => name === g.p.name && s === side)) ops.push({ dist: distAt(front + LANDING / 2), width: 1.4, bottom: 0, top: 2.3 })
       walls.push(...withOpenings(a, b, -D, ceil(front) + D, ceil(back) + D, ops))
     }
     // Sloping ceiling
@@ -266,7 +286,11 @@ function buildLayout() {
   const Se = S.P(S.front, -1)
   const Sw = S.P(S.front, 1)
   // Hall: open to the lobby on the west and to the north-east wing; the ADE room's door on the south-east
-  walls.push({ a: Ne, b: En, y0: DOOR.h + 0.3, ha: HUB_H - DOOR.h - 0.3, hb: HUB_H - DOOR.h - 0.3 })
+  // North-east wing: the bathrooms, behind a closed door
+  walls.push(...withOpenings(Ne, En, 0, HUB_H, HUB_H, [{ dist: len(Ne, En) / 2, width: WC_DOOR.w, bottom: 0, top: WC_DOOR.h }]))
+  const wcMid = lerpV(Ne, En, 0.5)
+  doorLeaves.push({ center: [wcMid[0], WC_DOOR.h / 2, wcMid[1]], size: [WC_DOOR.w, WC_DOOR.h, 0.08], yaw: yawOf(Ne, En) })
+  const wcSign = doorSpot(Ne, En, len(Ne, En) / 2)
   walls.push(...withOpenings(Es, Se, 0, HUB_H, HUB_H, [{ dist: len(Es, Se) / 2, width: ADE_DOOR.w + 0.12, bottom: 0, top: ADE_DOOR.h + 0.06 }]))
   const adeMid = lerpV(Es, Se, 0.5)
   let adeYaw = yawOf(Es, Se)
@@ -288,13 +312,17 @@ function buildLayout() {
   let la1 = angleOf(lobbyB)
   while (la1 > la0) la1 -= Math.PI * 2
   const lobbyArc = arc(LOBBY.r, la0, la1)
+  let entrance: DoorSpot = { pos: toWorld([-LOBBY.r, 0], 0), yaw: Math.PI / 2 }
   // Glass front with the entrance door due west
   for (let i = 0; i < lobbyArc.length - 1; i++) {
     const a = lobbyArc[i]
     const b = lobbyArc[i + 1]
     const mid = angleOf(lerpV(a, b, 0.5))
     const west = Math.abs(Math.abs(mid) - Math.PI) < deg(3)
-    if (west) glassWalls.push(...withOpenings(a, b, 0, LOBBY.h, LOBBY.h, [{ dist: len(a, b) / 2, width: 2.4, bottom: 0, top: 2.7 }]))
+    if (west) {
+      glassWalls.push(...withOpenings(a, b, 0, LOBBY.h, LOBBY.h, [{ dist: len(a, b) / 2, width: ENTRANCE.w + 0.12, bottom: 0, top: ENTRANCE.h + 0.06 }]))
+      entrance = doorSpot(a, b, len(a, b) / 2)
+    }
     else glassWalls.push({ a, b, y0: 0, ha: LOBBY.h, hb: LOBBY.h })
   }
   ceilings.push(flat([Nw, ...lobbyArc, Sw], LOBBY.h))
@@ -347,6 +375,7 @@ function buildLayout() {
     lowTable: { pos: toWorld(center, 0), yaw: mid },
     lights: [toWorld([Math.cos(mid) * 13, Math.sin(mid) * 13], WING_H - 0.03), toWorld([Math.cos(mid) * 21, Math.sin(mid) * 21], WING_H - 0.03)],
   }
+  lamps.push([0, HUB_H - 2, 0], [-LOBBY.r * 0.6, LOBBY.h - 1, 0], [Math.cos(mid) * 17, WING_H - 1, Math.sin(mid) * 17])
 
   return {
     walls,
@@ -363,6 +392,11 @@ function buildLayout() {
     boards,
     ade,
     adeDoor: { pos: toWorld(adeMid, 0), yaw: adeYaw },
+    hallDoors,
+    wcSign,
+    entrance,
+    lightStrips,
+    lamps: lamps.map(([x, y, z]) => [x + CX, y, z + CZ] as [number, number, number]),
     deepest: Math.max(N.D, E.D, S.D),
   }
 }
@@ -390,9 +424,11 @@ export function Amphi() {
     const floorTex = tileTexture({ meters: 1.2, tiles: 2, base: '#cfc8bb', grout: '#b8b0a2', variation: 0.05 })
     const wood = tileTexture({ meters: 0.9, tiles: 1, base: '#9a6a43', grout: '#7d5332', variation: 0.08 })
     const mats = {
-      wall: new THREE.MeshStandardMaterial({ color: '#efece6', roughness: 0.9, side: THREE.DoubleSide }),
+      wall: new THREE.MeshStandardMaterial({ color: '#f2efe9', roughness: 0.9, emissive: '#fffaf2', emissiveIntensity: 0.08, side: THREE.DoubleSide }),
       ceiling: new THREE.MeshStandardMaterial({ color: '#f6f4ef', roughness: 1, emissive: '#ffffff', emissiveIntensity: 0.18, side: THREE.DoubleSide }),
-      glass: new THREE.MeshStandardMaterial({ color: '#cfe4ee', roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.35, side: THREE.DoubleSide }),
+      // frosted: daylight comes through, the empty outside doesn't show
+      glass: new THREE.MeshStandardMaterial({ color: '#e4eef2', roughness: 0.35, emissive: '#eef6fa', emissiveIntensity: 0.55, side: THREE.DoubleSide }),
+      strip: new THREE.MeshBasicMaterial({ color: '#fffdf4' }),
       floor: new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.6, side: THREE.DoubleSide }),
       tier: new THREE.MeshStandardMaterial({ map: wood, roughness: 0.75 }),
       step: new THREE.MeshStandardMaterial({ color: '#b9b2a6', roughness: 0.8 }),
@@ -414,6 +450,7 @@ export function Amphi() {
       ceilings: merge(L.ceilings),
       solids: merge(L.solids.map(box)),
       doors: merge(L.doorLeaves.map(box)),
+      strips: merge(L.lightStrips.map(box)),
       tiers,
       steps: merge(L.aisleSteps),
       desks: merge(L.desks),
@@ -443,10 +480,16 @@ export function Amphi() {
   return (
     <>
       <color attach="background" args={['#dfe8ef']} />
-      <ambientLight intensity={0.4} />
-      <hemisphereLight args={['#fffaf0', '#a39d92', 0.9]} />
-      <directionalLight position={[CX + 30, 60, CZ + 20]} intensity={1} />
-      <directionalLight position={[CX - 40, 25, CZ - 30]} intensity={0.45} color="#e8eefc" />
+      {/* No shadows: soft sky light, two directional lights so walls facing different ways get
+          different shades, and a few warm room lights under the ceiling strips */}
+      <ambientLight intensity={0.35} />
+      <hemisphereLight args={['#fffaf0', '#b8ad9c', 1.05]} />
+      <directionalLight position={[CX + 30, 60, CZ + 20]} intensity={0.9} />
+      <directionalLight position={[CX - 40, 25, CZ - 30]} intensity={0.4} color="#e8eefc" />
+      {L.lamps.map((p, i) => (
+        <pointLight key={i} position={p} intensity={45} distance={26} decay={1.6} color="#fff3df" />
+      ))}
+      {scene.strips && <mesh geometry={scene.strips} material={mats.strip} />}
 
       {scene.floors && <mesh geometry={scene.floors} material={mats.floor} />}
       {scene.walls && <mesh geometry={scene.walls} material={mats.wall} />}
@@ -477,6 +520,12 @@ export function Amphi() {
 
       <AdeRoom layout={L.ade} />
       <InteractDoor position={L.adeDoor.pos} yaw={L.adeDoor.yaw} width={ADE_DOOR.w} height={ADE_DOOR.h} />
+      {L.hallDoors.map((d, i) => (
+        <InteractDoor key={i} position={d.pos} yaw={d.yaw} width={DOOR.w} height={DOOR.h} color="#7a3b22" frameColor="#3a3f43" double />
+      ))}
+      <WcSign spot={L.wcSign} />
+      {/* Glass entrance: opening it takes you back out to the campus */}
+      <InteractDoor position={L.entrance.pos} yaw={L.entrance.yaw} width={ENTRANCE.w} height={ENTRANCE.h} glass frameColor="#3a3f43" onOpen={() => useTravel.getState().travel(TO_CAMPUS_FROM_AMPHI)} />
 
       <RigidBody type="fixed" colliders={false}>
         {/* safety net under the deepest stage */}
@@ -494,7 +543,33 @@ export function Amphi() {
         {scene.tiers && <mesh geometry={scene.tiers} visible={false} />}
       </RigidBody>
 
-      <TravelZone position={AMPHI_EXIT_MARKER} to={TO_CAMPUS_FROM_AMPHI} />
     </>
+  )
+}
+
+/** Blue WC plate on the hall side of the bathroom door */
+function WcSign({ spot }: { spot: { pos: [number, number, number]; yaw: number } }) {
+  const tex = useMemo(() => {
+    const c = document.createElement('canvas')
+    c.width = 128
+    c.height = 128
+    const ctx = c.getContext('2d')!
+    ctx.fillStyle = '#1f5fa8'
+    ctx.fillRect(0, 0, 128, 128)
+    ctx.fillStyle = '#ffffff'
+    ctx.font = 'bold 56px sans-serif'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText('WC', 64, 68)
+    const t = new THREE.CanvasTexture(c)
+    t.colorSpace = THREE.SRGBColorSpace
+    return t
+  }, [])
+  // leaf swings toward +z (into the wing): the hall side is -z
+  return (
+    <mesh position={[spot.pos[0] - Math.sin(spot.yaw) * 0.03, WC_DOOR.h + 0.35, spot.pos[2] - Math.cos(spot.yaw) * 0.03]} rotation-y={spot.yaw + Math.PI}>
+      <planeGeometry args={[0.35, 0.35]} />
+      <meshBasicMaterial map={tex} />
+    </mesh>
   )
 }

@@ -15,20 +15,30 @@ type Props = {
   color?: string
   frameColor?: string
   reach?: number // how close the player must be (m)
+  glass?: boolean // frosted glass leaf
+  double?: boolean // two leaves meeting in the middle
+  onOpen?: () => void // called when the player opens it (e.g. leave the map)
 }
 
 const _local = new THREE.Vector3()
 
-export function InteractDoor({ position, yaw, width = 1.1, height = 2.25, color = '#6e1f22', frameColor = '#5a1a1c', reach = 2.2 }: Props) {
+export function InteractDoor({ position, yaw, width = 1.1, height = 2.25, color = '#6e1f22', frameColor = '#5a1a1c', reach = 2.2, glass = false, double = false, onOpen }: Props) {
+  const onOpenRef = useRef(onOpen)
+  onOpenRef.current = onOpen
   const [open, setOpen] = useState(false)
   const [near, setNear] = useState(false)
   const nearRef = useRef(false)
   const hinge = useRef<THREE.Group>(null)
+  const hinge2 = useRef<THREE.Group>(null)
   const root = useRef<THREE.Group>(null)
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.code === 'KeyE' && !e.repeat && nearRef.current) setOpen((o) => !o)
+      if (e.code !== 'KeyE' || e.repeat || !nearRef.current) return
+      setOpen((o) => {
+        if (!o) onOpenRef.current?.()
+        return !o
+      })
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -45,6 +55,7 @@ export function InteractDoor({ position, yaw, width = 1.1, height = 2.25, color 
     }
     const target = open ? -Math.PI * 0.55 : 0
     hinge.current.rotation.y = THREE.MathUtils.damp(hinge.current.rotation.y, target, 8, dt)
+    if (hinge2.current) hinge2.current.rotation.y = -hinge.current.rotation.y
   })
 
   const t = 0.06 // frame size
@@ -63,19 +74,15 @@ export function InteractDoor({ position, yaw, width = 1.1, height = 2.25, color 
         <boxGeometry args={[width + t * 2, t, 0.2]} />
         <meshStandardMaterial color={frameColor} roughness={0.6} />
       </mesh>
-      {/* Leaf on a hinge at the left jamb */}
+      {/* Leaf on a hinge at the left jamb (and a mirrored one at the right jamb for a double door) */}
       <group ref={hinge} position={[-width / 2, 0, 0]}>
-        <mesh position={[width / 2, height / 2, 0]}>
-          <boxGeometry args={[width - 0.02, height - 0.02, 0.05]} />
-          <meshStandardMaterial color={color} roughness={0.55} />
-        </mesh>
-        {[1, -1].map((side) => (
-          <mesh key={side} position={[width - 0.12, 1.02, side * 0.05]}>
-            <boxGeometry args={[0.12, 0.025, 0.03]} />
-            <meshStandardMaterial color="#c9ccd0" metalness={0.8} roughness={0.3} />
-          </mesh>
-        ))}
+        <Leaf w={double ? width / 2 : width} height={height} glass={glass} color={color} dir={1} />
       </group>
+      {double && (
+        <group ref={hinge2} position={[width / 2, 0, 0]}>
+          <Leaf w={width / 2} height={height} glass={glass} color={color} dir={-1} />
+        </group>
+      )}
       {!open && (
         <RigidBody type="fixed" colliders={false}>
           <CuboidCollider args={[width / 2, height / 2, 0.06]} position={[0, height / 2, 0]} friction={0} />
@@ -90,5 +97,23 @@ export function InteractDoor({ position, yaw, width = 1.1, height = 2.25, color 
         </Html>
       )}
     </group>
+  )
+}
+
+/** One door leaf hanging from its hinge at x = 0, extending toward dir (+1 right, -1 left) */
+function Leaf({ w, height, glass, color, dir }: { w: number; height: number; glass: boolean; color: string; dir: number }) {
+  return (
+    <>
+      <mesh position={[(dir * w) / 2, height / 2, 0]}>
+        <boxGeometry args={[w - 0.02, height - 0.02, 0.05]} />
+        {glass ? <meshStandardMaterial color="#e4eef2" roughness={0.35} emissive="#eef6fa" emissiveIntensity={0.55} /> : <meshStandardMaterial color={color} roughness={0.55} />}
+      </mesh>
+      {[1, -1].map((side) => (
+        <mesh key={side} position={[dir * (w - 0.12), 1.02, side * 0.05]}>
+          <boxGeometry args={[0.12, 0.025, 0.03]} />
+          <meshStandardMaterial color="#c9ccd0" metalness={0.8} roughness={0.3} />
+        </mesh>
+      ))}
+    </>
   )
 }
