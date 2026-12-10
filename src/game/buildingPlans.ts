@@ -23,6 +23,10 @@ const fRect = (hu: number, hv: number): Px[] => [fToPx(-hu, hv), fToPx(hu, hv), 
 
 /** Gallery (walkway round the atrium) width, pixels (3 m) */
 const GALLERY = 11
+/** Passages through H's ring and the H-F link: as wide as a double door (2 m), pixels */
+const PASSAGE = 7.3
+/** H's centre line (x): the passages to F and to the stair wing, and the H-F link, sit on it */
+const H_MID = 238
 
 export type Corridor = {
   /** A point on the corridor's centre line inside the atrium, and the direction it runs out */
@@ -55,27 +59,27 @@ export const PLANS: BuildingPlan[] = [
     id: 'H',
     floors: 3,
     outer: rect(146, 345, 330, 500),
-    atrium: rect(186, 385, 290, 460),
-    gallery: rect(186 - GALLERY, 385 - GALLERY, 290 + GALLERY, 460 + GALLERY),
+    atrium: rect(195, 394, 281, 451),
+    gallery: rect(195 - GALLERY, 394 - GALLERY, 281 + GALLERY, 451 + GALLERY),
     lantern: true,
     // 6 classes round the gallery: 1 and 2 either side of the passage to F (a door on the gallery
-    // and one inside the passage), 3 and 4 down the long sides (a door at each end), 5 and 6
-    // either side of the passage to the stair wing
+    // and a second one at the link end of the passage), 3 and 4 down the long sides (a door at
+    // each end), 5 and 6 either side of the passage to the stair wing
     doors: [
-      { at: [184, 374], inward: [0, 1] },
-      { at: [197.5, 361], inward: [1, 0] },
-      { at: [264, 374], inward: [0, 1] },
-      { at: [212.5, 361], inward: [-1, 0] },
-      { at: [175, 384], inward: [1, 0] },
-      { at: [175, 461], inward: [1, 0] },
-      { at: [301, 384], inward: [-1, 0] },
-      { at: [301, 461], inward: [-1, 0] },
-      { at: [199, 471], inward: [0, -1] },
-      { at: [276, 471], inward: [0, -1] },
+      { at: [205, 383], inward: [0, 1] }, // 1
+      { at: [H_MID - PASSAGE / 2, 352], inward: [1, 0] }, // 1, in the passage by the link
+      { at: [271, 383], inward: [0, 1] }, // 2
+      { at: [H_MID + PASSAGE / 2, 352], inward: [-1, 0] }, // 2, in the passage by the link
+      { at: [184, 390], inward: [1, 0] }, // 3
+      { at: [184, 455], inward: [1, 0] }, // 3
+      { at: [292, 390], inward: [-1, 0] }, // 4
+      { at: [292, 455], inward: [-1, 0] }, // 4
+      { at: [210, 462], inward: [0, -1] }, // 5
+      { at: [266, 462], inward: [0, -1] }, // 6
     ],
     corridors: [
-      { at: [205, 420], dir: [0, -1], width: 15, open: [0, 1, 2] }, // north, to the H-F link
-      { at: [237.5, 420], dir: [0, 1], width: 15, open: [0, 1, 2] }, // south, to the stair wing
+      { at: [H_MID, 420], dir: [0, -1], width: PASSAGE, open: [0, 1, 2] }, // north, to the H-F link
+      { at: [H_MID, 420], dir: [0, 1], width: PASSAGE, open: [0, 1, 2] }, // south, to the stair wing
     ],
   },
   {
@@ -87,7 +91,7 @@ export const PLANS: BuildingPlan[] = [
     corridors: [
       { at: F_CENTRE, dir: [R, R], width: 22, open: [] }, // to the glass entrance
       { at: [205, 176], dir: [1, 0], width: 15, open: [0, 1, 2, 3] }, // east, to the F-K link
-      { at: [205, 184.5], dir: [0, 1], width: 15, open: [0, 1, 2, 3] }, // south, to the H-F link
+      { at: [H_MID, 190], dir: [0, 1], width: PASSAGE, open: [0, 1, 2, 3] }, // south, to the H-F link
     ],
   },
   {
@@ -107,7 +111,8 @@ export const PLANS: BuildingPlan[] = [
 
 // Links between the buildings: glazed halls on every floor (R+3 too, to reach F's top floor)
 export const LINKS = [
-  { id: 'H-F', floors: 4, footprint: rect(165, 262, 245, 349) },
+  // Thin (4.4 m), centred on H; its north end follows F's diagonal wall (x - y = -35.4)
+  { id: 'H-F', floors: 4, footprint: [[H_MID - 8, H_MID - 8 + 35.4], [H_MID + 8, H_MID + 8 + 35.4], [H_MID + 8, 345], [H_MID - 8, 345]] as Px[] },
   { id: 'F-K', floors: 4, footprint: rect(284, 150, 367, 210) },
 ]
 
@@ -129,8 +134,13 @@ const wing = (id: string, floors: number, x1: number, y1: number, x2: number, y2
 export const STAIR_WINGS: StairWing[] = [
   wing('H', 3, 210, 500, 265, 540, 'y', 14.5), // red glass stairs on H's south side
   wing('K', 3, 535, 160, 600, 195, 'x', 40), // red glass stairs east of K (cafeteria side); doors on its long sides
-  wing('H-F link', 4, 146, 292, 165, 332, 'y', 14.5), // on the link's outer (west) side
+  wing('H-F link', 4, H_MID - 27, 292, H_MID - 8, 332, 'y', 14.5), // on the link's outer (west) side
   wing('F-K link', 4, 315, 128, 350, 150, 'x', 14.5), // on the link's outer (north) side
+]
+
+/** Elevator shafts standing outside a link, and the wall of the link their doors open in */
+export const ELEVATORS = [
+  { id: 'H-F', floors: 4, footprint: rect(H_MID + 8, 299, H_MID + 16, 309), door: [[H_MID + 8, 299], [H_MID + 8, 309]] as [Px, Px], facing: [-1, 0] as Px },
 ]
 
 /** F's T staircase in the atrium, along the mirror line: stem from the entrance side, then two arms. */

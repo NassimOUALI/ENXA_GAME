@@ -2,7 +2,7 @@ import { CuboidCollider, RigidBody } from '@react-three/rapier'
 import { useMemo } from 'react'
 import * as THREE from 'three'
 import { Amphitheatre } from './Amphitheatre'
-import { F_ENTRANCE, F_FOOTPRINT, LINKS, STAIR_WINGS } from './buildingPlans'
+import { ELEVATORS, F_ENTRANCE, F_FOOTPRINT, LINKS, STAIR_WINGS } from './buildingPlans'
 import { CURB_HEIGHT, mapPixelToWorld } from './constants'
 import { toShape, type Px } from './Ground'
 import { facadeTexture, sideUVsByHeight, type FacadeStyle } from './textures'
@@ -60,6 +60,7 @@ const BUILDINGS: Building[] = [
     doors: [{ at: [567, 160], facing: 'north' }, { at: [567, 195], facing: 'south' }],
   },
   { name: 'H-F link', footprint: LINKS[0].footprint, floors: LINKS[0].floors, facade: 'glass', fascia: 'red' },
+  ...ELEVATORS.map((e): Building => ({ name: `${e.id} elevator`, footprint: e.footprint, floors: e.floors, facade: 'plain', fascia: 'grey' })),
   // U-stair wings on the links' outer sides
   ...STAIR_WINGS.filter((w) => w.id.includes('link')).map((w): Building => ({ name: `${w.id} stairs`, footprint: w.footprint, floors: w.floors, facade: 'louvers', fascia: 'grey' })),
   {

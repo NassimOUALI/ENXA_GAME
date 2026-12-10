@@ -3,7 +3,7 @@ import { useMemo } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import {
-  F_ATRIUM, F_ENTRANCE, F_STAIRS, FLOOR_H, fToPx, LINKS, PLANS, STAIR_WINGS, type BuildingPlan, type StairWing,
+  ELEVATORS, F_ATRIUM, F_ENTRANCE, F_STAIRS, FLOOR_H, fToPx, LINKS, PLANS, STAIR_WINGS, type BuildingPlan, type StairWing,
 } from './buildingPlans'
 import { MAP_METERS_PER_PIXEL, mapPixelToWorld } from './constants'
 import { toShape, type Px } from './Ground'
@@ -246,10 +246,12 @@ function buildLayout() {
     grounds.push(link.footprint)
     for (let k = 0; k < link.floors; k++) {
       const y0 = k * FLOOR_H
+      // Glazed along the long sides; solid where an elevator door opens into the link
+      const lifts = ELEVATORS.filter((e) => e.id === link.id && k < e.floors).map((e) => e.door)
+      for (const [p, q] of lifts) walls.push({ a: p, b: q, y0, h: CLEAR })
       edges(link.footprint).forEach(([a, b]) => {
-        const along = Math.abs(b[0] - a[0]) > Math.abs(b[1] - a[1]) ? 'x' : 'y'
-        const glass = link.id === 'H-F' ? along === 'y' : along === 'x'
-        for (const [p, q] of cut(a, b, openEnds[k])) walls.push({ a: p, b: q, y0, h: CLEAR, glass })
+        const glass = link.id === 'H-F' ? Math.abs(b[0] - a[0]) < 0.01 : Math.abs(b[1] - a[1]) < 0.01
+        for (const [p, q] of cut(a, b, [...openEnds[k], ...lifts])) walls.push({ a: p, b: q, y0, h: CLEAR, glass })
       })
       slabs.push({ outer: link.footprint, top: (k + 1) * FLOOR_H })
       const [x, z] = W(centroid(link.footprint))
@@ -621,6 +623,33 @@ function ExitDoor({ at, facing, frame, glass }: { at: Px; facing: number; frame:
   )
 }
 
+/** Closed elevator doors: two brushed-steel leaves in a dark frame, a call button beside them */
+function ElevatorDoor({ door, facing, y, steel, frame }: { door: [Px, Px]; facing: Px; y: number; steel: THREE.Material; frame: THREE.Material }) {
+  const [x, z] = W(lerp(door[0], door[1], 0.5))
+  const yaw = Math.atan2(facing[0], facing[1]) // local +z faces into the link
+  return (
+    <group position={[x, y, z]} rotation-y={yaw}>
+      <group position-z={WALL_T / 2 + 0.01}>
+        <mesh position={[0, 1.15, 0.03]} material={frame}>
+          <boxGeometry args={[1.35, 2.3, 0.04]} />
+        </mesh>
+        {[-0.29, 0.29].map((dx) => (
+          <mesh key={dx} position={[dx, 1.07, 0.06]} material={steel}>
+            <boxGeometry args={[0.56, 2.1, 0.03]} />
+          </mesh>
+        ))}
+        <mesh position={[0.95, 1.1, 0.04]} material={steel}>
+          <boxGeometry args={[0.12, 0.22, 0.03]} />
+        </mesh>
+        <mesh position={[0.95, 1.12, 0.06]}>
+          <circleGeometry args={[0.025, 12]} />
+          <meshBasicMaterial color="#ffb52e" toneMapped={false} />
+        </mesh>
+      </group>
+    </group>
+  )
+}
+
 export function Buildings() {
   const { layout, geo, colliders, mat } = useScene()
   if (import.meta.env.DEV) (window as unknown as { __bld: unknown }).__bld = { walls: layout.walls.length, doors: layout.doors.length, slabs: layout.slabs.length, ramps: layout.ramps.length, white: geo.white?.attributes.position.count, firstWalls: layout.walls.slice(0, 6) }
@@ -666,6 +695,7 @@ export function Buildings() {
       <mesh geometry={geo.grilles} material={mat.grille} />
 
       <AtriumGuard />
+      {ELEVATORS.flatMap((e) => Array.from({ length: e.floors }, (_, k) => <ElevatorDoor key={`${e.id}${k}`} door={e.door} facing={e.facing} y={k * FLOOR_H} steel={mat.steel} frame={mat.frame} />))}
       {EXIT_DOORS.map((d, i) => (
         <ExitDoor key={i} at={d.at} facing={d.facing} frame={mat.frame} glass={mat.glass} />
       ))}
