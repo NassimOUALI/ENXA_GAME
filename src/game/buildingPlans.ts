@@ -100,6 +100,7 @@ export const PLANS: BuildingPlan[] = [
     gallery: fRect(F_ATRIUM.hu + GALLERY, F_ATRIUM.hv + GALLERY),
     corridors: [
       { at: F_CENTRE, dir: [R, R], width: 22, open: [] }, // to the glass entrance
+      { at: F_CENTRE, dir: [-R, -R], width: PASSAGE, open: [] }, // to the north-west porch entrance
       { at: [205, F_K_MID], dir: [1, 0], width: PASSAGE, open: [0, 1, 2, 3] }, // east, to the F-K link
       { at: [H_MID, 180], dir: [0, 1], width: PASSAGE, open: [0, 1, 2, 3] }, // south, to the H-F link
     ],

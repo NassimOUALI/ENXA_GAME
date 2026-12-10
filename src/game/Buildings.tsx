@@ -578,6 +578,7 @@ const EXIT_DOORS: { at: Px; facing: number }[] = [
   { at: [265, 510], facing: -Math.PI / 2 }, // H wing, east door
   { at: [(F_ENTRANCE[0][0] + F_ENTRANCE[1][0]) / 2, (F_ENTRANCE[0][1] + F_ENTRANCE[1][1]) / 2], facing: (5 * Math.PI) / 4 }, // F glass entrance
   { at: [567, 195], facing: Math.PI }, // K wing, south door
+  { at: fToPx(-81.5, 0), facing: Math.PI / 4 }, // F north-west porch entrance
 ]
 
 let exitSignTexture: THREE.CanvasTexture | null = null
