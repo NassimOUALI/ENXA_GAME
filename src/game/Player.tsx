@@ -330,12 +330,17 @@ export function Player() {
     const p = rb.translation()
     const knockedOut = useCombat.getState().hp <= 0
     if (knockedOut) useCombat.getState().reset()
-    const respawning = p.y < -20 || knockedOut
+    let respawning = p.y < -20 || knockedOut
     let spawn = travel.arrival?.position ?? PLAYER_SPAWN
-    // PvP: the server gives the K.O. to whoever hit us last; on the campus, come back far from the others
+    // PvP: the server gives the K.O. to whoever hit us last; come back on the campus, far from the others
     if (respawning && isPvp()) {
       const away = pvpKnockedOut()
       if (travel.map === 'campus') spawn = away
+      else {
+        // knocked out inside a building: out to the campus behind the loading screen
+        useTravel.getState().travel({ map: 'campus', title: 'Campus ENSA', position: away, yaw: 0 })
+        respawning = false
+      }
     }
     if (respawning) {
       rb.setTranslation({ x: spawn[0], y: spawn[1], z: spawn[2] }, true)
