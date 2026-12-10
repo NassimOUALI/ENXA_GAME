@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import type { CharacterAction as EnemySnapshotAction } from './character/characters'
 import { useEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
-import { CURB_HEIGHT, mapPixelToWorld } from './constants'
+import { CURB_HEIGHT, mapPixelToWorld, SPAWN_POINTS } from './constants'
 import { Enemy, ENEMY_TYPES, type EnemyKind } from './Enemy'
 import { sfx } from './fx'
 import { playerPosition } from './Player'
@@ -22,20 +22,6 @@ const BREAK = 10 // s between waves
 const MIN_SPAWN_DISTANCE = 12 // m: enemies never appear right next to the student
 const MAX_ALIVE = 9 // at most this many on the field at once; the rest join as others fall
 
-/** Where enemies appear (map pixels): open ground round the courtyard and the gate */
-const SPAWN_POINTS: [number, number][] = [
-  [470, 400],
-  [420, 330],
-  [330, 420],
-  [470, 450],
-  [482, 760],
-  [600, 780],
-  [430, 702],
-  [250, 585],
-  [140, 500],
-  [580, 112],
-  [670, 160],
-]
 
 /** Cost of one enemy of each level in a wave's budget */
 const COST: Record<EnemyKind, number> = { graded: 1, delegate: 2, monitor: 4, assistant: 7, head: 12 }
@@ -85,10 +71,13 @@ function pickSpawn(): [number, number, number] {
 
 /**
  * Runs the waves on the campus. Leaving the campus and coming back starts again at wave 1.
- * Co-op: only the host runs them; the others see the host's enemies as ghosts (GhostEnemy).
+ * Co-op: only the host runs them (none in PvP rooms); the others see the host's enemies as ghosts (GhostEnemy).
  */
 export function Waves() {
   const amHost = useNet((s) => s.status !== 'online' || s.id === s.host)
+  // PvP rooms: the students fight each other, no waves
+  const pvp = useNet((s) => s.status === 'online' && s.mode === 'pvp')
+  if (pvp) return null
   return amHost ? <HostWaves /> : <ClientWaves />
 }
 

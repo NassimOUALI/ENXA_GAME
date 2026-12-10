@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { cleanName, LINK_ROOM, NAME_MAX, saveName, savedName, useMenu } from '../game/menu'
-import { connect, disconnect, makeRoomCode, MAX_PLAYERS, useNet } from '../game/net'
+import { connect, disconnect, makeRoomCode, MAX_PLAYERS, useNet, type RoomMode } from '../game/net'
 import './panels.css'
 
-/** The start menu: your name, then solo or co-op (create a room, or join one with its code). */
+/** The start menu: your name, then solo or multiplayer (create a co-op or PvP room, or join one with its code). */
 export function Menu() {
   const open = useMenu((s) => s.open)
   const status = useNet((s) => s.status)
@@ -42,7 +42,7 @@ export function Menu() {
     saveName(clean)
     useMenu.setState({ open: false, mode: 'solo' })
   }
-  const join = (room: string) => {
+  const join = (room: string, mode: RoomMode = 'coop') => {
     if (!clean) return setError('Choisis un pseudo pour jouer à plusieurs.')
     saveName(clean)
     setError(null)
@@ -50,7 +50,7 @@ export function Menu() {
     const url = new URL(location.href)
     url.searchParams.set('room', room)
     history.replaceState(null, '', url)
-    connect(room, clean)
+    connect(room, clean, mode)
   }
 
   return (
@@ -88,9 +88,12 @@ export function Menu() {
         ) : (
           <>
             <div className="menu-section">
-              <div className="menu-sub">Coop · 2 à {MAX_PLAYERS} joueurs</div>
-              <button className="menu-btn primary wide" disabled={waiting} onClick={() => join(makeRoomCode())}>
-                Créer une partie
+              <div className="menu-sub">2 à {MAX_PLAYERS} joueurs</div>
+              <button className="menu-btn primary wide" disabled={waiting} onClick={() => join(makeRoomCode(), 'coop')}>
+                Créer une partie coop
+              </button>
+              <button className="menu-btn wide" style={{ marginTop: 8 }} disabled={waiting} onClick={() => join(makeRoomCode(), 'pvp')}>
+                Créer une partie PvP
               </button>
             </div>
             <div className="menu-or">ou</div>
@@ -132,6 +135,7 @@ export function RoomBadge() {
   const players = useNet((s) => s.players)
   const host = useNet((s) => s.host)
   const id = useNet((s) => s.id)
+  const mode = useNet((s) => s.mode)
   const [copied, setCopied] = useState(false)
   if (!room || status === 'off') return null
   const others = Object.entries(players)
@@ -146,7 +150,9 @@ export function RoomBadge() {
   return (
     <div className="room-badge glass">
       <div className="room-head">
-        <span className="room-code">Salle {room}</span>
+        <span className="room-code">
+          {mode === 'pvp' ? 'PvP' : 'Coop'} · {room}
+        </span>
         <span className="room-count">{status === 'online' ? `${others.length + 1}/${MAX_PLAYERS}` : 'reconnexion…'}</span>
         <button className="room-copy" onClick={copy}>
           {copied ? 'Lien copié' : 'Inviter'}

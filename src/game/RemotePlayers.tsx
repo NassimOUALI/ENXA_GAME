@@ -1,15 +1,19 @@
 import { Html } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { Character } from './character/Character'
 import type { CharacterAction, CharacterId } from './character/characters'
 import { weaponModel } from './character/weapons'
-import { remotes, useNet } from './net'
+import { targets, type Target } from './combat'
+import { hitStop, popup, sfx, shake } from './fx'
+import { isPvp, remotes, send, useNet } from './net'
+import { pvpDamage, shielded } from './pvp'
 import { useTravel } from './travel'
 
 const LOOK_IDS: CharacterId[] = ['student-2', 'student-3', 'student-4']
 const FOOT = 0.9 // the sent position is the capsule centre; the character's feet are this far below
+const MAX_HP = 100
 
 /** The other co-op players, drawn where they last said they were, on the same map as you. */
 export function RemotePlayers() {
@@ -29,13 +33,41 @@ function RemotePlayer({ id, name, look }: { id: string; name: string; look: Char
   const actionId = useRef(0)
   const weapon = useRef<string | null>(null)
   const heldHolder = useMemo(() => new THREE.Group(), [])
+  const flashAt = useRef(-Infinity)
+  const bar = useRef<THREE.Group>(null)
+  const fill = useRef<THREE.Mesh>(null)
 
-  useFrame((_, delta) => {
+  // PvP: this player can be hit like an enemy. The hit is felt here at once and sent to them; their
+  // game applies it (and the server checks it on the way).
+  const target = useMemo<Target>(
+    () => ({
+      position: new THREE.Vector3(),
+      hit: (raw, from, knock, heavy) => {
+        const r = remotes.get(id)
+        if (!r || r.shielded || r.hp <= 0 || shielded()) return
+        const damage = pvpDamage(raw)
+        const ko = damage >= r.hp
+        flashAt.current = performance.now() / 1000
+        popup(target.position, ko ? 'K.O.' : String(damage), ko ? 'ko' : heavy ? 'heavy' : 'hit')
+        sfx(ko ? 'ko' : heavy ? 'heavy' : 'hit')
+        hitStop(ko ? 0.14 : heavy ? 0.1 : 0.06)
+        shake(ko ? 0.4 : heavy ? 0.3 : 0.12)
+        send({ t: 'pvp', to: id, d: damage, f: [from.x, from.y, from.z], kn: knock, h: heavy })
+      },
+    }),
+    [id],
+  )
+  useEffect(() => () => void targets.delete(target), [target])
+
+  useFrame(({ camera }, delta) => {
     const r = remotes.get(id)
     const g = group.current
     if (!g) return
     const here = !!r && r.map === useTravel.getState().map
     g.visible = here
+    // Hittable only in a PvP room, on the same map, and not while protected after a respawn
+    if (!r || !here || !isPvp() || r.shielded || r.hp <= 0) targets.delete(target)
+    else targets.add(target)
     if (!r || !here) return
     // Glide toward the last known pose (updates arrive ~15 times a second)
     const p = r.pos
@@ -55,6 +87,9 @@ function RemotePlayer({ id, name, look }: { id: string; name: string; look: Char
     }
     g.position.set(r.pos.x, r.pos.y - FOOT, r.pos.z)
     g.rotation.y = r.yaw
+    target.position.set(r.pos.x, r.pos.y, r.pos.z)
+    // Blinks while protected after a respawn
+    if (r.shielded) g.visible = Math.floor(performance.now() / 120) % 2 === 0
     action.current = r.action
     actionId.current = r.actionId
     if (weapon.current !== r.weapon) {
@@ -62,14 +97,33 @@ function RemotePlayer({ id, name, look }: { id: string; name: string; look: Char
       heldHolder.clear()
       if (r.weapon) heldHolder.add(weaponModel(r.weapon))
     }
+    // PvP: their health over their head, once hurt
+    if (bar.current && fill.current) {
+      bar.current.visible = isPvp() && r.hp > 0 && r.hp < MAX_HP
+      // face the camera: undo the body's turn, then take the camera's rotation
+      bar.current.quaternion.copy(g.quaternion).invert().multiply(camera.quaternion)
+      const f = Math.max(0, Math.min(1, r.hp / MAX_HP))
+      fill.current.scale.x = Math.max(0.001, f)
+      fill.current.position.x = -(1 - f) * 0.4
+    }
   })
 
   return (
     <group ref={group} visible={false}>
-      <Character id={look} action={action} actionId={actionId} held={heldHolder} />
+      <Character id={look} action={action} actionId={actionId} held={heldHolder} flashAt={flashAt} />
       <Html position={[0, 2.15, 0]} center zIndexRange={[4, 0]}>
         <div className="name-tag">{name}</div>
       </Html>
+      <group ref={bar} position-y={1.95} visible={false}>
+        <mesh>
+          <planeGeometry args={[0.84, 0.1]} />
+          <meshBasicMaterial color="#1a1a1a" depthTest={false} transparent opacity={0.7} />
+        </mesh>
+        <mesh position-z={0.001} ref={fill}>
+          <planeGeometry args={[0.8, 0.07]} />
+          <meshBasicMaterial color="#ff453a" depthTest={false} transparent />
+        </mesh>
+      </group>
     </group>
   )
 }
