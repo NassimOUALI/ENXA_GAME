@@ -20,16 +20,16 @@ import { useUi } from './ui'
 const W = (px: number, py: number) => mapPixelToWorld(px, py)
 const Y = CURB_HEIGHT
 
-const SHOP = { x1: 535, x2: 563, y1: 124, y2: 184 } // cafeteria block of K (pixels, built in CampusBuildings); its east wall is the shop front
-const TERRACE = { x1: 563, x2: 603, y1: 122, y2: 184, height: 3.4 } // covered terrace in front (east) of the shop
+const SHOP = { x1: 535, x2: 563, y1: 141.8, y2: 184 } // cafeteria block of K (pixels, built in CampusBuildings); its east wall is the shop front
+const TERRACE = { x1: 563, x2: 603, y1: 141.8, y2: 184, height: 3.4 } // covered terrace in front (east) of the shop
 // Red-framed glass stair towers: attach point = middle of the wall (pixels), facing = which way the glass looks
 const STAIR_TOWERS: { px: [number, number]; facing: 'east' | 'south'; width: number; depth: number; height: number }[] = [
   { px: [600, 201], facing: 'east', width: 6, depth: 1.9, height: 12.4 }, // the wing east of K (wing = rect 535,184 - 600,219)
   { px: [222, 540], facing: 'south', width: 6, depth: 1.3, height: 12.4 }, // H, facing the Médiathèque
 ]
 const PERGOLA = { x1: 580, y1: 94, x2: 616, y2: 119, height: 2.7 }
-const DOOR = { py: 157, width: 2.2, height: 2.6 } // south part of the shop front (left of the sign, as in the photo)
-const SIGN_PY = 144
+const DOOR = { py: 161, width: 2.2, height: 2.6 } // south part of the shop front (left of the sign, as in the photo)
+const SIGN_PY = 149
 
 /** Where the shop counter is: stand here to open the shop (used by the shop UI later). */
 export const CAFETERIA_SHOP: [number, number, number] = (() => {
@@ -38,7 +38,7 @@ export const CAFETERIA_SHOP: [number, number, number] = (() => {
 })()
 
 const TABLES: [number, number][] = [
-  [574, 132], [592, 134], [575, 165], [593, 164], // terrace
+  [571, 147], [598, 147], [575, 171], [594, 170], // terrace
   [591, 108], [606, 110], // pergola
   [618, 164], // out on the paving (photo 2)
 ]
