@@ -142,21 +142,21 @@ function buildLayout() {
     let room = 1
     for (let k = 0; k < plan.floors; k++) {
       const y0 = k * FLOOR_H
-      // F's top floor is open round the atrium, glazed all round
-      const openFloor = plan.id === 'F' && k === plan.floors - 1
+      // F's top floor: classrooms on the outside as usual, but their walls on the gallery side are full glass
+      const glassInside = plan.id === 'F' && k === plan.floors - 1
       // Gallery wall with corridor gaps, and the classroom doors along it
-      if (!openFloor) for (const [a, b] of edges(plan.gallery)) {
+      for (const [a, b] of edges(plan.gallery)) {
         for (const [p, q] of cut(a, b, corridors.map((c) => c.gap))) {
-          walls.push({ a: p, b: q, y0, h: CLEAR })
+          walls.push({ a: p, b: q, y0, h: CLEAR, glass: glassInside })
           const L = len(sub(q, p)) * M
           const count = L > 3 ? Math.max(1, Math.floor(L / 7.5)) : 0
           for (let i = 0; i < count; i++) doors.push({ at: lerp(p, q, (i + 0.5) / count), inward: inwardOf(a, b), y: y0, label: `${plan.id}${room++}` })
         }
       }
       // Corridor side walls; outer wall with openings where the corridors meet links and wings
-      if (!openFloor) for (const c of corridors) for (const [p, q] of c.walls) walls.push({ a: p, b: q, y0, h: CLEAR })
+      for (const c of corridors) for (const [p, q] of c.walls) walls.push({ a: p, b: q, y0, h: CLEAR, glass: glassInside })
       for (const [a, b] of edges(plan.outer)) {
-        for (const [p, q] of cut(a, b, [...openEnds[k], ...windowEnds[k]])) walls.push({ a: p, b: q, y0, h: CLEAR, glass: openFloor })
+        for (const [p, q] of cut(a, b, [...openEnds[k], ...windowEnds[k]])) walls.push({ a: p, b: q, y0, h: CLEAR })
       }
       for (const [p, q] of windowEnds[k]) if (plan.corridors.some((c) => sameSeg(corridorGeometry(plan, c).end, [p, q]))) walls.push({ a: p, b: q, y0, h: CLEAR, glass: true })
       // Slab above this floor (gallery ceiling) or the roof, with the atrium left open

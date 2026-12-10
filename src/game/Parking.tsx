@@ -3,7 +3,7 @@ import { CuboidCollider, RigidBody } from '@react-three/rapier'
 import { useMemo } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { CURB_HEIGHT, mapPixelToWorld } from './constants'
+import { mapPixelToWorld } from './constants'
 
 // ---------------------------------------------------------------------------------------------
 // Parking rows traced on ENSA_MAP.png (pixel coordinates).
@@ -80,17 +80,6 @@ const MODELS: CarModel[] = [
     wheelRadius: 0.38,
     weight: 2,
   },
-  {
-    name: 'liftback', // Octavia-style: long low bonnet, long sloping rear glass to a short tail, 2.69 m wheelbase
-    width: 1.83,
-    body: [[-2.38, 0.27], [2.3, 0.27], [2.36, 0.48], [2.3, 0.72], [1.35, 0.86], [-1.95, 0.95], [-2.35, 0.93], [-2.4, 0.55]],
-    cabin: [[1.3, 0.86], [0.4, 1.43], [-0.75, 1.45], [-1.95, 0.97]],
-    roof: { from: -0.75, to: 0.4, y: 1.44 },
-    wheelX: 1.345,
-    wheelRadius: 0.32,
-    weight: 0, // never random: there is only one, see FIXED_CARS
-    color: '#b8662a', // bright brown
-  },
 ]
 
 function extrudeProfile(points: [number, number][], depth: number) {
@@ -147,11 +136,6 @@ function pickModel(r: number) {
   return last
 }
 
-// Hand-placed cars. The only brown Octavia-style car is parked on the forecourt path to the entrance.
-const FIXED_CARS: { model: string; pixel: [number, number]; rotation: number; y: number }[] = [
-  { model: 'liftback', pixel: [512, 892], rotation: Math.PI / 2, y: CURB_HEIGHT }, // facing the gate
-]
-
 function generateCars(): Car[] {
   const random = rng(2026)
   const cars: Car[] = []
@@ -177,11 +161,6 @@ function generateCars(): Car[] {
         color: MODELS[model].color ?? COLORS[Math.floor(random() * COLORS.length)],
       })
     }
-  }
-  for (const f of FIXED_CARS) {
-    const model = MODELS.findIndex((m) => m.name === f.model)
-    const [x, z] = mapPixelToWorld(...f.pixel)
-    cars.push({ model, position: [x, f.y, z], rotation: f.rotation, color: MODELS[model].color ?? COLORS[0] })
   }
   return cars
 }

@@ -12,6 +12,7 @@ import { Ground } from './Ground'
 import { Lamps } from './Lamps'
 import { MediathequeCorner, MediathequeEntrance } from './MediathequeEntrance'
 import { Parking } from './Parking'
+import { Polo } from './Polo'
 import { Scooters } from './Scooter'
 import { TravelZone } from './TravelZone'
 import { BUILDING_DOORS, CAMPUS_LIBRARY_MARKER, TO_LIBRARY } from './travel'
@@ -43,6 +44,7 @@ export function Campus() {
       <Entrance />
       <Walls />
       <Parking />
+      <Polo />
       <Scooters />
       <Bikes />
       <Vegetation />
