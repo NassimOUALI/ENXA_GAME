@@ -6,6 +6,8 @@ import { ENERGY, STRESS, usePlayer } from '../game/stats'
 import { IS_TOUCH } from '../game/touch'
 import { useUi } from '../game/ui'
 import { useWaves } from '../game/Waves'
+import { useNet } from '../game/net'
+import { nameOf, usePvp, WIN_KILLS } from '../game/pvp'
 import './panels.css'
 
 export function Hud() {
@@ -17,6 +19,7 @@ export function Hud() {
   const stress = usePlayer((s) => s.stress)
   const dh = usePlayer((s) => s.dh)
   const panel = useUi((s) => s.panel)
+  const pvp = useNet((s) => s.status === 'online' && s.mode === 'pvp')
   // Red flash for a moment after each hit
   const [flash, setFlash] = useState(false)
   useEffect(() => {
@@ -53,7 +56,8 @@ export function Hud() {
       </div>
       <Toasts />
       <BigAlert />
-      {!panel && !atComputer && <WaveBadge />}
+      {!panel && !atComputer && (pvp ? <PvpScore /> : <WaveBadge />)}
+      {pvp && <KillFeed />}
       {IS_TOUCH && !panel && !atComputer && (
         <button
           data-touch-ui
@@ -161,6 +165,59 @@ function WaveBadge() {
     <div className="glass wave-badge">
       <div className="wave-title">Vague {wave}</div>
       <div className="wave-sub">{phase === 'fighting' ? `${left} ennemi${left > 1 ? 's' : ''} restant${left > 1 ? 's' : ''}` : `commence dans ${secs} s`}</div>
+    </div>
+  )
+}
+
+/** PvP: everyone's K.O.s, best first (top right, where the wave badge is in co-op) */
+function PvpScore() {
+  const kills = usePvp((s) => s.kills)
+  const deaths = usePvp((s) => s.deaths)
+  const players = useNet((s) => s.players)
+  const me = useNet((s) => s.id)
+  const ids = [...(me ? [me] : []), ...Object.keys(players)]
+  const rows = ids.map((id) => ({ id, k: kills[id] ?? 0, d: deaths[id] ?? 0 })).sort((a, b) => b.k - a.k || a.d - b.d)
+  return (
+    <div className="glass wave-badge pvp-score">
+      <div className="wave-title">PvP</div>
+      <div className="wave-sub">premier à {WIN_KILLS} K.O.</div>
+      {rows.map((r) => (
+        <div key={r.id} className={`pvp-row${r.id === me ? ' me' : ''}`}>
+          <span className="pvp-name">{nameOf(r.id)}</span>
+          <span className="pvp-kd">
+            {r.k} <span className="pvp-dim">/ {r.d}</span>
+          </span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** PvP: the last K.O.s, under the score */
+function KillFeed() {
+  const feed = usePvp((s) => s.feed)
+  const [, tick] = useState(0)
+  useEffect(() => {
+    if (!feed.length) return
+    const id = setInterval(() => tick((n) => n + 1), 1000)
+    return () => clearInterval(id)
+  }, [feed.length])
+  const t = performance.now() / 1000
+  const recent = feed.filter((f) => t - f.at < 6)
+  if (!recent.length) return null
+  return (
+    <div className="kill-feed">
+      {recent.map((f) => (
+        <div key={f.key} className="glass kill-row">
+          {f.killer ? (
+            <>
+              <b>{nameOf(f.killer)}</b> 💥 {nameOf(f.victim)}
+            </>
+          ) : (
+            <>{nameOf(f.victim)} est tombé</>
+          )}
+        </div>
+      ))}
     </div>
   )
 }
