@@ -102,7 +102,7 @@ export const BUILDING_DOORS: BuildingDoor[] = [
   buildingDoor('H-west', 'Bâtiment H', [185, 510], GAP_FLOOR, [180, 516], Math.PI, [199, 507], [221.5, 506], 0),
   buildingDoor('H-east', 'Bâtiment H', [258, 510], GAP_FLOOR, [263, 516], Math.PI, [244, 507], [221.5, 506], 0),
   buildingDoor('F', 'Bâtiment F', fToPx(116, 0), CURB_HEIGHT, fToPx(128, 1.5), (-3 * Math.PI) / 4, fToPx(102, 0), fToPx(88, 0), Math.PI / 4),
-  buildingDoor('K-south', 'Bâtiment K', [567, 227], CURB_HEIGHT, [567, 237], Math.PI, [567, 214], [553, 212], Math.PI / 2),
+  buildingDoor('K-south', 'Bâtiment K', [540.5, 227], CURB_HEIGHT, [540.5, 237], Math.PI, [540.5, 214], [553, 212], Math.PI / 2),
 ]
 
 // Dev only: inspect travel state from the browser console (window.__travel.getState())

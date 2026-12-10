@@ -597,8 +597,14 @@ const EXIT_DOORS: { at: Px; facing: number }[] = [
   { at: [194, 510], facing: Math.PI / 2 }, // H wing, west door
   { at: [249, 510], facing: -Math.PI / 2 }, // H wing, east door
   { at: [(F_ENTRANCE[0][0] + F_ENTRANCE[1][0]) / 2, (F_ENTRANCE[0][1] + F_ENTRANCE[1][1]) / 2], facing: (5 * Math.PI) / 4 }, // F glass entrance
-  { at: [567, 219], facing: Math.PI }, // K wing, south door
+  { at: [540.5, 219], facing: Math.PI }, // K wing, south door, in the corner by K
 ]
+
+let woodMat: THREE.MeshStandardMaterial | null = null
+/** Shared wooden door leaf material */
+function woodMaterial() {
+  return (woodMat ??= new THREE.MeshStandardMaterial({ color: '#7a4b2a', roughness: 0.7 }))
+}
 
 let exitSignTexture: THREE.CanvasTexture | null = null
 function exitSign() {
@@ -620,6 +626,7 @@ function exitSign() {
 }
 
 function ExitDoor({ at, facing, frame, glass }: { at: Px; facing: number; frame: THREE.Material; glass: THREE.Material }) {
+  const wood = woodMaterial()
   const [x, z] = W(at)
   return (
     <group position={[x, 0, z]} rotation-y={facing}>
@@ -635,11 +642,11 @@ function ExitDoor({ at, facing, frame, glass }: { at: Px; facing: number; frame:
         </mesh>
         {[-0.6, 0.6].map((dx) => (
           <group key={dx} position-x={dx}>
-            <mesh position={[0, 1.25, 0.03]} material={glass}>
-              <planeGeometry args={[1.08, 2.4]} />
+            <mesh position={[0, 1.25, 0.03]} material={wood}>
+              <boxGeometry args={[1.08, 2.4, 0.04]} />
             </mesh>
             {/* Push bar */}
-            <mesh position={[0, 1.0, 0.1]} material={frame}>
+            <mesh position={[0, 1.0, 0.1]} material={glass}>
               <boxGeometry args={[0.9, 0.05, 0.05]} />
             </mesh>
           </group>

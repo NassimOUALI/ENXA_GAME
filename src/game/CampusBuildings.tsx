@@ -70,7 +70,7 @@ const BUILDINGS: Building[] = [
   { name: 'K cafeteria block', footprint: rect(535, 120 + IMPRIMERIE.depth, 563, 184), floors: 3, facade: 'louvers', fascia: 'red' },
   {
     name: 'Cafeteria wing (stairs)', footprint: rect(535, 184, 600, 219), floors: 3, facade: 'louvers', fascia: 'grey',
-    doors: [{ at: [567, 219], facing: 'south' }], // the north side touches the cafeteria block
+    doors: [{ at: [540.5, 219], facing: 'south' }], // in the corner by K; the north side touches the cafeteria block
   },
   { name: 'H-F link', footprint: LINKS[0].footprint, floors: LINKS[0].floors, facade: 'glass', fascia: 'red' },
   ...ELEVATORS.map((e): Building => ({ name: `${e.id} elevator`, footprint: e.footprint, floors: e.floors, facade: 'plain', fascia: 'grey' })),
@@ -139,6 +139,8 @@ function useMaterials() {
       canopy: std(COLORS.canopy, { metalness: 0.4, roughness: 0.5 }),
       glass: std(COLORS.glass, { metalness: 0.5, roughness: 0.15 }),
       doorFrame: std('#2a2d30', { metalness: 0.4, roughness: 0.4 }),
+      wood: std('#7a4b2a', { roughness: 0.7 }),
+      pushBar: std('#c9cdd1', { metalness: 0.8, roughness: 0.3 }),
       step: std('#d9d2c5'),
       column: std(COLORS.column, { roughness: 0.6 }),
     }
@@ -160,12 +162,18 @@ function DoorMesh({ d, m }: { d: Door; m: Materials }) {
       </mesh>
       {[-0.55, 0.55].map((dx) => (
         <group key={dx} position-x={dx}>
-          <mesh position={[0, 1.22, 0.09]} material={m.glass}>
-            <planeGeometry args={[1.0, 2.3]} />
+          {/* Wooden leaf with a push bar across the middle */}
+          <mesh position={[0, 1.22, 0.1]} material={m.wood} castShadow>
+            <boxGeometry args={[1.0, 2.3, 0.05]} />
           </mesh>
-          <mesh position={[-Math.sign(dx) * 0.32, 1.15, 0.14]} material={m.column}>
-            <boxGeometry args={[0.045, 0.36, 0.09]} />
+          <mesh position={[0, 1.05, 0.16]} material={m.pushBar}>
+            <boxGeometry args={[0.85, 0.06, 0.06]} />
           </mesh>
+          {[-0.4, 0.4].map((bx) => (
+            <mesh key={bx} position={[bx, 1.05, 0.14]} material={m.pushBar}>
+              <boxGeometry args={[0.05, 0.1, 0.06]} />
+            </mesh>
+          ))}
         </group>
       ))}
       <mesh position={[0, 2.85, 0.25]} material={m.canopy} castShadow>
