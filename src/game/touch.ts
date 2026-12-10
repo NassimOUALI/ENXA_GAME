@@ -18,3 +18,5 @@ export const touchInput = {
 
 /** Pushing the joystick past this (0..1) runs instead of walking */
 export const TOUCH_RUN_AT = 0.9
+
+if (import.meta.env.DEV) (window as unknown as { __touch: typeof touchInput }).__touch = touchInput

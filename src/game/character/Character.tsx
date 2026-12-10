@@ -2,6 +2,7 @@ import { useFrame } from '@react-three/fiber'
 import { useMemo, useRef, type RefObject } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { isFrozen } from '../fx'
 import { CHARACTERS, ONE_SHOT, type CharacterAction, type CharacterDef, type CharacterId } from './characters'
 
 type Props = {
@@ -12,6 +13,8 @@ type Props = {
   materials?: Record<string, { color?: string; emissive?: string; emissiveIntensity?: number }>
   /** Called every frame after the pose is applied: adjust joints here for gestures. */
   onFrame?: (model: THREE.Object3D, dt: number) => void
+  /** performance.now() / 1000 of the last hit taken: the body flashes white for a moment */
+  flashAt?: RefObject<number>
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -39,7 +42,7 @@ type Rig = {
 
 type Part = { bone: THREE.Bone; size: [number, number, number]; at: [number, number, number]; color: string; eyes?: boolean }
 
-function buildRig(def: CharacterDef, overrides?: Props['materials']): Rig {
+function buildRig(def: CharacterDef, overrides?: Props['materials'], ownBody = false): Rig & { bodyMat: THREE.MeshStandardMaterial } {
   const extras = def.extras ?? []
   const jacket = extras.includes('jacket')
   const sleeve = jacket ? (def.accent ?? def.top) : def.top
@@ -113,14 +116,16 @@ function buildRig(def: CharacterDef, overrides?: Props['materials']): Rig {
   const eyes = parts.filter((p) => p.eyes && eyeOverride)
   const bodyGeo = mergeGeometries(bake(main))!
   const geometry = eyes.length ? mergeGeometries([bodyGeo, mergeGeometries(bake(eyes))!], true)! : bodyGeo // 2 groups at most
-  let material: THREE.Material | THREE.Material[] = BODY_MAT
+  // A copy that flashes on its own needs its own body material
+  const bodyMat = ownBody ? BODY_MAT.clone() : BODY_MAT
+  let material: THREE.Material | THREE.Material[] = bodyMat
   if (eyeOverride) {
     const m = EYE_MAT.clone()
     m.name = 'Eyes'
     if (eyeOverride.color) m.color.set(eyeOverride.color)
     if (eyeOverride.emissive) m.emissive.set(eyeOverride.emissive)
     if (eyeOverride.emissiveIntensity !== undefined) m.emissiveIntensity = eyeOverride.emissiveIntensity
-    material = [BODY_MAT, m]
+    material = [bodyMat, m]
   }
   const mesh = new THREE.SkinnedMesh(geometry, material)
   mesh.castShadow = true
@@ -131,7 +136,7 @@ function buildRig(def: CharacterDef, overrides?: Props['materials']): Rig {
   const root = new THREE.Group()
   root.scale.setScalar(def.height / BASE)
   root.add(mesh)
-  return { root, body, hips, spine, head, arm, fore, leg, shin }
+  return { root, body, hips, spine, head, arm, fore, leg, shin, bodyMat }
 }
 
 // ---- poses ------------------------------------------------------------------------------------
@@ -179,27 +184,78 @@ function targetPose(a: CharacterAction, t: number, p: number, o: Pose) {
       o.armL = o.armR = -2.5
       o.elbowL = o.elbowR = -0.3
       break
+    case 'jab':
+      // quick left straight (~0.05-0.22 s), right fist guarding the chin
+      stance(o)
+      o.armR = -0.9
+      o.elbowR = -1.9
+      if (t < 0.05) {
+        o.armL = -0.5
+        o.elbowL = -2
+        o.spineY = 0.15
+      } else if (t < 0.22) {
+        o.armL = -1.55
+        o.elbowL = -0.05
+        o.spineY = -0.35
+        o.spineX = -0.08
+      } else {
+        o.armL = -0.9
+        o.elbowL = -1.9
+      }
+      break
     case 'punch':
-      // left fist up as a guard, right one: wind up, strike straight out (~0.15-0.45 s), back
+      // right cross: short wind-up, strike straight out (~0.07-0.3 s), back to guard
+      stance(o)
       o.armL = -0.9
       o.elbowL = -1.9
-      o.legL = -0.25
-      o.legR = 0.25
-      o.kneeL = o.kneeR = 0.25
-      o.hipsY = -0.04
-      if (t < 0.12) {
+      if (t < 0.07) {
         o.armR = -0.4
         o.elbowR = -2
-        o.spineY = -0.2
-      } else if (t < 0.45) {
+        o.spineY = -0.25
+      } else if (t < 0.3) {
         o.armR = -1.55
         o.elbowR = -0.05
-        o.spineY = 0.35
+        o.spineY = 0.45
+        o.spineX = -0.1
       } else {
-        o.armR = -0.5
+        o.armR = -0.6
         o.elbowR = -1.6
         o.spineY = 0.1
       }
+      break
+    case 'hook':
+      // big right hook: coil (~0.2 s), swing across with the whole body, hold, recover
+      stance(o)
+      o.armL = -0.9
+      o.elbowL = -1.9
+      if (t < 0.2) {
+        o.armR = -0.7
+        o.elbowR = -1.7
+        o.spineY = -0.75
+        o.hipsY = -0.09
+        o.kneeL = o.kneeR = 0.45
+      } else if (t < 0.5) {
+        o.armR = -1.6
+        o.elbowR = -0.8
+        o.spineY = 0.85
+        o.spineX = -0.2
+        o.legL = -0.45
+      } else {
+        o.armR = -0.6
+        o.elbowR = -1.5
+        o.spineY = 0.2
+      }
+      break
+    case 'windup':
+      // telegraph before a punch: right arm pulled back high, body leaning back and turned
+      stance(o)
+      o.armL = -0.8
+      o.elbowL = -1.8
+      o.armR = 0.55
+      o.elbowR = -2.3
+      o.spineY = -0.55
+      o.spineX = 0.12
+      o.headX = 0.1
       break
     case 'death':
       o.fall = THREE.MathUtils.smoothstep(t, 0.05, 0.75)
@@ -210,18 +266,31 @@ function targetPose(a: CharacterAction, t: number, p: number, o: Pose) {
   }
 }
 
+/** Fighting stance: feet apart, knees bent, a little lower */
+function stance(o: Pose) {
+  o.legL = -0.25
+  o.legR = 0.25
+  o.kneeL = o.kneeR = 0.25
+  o.hipsY = -0.04
+}
+
 const GAIT_SPEED: Partial<Record<CharacterAction, number>> = { walk: Math.PI * 2 * 1.7, run: Math.PI * 2 * 2.7 }
 const KEYS = Object.keys(rest()) as (keyof Pose)[]
 
 /** A box character from the CHARACTERS list. Feet at y = 0, facing +z. */
-export function Character({ id, action, onFrame, materials }: Props) {
+export function Character({ id, action, onFrame, materials, flashAt }: Props) {
   // eslint-disable-next-line react-hooks/exhaustive-deps -- materials are fixed per instance
-  const rig = useMemo(() => buildRig(CHARACTERS[id], materials), [id])
+  const rig = useMemo(() => buildRig(CHARACTERS[id], materials, !!flashAt), [id])
   const st = useRef({ last: 'idle' as CharacterAction, t: 0, phase: 0, cur: rest(), tgt: rest() })
 
   useFrame((_, delta) => {
-    const dt = Math.min(delta, 0.1)
+    // Hit-stop: everyone holds their pose for a moment on a hit
+    const dt = isFrozen() ? 0 : Math.min(delta, 0.1)
     const s = st.current
+    if (flashAt) {
+      const k = Math.max(0, 1 - (performance.now() / 1000 - (flashAt.current ?? -Infinity)) / 0.14)
+      rig.bodyMat.emissive.setScalar(k * 0.9)
+    }
     const a = action.current ?? 'idle'
     if (a !== s.last) {
       s.last = a
@@ -229,7 +298,7 @@ export function Character({ id, action, onFrame, materials }: Props) {
     } else s.t += dt
     s.phase += (GAIT_SPEED[a] ?? 0) * dt
     targetPose(a, s.t, s.phase, s.tgt)
-    const rate = ONE_SHOT.includes(a) ? 20 : 12
+    const rate = a === 'death' ? 20 : ONE_SHOT.includes(a) ? 28 : 12
     for (const k of KEYS) s.cur[k] = k === 'fall' ? s.tgt.fall : THREE.MathUtils.damp(s.cur[k], s.tgt[k], rate, dt)
 
     const p = s.cur

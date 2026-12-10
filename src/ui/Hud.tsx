@@ -27,6 +27,15 @@ export function Hud() {
 
   return (
     <>
+      {/* Crosshair: punches always go where it points */}
+      {!panel && !atComputer && (
+        <div className="crosshair" aria-hidden>
+          <i />
+          <i />
+          <i />
+          <i />
+        </div>
+      )}
       {/* Health, energy, stress, money */}
       <div
         className="glass"

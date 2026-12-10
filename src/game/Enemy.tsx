@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import { Character } from './character/Character'
 import type { CharacterAction, CharacterId } from './character/characters'
 import { targets, useCombat, type Target } from './combat'
+import { hitStop, isFrozen, popup, sfx, shake } from './fx'
 import { PLAYER } from './constants'
 import { usePlayer } from './stats'
 import { playerPosition } from './Player'
@@ -39,10 +40,12 @@ export const ENEMY_TYPES = {
 } satisfies Record<string, EnemyType>
 
 const REACH = 1.4 // m: stops and punches from here
-const PUNCH_TIME = 0.85
-const PUNCH_IMPACT = 0.35
-const COOLDOWN = 1.3 // s between punches
-const STAGGER = 0.45 // s stunned after being hit
+const WINDUP = 0.5 // s arm pulled back before the punch: the student's cue to step away
+const PUNCH_TIME = WINDUP + 0.5 // whole attack, wind-up included
+const PUNCH_IMPACT = WINDUP + 0.12 // when the fist lands
+const COOLDOWN = 1.6 // s between attacks
+const STAGGER = 0.4 // s stunned after being hit
+const HEAVY_STAGGER = 0.8 // after the last hit of a combo
 const RESPAWN = 20 // s after dying
 const CENTRE = PLAYER.halfHeight + PLAYER.radius
 
@@ -56,22 +59,30 @@ export function Enemy({ type, spawn }: { type: keyof typeof ENEMY_TYPES; spawn: 
   const bar = useRef<THREE.Group>(null)
   const fill = useRef<THREE.Mesh>(null)
   const action = useRef<CharacterAction>('idle')
+  const flashAt = useRef(-Infinity)
   const s = useRef({ hp: def.hp, punchAt: -Infinity, landed: true, nextPunch: 0, staggerUntil: 0, knock: new THREE.Vector3(), diedAt: -Infinity })
 
   // Hittable by the student while alive
   const target = useMemo<Target>(
     () => ({
       position: new THREE.Vector3(...spawn),
-      hit: (damage, from) => {
+      hit: (damage, from, knock, heavy) => {
         const st = s.current
         if (st.hp <= 0) return
         const now = performance.now() / 1000
         st.hp = Math.max(0, st.hp - damage)
-        st.staggerUntil = now + STAGGER
-        st.punchAt = -Infinity // a hit interrupts his punch
-        st.knock.subVectors(target.position, from).setY(0).normalize().multiplyScalar(5)
-        if (st.hp === 0) {
+        st.staggerUntil = now + (heavy ? HEAVY_STAGGER : STAGGER)
+        st.punchAt = -Infinity // a hit interrupts his attack, even mid wind-up
+        st.knock.subVectors(target.position, from).setY(0).normalize().multiplyScalar(knock)
+        flashAt.current = now
+        const ko = st.hp === 0
+        popup(target.position, ko ? 'K.O.' : String(damage), ko ? 'ko' : heavy ? 'heavy' : 'hit')
+        sfx(ko ? 'ko' : heavy ? 'heavy' : 'hit')
+        hitStop(ko ? 0.16 : heavy ? 0.1 : 0.06)
+        shake(ko ? 0.5 : heavy ? 0.35 : 0.15)
+        if (ko) {
           st.diedAt = now
+          st.knock.multiplyScalar(1.6)
           targets.delete(target)
           usePlayer.getState().earnDH(def.dropDH[0] + Math.random() * (def.dropDH[1] - def.dropDH[0]), def.name)
         }
@@ -94,10 +105,17 @@ export function Enemy({ type, spawn }: { type: keyof typeof ENEMY_TYPES; spawn: 
     target.position.set(t.x, t.y, t.z)
     const v = rb.linvel()
 
-    // Dead: lie there, then come back at the spawn point
+    // Hit-stop: hold still for the frozen moment
+    if (isFrozen()) {
+      rb.setLinvel({ x: 0, y: v.y, z: 0 }, true)
+      return
+    }
+
+    // Dead: thrown back as he falls, lie there, then come back at the spawn point
     if (st.hp <= 0) {
       action.current = 'death'
-      rb.setLinvel({ x: 0, y: v.y, z: 0 }, true)
+      st.knock.multiplyScalar(Math.exp(-6 * dt))
+      rb.setLinvel({ x: st.knock.x, y: v.y, z: st.knock.z }, true)
       if (bar.current) bar.current.visible = false
       if (now - st.diedAt > RESPAWN) {
         st.hp = def.hp
@@ -122,15 +140,26 @@ export function Enemy({ type, spawn }: { type: keyof typeof ENEMY_TYPES; spawn: 
       st.knock.multiplyScalar(Math.exp(-10 * dt))
     } else if (punching) {
       // Land the punch if the student is still in reach
-      if (!st.landed && now - st.punchAt >= PUNCH_IMPACT) {
+      // Land the punch if the student is still in reach; a short lunge with the swing
+      const into = now - st.punchAt
+      if (into >= WINDUP && into < PUNCH_IMPACT && dist > 0.9) {
+        _to.divideScalar(dist || 1)
+        vx = _to.x * 3
+        vz = _to.z * 3
+      }
+      if (!st.landed && into >= PUNCH_IMPACT) {
         st.landed = true
-        if (dist < REACH + 0.4 && sameLevel) useCombat.getState().hurt(def.attack)
+        if (dist < REACH + 0.35 && sameLevel) {
+          useCombat.getState().hurt(def.attack, target.position)
+          hitStop(0.07)
+        } else sfx('swing')
       }
     } else if (dist < REACH && sameLevel) {
       if (now >= st.nextPunch) {
         st.punchAt = now
         st.landed = false
-        st.nextPunch = now + COOLDOWN
+        st.nextPunch = now + COOLDOWN + Math.random() * 0.6
+        sfx('windup')
       }
     } else if (dist < def.sight && sameLevel) {
       _to.divideScalar(dist || 1)
@@ -144,7 +173,8 @@ export function Enemy({ type, spawn }: { type: keyof typeof ENEMY_TYPES; spawn: 
       _q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, Math.atan2(playerPosition.x - t.x, playerPosition.z - t.z))
       visual.current.quaternion.slerp(_q, 1 - Math.exp(-10 * dt))
     }
-    action.current = now - st.punchAt < PUNCH_TIME ? 'punch' : Math.hypot(vx, vz) > 0.5 && !staggered ? (def.speed > 4 ? 'run' : 'walk') : 'idle'
+    const into = now - st.punchAt
+    action.current = into < WINDUP ? 'windup' : into < PUNCH_TIME ? 'punch' : staggered ? 'idle' : Math.hypot(vx, vz) > 0.5 && !staggered ? (def.speed > 4 ? 'run' : 'walk') : 'idle'
 
     // Health bar over the head, facing the camera, only once hurt
     if (bar.current && fill.current) {
@@ -160,7 +190,7 @@ export function Enemy({ type, spawn }: { type: keyof typeof ENEMY_TYPES; spawn: 
     <RigidBody ref={body} position={spawn} colliders={false} enabledRotations={[false, false, false]} friction={0} canSleep={false}>
       <CapsuleCollider args={[PLAYER.halfHeight, PLAYER.radius]} />
       <group ref={visual} position-y={-CENTRE}>
-        <Character id={def.model} action={action} materials={def.materials} />
+        <Character id={def.model} action={action} materials={def.materials} flashAt={flashAt} />
       </group>
       <group ref={bar} position-y={CENTRE + 0.12} visible={false}>
         <mesh>

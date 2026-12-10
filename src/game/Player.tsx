@@ -8,7 +8,8 @@ import { PLAYER, PLAYER_SPAWN, START_YAW, TOP_VIEW } from './constants'
 import type { Control } from './controls'
 import { Character } from './character/Character'
 import type { CharacterAction } from './character/characters'
-import { strike, useCombat } from './combat'
+import { nearestTarget, playerHit, strike, useCombat } from './combat'
+import { fx, isFrozen, sfx } from './fx'
 import { stat, statRatio, usePlayer } from './stats'
 import { TOUCH_RUN_AT, touchInput } from './touch'
 import { useUi } from './ui'
@@ -23,11 +24,25 @@ const walkSpeed = PLAYER.walkSpeed * (import.meta.env.DEV ? 2 : 1)
 const _move = new THREE.Vector3()
 const _dir = new THREE.Vector3()
 const _q = new THREE.Quaternion()
+const _to2 = new THREE.Vector3()
 /** Camera stays this far in front of anything between it and the player */
 const CAMERA_CLEARANCE = 0.25
+/** m the camera sits to the right of the student (over the shoulder) */
+const SHOULDER = 0.65
 const SETTLE_FRAMES = 10
-const PUNCH_TIME = 0.85 // s, length of the punch animation; no walking meanwhile
-const PUNCH_IMPACT = 0.3 // s into the punch when the fist lands
+/**
+ * Clicking again during a punch chains the next one: jab, cross, then a heavy hook that sends
+ * the enemy flying. Waiting longer than CHAIN_WINDOW after a punch starts over from the jab.
+ * time: length (no walking meanwhile); impact: when the fist lands; mult: damage x attack.
+ */
+const COMBO: { action: CharacterAction; time: number; impact: number; mult: number; knock: number; reach: number }[] = [
+  { action: 'jab', time: 0.38, impact: 0.12, mult: 0.8, knock: 3, reach: 1.8 },
+  { action: 'punch', time: 0.45, impact: 0.16, mult: 1, knock: 4, reach: 1.8 },
+  { action: 'hook', time: 0.75, impact: 0.3, mult: 1.8, knock: 11, reach: 2.1 },
+]
+const CHAIN_WINDOW = 0.35 // s after a punch ends during which a click continues the combo
+const BUFFER = 0.4 // s a click is remembered while the current punch plays
+const AIM_RANGE = 3.2 // m: a punch turns toward an enemy this close, and steps in
 
 /**
  * Lets other systems take over the player for a scripted moment: slide them to a spot (gravity
@@ -43,7 +58,7 @@ export function Player() {
   const body = useRef<RapierRigidBody>(null)
   const visual = useRef<THREE.Group>(null)
   const action = useRef<CharacterAction>('idle')
-  const punch = useRef({ until: 0, requested: false, landed: true })
+  const punch = useRef({ until: 0, start: 0, step: -1, requested: false, queuedAt: -Infinity, landed: true, lunge: 0, aim: new THREE.Vector3() })
   const pull = useRef({ t: 0, active: false })
   const pcLook = useRef({ active: false, look: new THREE.Vector3() })
   const orbit = useRef({ yaw: START_YAW, pitch: 0.3, distance: 3.5 })
@@ -185,26 +200,57 @@ export function Player() {
     if (_move.lengthSq() > 0) _move.normalize().multiplyScalar(walkSpeed * statRatio('speed') * (sprint ? PLAYER.sprintMultiplier : useStick ? Math.max(0.4, stick) : 1))
     // Energy drains while running, refills otherwise; food and drink effects tick here
     usePlayer.getState().tick(Math.min(dt, 0.1), sprint && _move.lengthSq() > 0)
-    // Punch: one at a time, standing still while it plays
+    // Punches: a click is remembered for a moment, so clicking during a punch chains the next one
     const pu = punch.current
-    if (pu.requested && !frozen && now >= pu.until) {
-      pu.until = now + PUNCH_TIME
-      pu.landed = false
-    }
+    if (pu.requested) pu.queuedAt = now
     pu.requested = false
+    const hitStopped = isFrozen()
+    if (now - pu.queuedAt < BUFFER && !frozen && !hitStopped && now >= pu.until && visual.current) {
+      pu.queuedAt = -Infinity
+      pu.step = now - pu.until < CHAIN_WINDOW && pu.step < COMBO.length - 1 ? pu.step + 1 : 0
+      const move = COMBO[pu.step]
+      pu.start = now
+      pu.until = now + move.time
+      pu.landed = false
+      // Aim: always where the crosshair (the camera) points
+      const t = rb.translation()
+      pu.aim.set(-Math.sin(yaw), 0, -Math.cos(yaw))
+      // An enemy right on that line: step in to arm's length during the wind-up, no further
+      const foe = nearestTarget(_dir.set(t.x, t.y, t.z), pu.aim, AIM_RANGE, 0.85)
+      pu.lunge = 0
+      if (foe) {
+        const d = _to2.subVectors(foe.position, _dir).setY(0).length()
+        pu.lunge = Math.max(0, Math.min(7, (d - 1.1) / move.impact))
+      }
+      visual.current.quaternion.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, Math.atan2(pu.aim.x, pu.aim.z))
+    }
     const punching = now < pu.until
-    if (punching && !pu.landed && now >= pu.until - PUNCH_TIME + PUNCH_IMPACT && visual.current) {
+    const move = COMBO[Math.max(0, pu.step)]
+    if (punching && !pu.landed && now >= pu.start + move.impact && visual.current) {
       pu.landed = true
       const t = rb.translation()
-      strike(_dir.set(t.x, t.y, t.z), new THREE.Vector3(0, 0, 1).applyQuaternion(visual.current.quaternion), Math.round(stat('attack')))
+      const damage = Math.round(stat('attack') * move.mult)
+      const hits = strike(_dir.set(t.x, t.y, t.z), pu.aim, damage, move.reach, move.knock, move.action === 'hook')
+      if (!hits) sfx('swing')
     }
-    if (punching) _move.set(0, 0, 0)
+    if (punching) {
+      // Standing still while punching, apart from the step in before the fist lands
+      if (now < pu.start + move.impact) _move.copy(pu.aim).multiplyScalar(pu.lunge)
+      else _move.set(0, 0, 0)
+    }
+    if (hitStopped) _move.set(0, 0, 0)
+    // Pushed back when hit
+    const kn = playerHit.knock
+    if (kn.lengthSq() > 0.01) {
+      _move.add(kn)
+      kn.multiplyScalar(Math.exp(-9 * dt))
+    } else kn.set(0, 0, 0)
 
     const vel = rb.linvel()
     let vy = vel.y
     const grounded = isGrounded(rb)
     if (jump && grounded && !punching) vy = PLAYER.jumpVelocity
-    action.current = punching ? 'punch' : !grounded && !a.settling && !sp ? 'jump' : _move.lengthSq() === 0 ? 'idle' : sprint ? 'run' : 'walk'
+    action.current = punching ? move.action : !grounded && !a.settling && !sp ? 'jump' : _move.lengthSq() === 0 ? 'idle' : sprint ? 'run' : 'walk'
     if (!sp) rb.setLinvel({ x: _move.x, y: vy, z: _move.z }, true)
 
     // Fell off the world, or knocked out: back to the spawn point with full health
@@ -218,9 +264,10 @@ export function Player() {
       rb.setLinvel({ x: 0, y: 0, z: 0 }, true)
     }
     playerPosition.set(p.x, p.y, p.z)
+    playerHit.position.copy(playerPosition)
 
-    // Face the movement direction
-    if (visual.current && _move.lengthSq() > 0) {
+    // Face the movement direction (a punch keeps its aim)
+    if (visual.current && _move.lengthSq() > 0 && !punching && kn.lengthSq() === 0) {
       const targetAngle = Math.atan2(_move.x, _move.z)
       _q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, targetAngle)
       visual.current.quaternion.slerp(_q, 1 - Math.exp(-15 * dt))
@@ -285,7 +332,19 @@ export function Player() {
     )
     const reach = block ? Math.max(0.8, block.timeOfImpact - CAMERA_CLEARANCE) : length
     camera.position.copy(follow.anchor).addScaledVector(_dir, reach)
-    camera.lookAt(follow.anchor)
+    // Over the right shoulder, so the crosshair sees past the student
+    const shoulder = SHOULDER * Math.min(1, reach / 1.6)
+    _to2.set(Math.cos(yaw), 0, -Math.sin(yaw)).multiplyScalar(shoulder)
+    camera.position.add(_to2)
+    camera.lookAt(_to2.add(follow.anchor))
+    // Shake on hits: strength squared, so small hits only tremble and big ones jolt
+    if (fx.shake > 0.001) {
+      const k = fx.shake * fx.shake
+      camera.position.x += (Math.random() - 0.5) * 0.25 * k
+      camera.position.y += (Math.random() - 0.5) * 0.25 * k
+      camera.rotateZ((Math.random() - 0.5) * 0.06 * k)
+      fx.shake *= Math.exp(-7 * dt)
+    } else fx.shake = 0
   })
 
   // Ray straight down from the capsule bottom

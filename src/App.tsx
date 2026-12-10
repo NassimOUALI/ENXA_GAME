@@ -5,6 +5,7 @@ import { lazy, Suspense, useEffect } from 'react'
 import { Campus } from './game/Campus'
 import { TOP_VIEW } from './game/constants'
 import { keyMap } from './game/controls'
+import { CombatFx } from './game/CombatFx'
 import { Player } from './game/Player'
 import { Sun } from './game/Sun'
 import { loadItems } from './game/items'
@@ -56,6 +57,7 @@ export default function App() {
           <Physics debug={debug}>
             <Suspense fallback={null}>{map === 'campus' ? <Campus /> : map === 'library' ? <Library /> : map === 'amphi' ? <Amphi /> : <Buildings />}</Suspense>
             <Player />
+            <CombatFx />
           </Physics>
         </Suspense>
         {debug && <Stats />}

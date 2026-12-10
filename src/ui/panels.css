@@ -328,3 +328,73 @@
   color: var(--label);
   font-family: var(--font);
 }
+
+/* ---- floating damage numbers (CombatFx) ---- */
+.dmg-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 5;
+}
+.dmg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-family: var(--font);
+  font-weight: 800;
+  font-size: 22px;
+  letter-spacing: -0.02em;
+  color: #fff;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.55), 0 0 1px rgba(0, 0, 0, 0.9);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  will-change: transform, opacity;
+}
+.dmg-heavy {
+  font-size: 30px;
+  color: var(--yellow);
+}
+.dmg-ko {
+  font-size: 34px;
+  color: var(--red);
+  letter-spacing: 0.02em;
+}
+.dmg-hurt {
+  font-size: 20px;
+  color: #ff8f7a;
+}
+
+/* ---- crosshair (Hud): four short ticks round a dot ---- */
+.crosshair {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  width: 22px;
+  height: 22px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 4;
+}
+.crosshair::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  margin: -2px 0 0 -2px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
+}
+.crosshair i {
+  position: absolute;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+  border-radius: 1px;
+}
+.crosshair i:nth-child(1) { left: 10px; top: 0; width: 2px; height: 6px; }
+.crosshair i:nth-child(2) { left: 10px; bottom: 0; width: 2px; height: 6px; }
+.crosshair i:nth-child(3) { top: 10px; left: 0; width: 6px; height: 2px; }
+.crosshair i:nth-child(4) { top: 10px; right: 0; width: 6px; height: 2px; }
