@@ -1,19 +1,17 @@
 import { RoundedBox } from '@react-three/drei'
-import { CuboidCollider, RigidBody } from '@react-three/rapier'
 import { useMemo } from 'react'
 import * as THREE from 'three'
-import { mapPixelToWorld } from './constants'
 
 // Light grey electric scooter (modern city e-scooter style: dark side stripes, top case, round headlight).
 // Built from primitives, 1.8 m long. Local frame: +z = front, y = up.
-const SCOOTERS: { pixel: [number, number]; rotation: number; y: number }[] = [
+export const SCOOTERS: { pixel: [number, number]; rotation: number; y: number }[] = [
   { pixel: [655, 127], rotation: Math.PI, y: 0.03 }, // on the back parking lot asphalt, right by the curb, facing north
 ]
 
 const WHEEL_R = 0.28
 const AXLE_Z = 0.65
 
-function useMaterials() {
+export function useScooterMaterials() {
   return useMemo(
     () => ({
       body: new THREE.MeshStandardMaterial({ color: '#c7cacd', metalness: 0.35, roughness: 0.3 }),
@@ -29,7 +27,7 @@ function useMaterials() {
   )
 }
 
-type M = ReturnType<typeof useMaterials>
+type M = ReturnType<typeof useScooterMaterials>
 
 function Wheel({ m, z }: { m: M; z: number }) {
   return (
@@ -47,11 +45,11 @@ function Wheel({ m, z }: { m: M; z: number }) {
   )
 }
 
-function ScooterModel({ m }: { m: M }) {
+/** The scooter, front at +z, wheels on y = 0 (vehicles.ts places it and tilts it on its stand) */
+export function ScooterModel({ m }: { m: M }) {
   const lean = -0.25 // front column leans back
   return (
-    <group rotation-z={0.09}>
-      {/* lean on the side stand */}
+    <group>
       <Wheel m={m} z={AXLE_Z} />
       <Wheel m={m} z={-AXLE_Z} />
 
@@ -114,24 +112,5 @@ function ScooterModel({ m }: { m: M }) {
         <boxGeometry args={[0.08, 0.12, 0.42]} />
       </mesh>
     </group>
-  )
-}
-
-export function Scooters() {
-  const m = useMaterials()
-  return (
-    <>
-      {SCOOTERS.map((s, i) => {
-        const [x, z] = mapPixelToWorld(...s.pixel)
-        return (
-          <group key={i} position={[x, s.y, z]} rotation-y={s.rotation}>
-            <ScooterModel m={m} />
-            <RigidBody type="fixed" colliders={false}>
-              <CuboidCollider args={[0.2, 0.6, 0.9]} position={[0, 0.6, 0]} />
-            </RigidBody>
-          </group>
-        )
-      })}
-    </>
   )
 }

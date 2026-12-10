@@ -15,10 +15,8 @@ import { Ground } from './Ground'
 import { Lamps } from './Lamps'
 import { MediathequeCorner, MediathequeEntrance } from './MediathequeEntrance'
 import { Waves } from './Waves'
-import { Parking } from './Parking'
-import { Polo } from './Polo'
 import { PrayerContainer } from './PrayerContainer'
-import { Scooters } from './Scooter'
+import { Vehicles } from './Vehicles'
 import { TravelZone } from './TravelZone'
 import { BUILDING_DOORS, CAMPUS_AMPHI_MARKER, CAMPUS_LIBRARY_MARKER, TO_AMPHI, TO_LIBRARY } from './travel'
 import { Vegetation } from './Vegetation'
@@ -53,12 +51,10 @@ export function Campus() {
       <FNorthEntrance />
       <Entrance />
       <Walls />
-      <Parking />
-      <Polo />
+      <Vehicles />
       <TravelZone position={CAMPUS_AMPHI_MARKER} to={TO_AMPHI} />
       {/* Fights come in waves, from round the courtyard */}
       <Waves />
-      <Scooters />
       <Bikes />
       <Vegetation />
       <Lamps />

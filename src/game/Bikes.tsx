@@ -10,7 +10,8 @@ import { mapPixelToWorld } from './constants'
 // - 50cc mopeds parked on the asphalt, nose to the wall
 // - "vitesse" bicycles (geared mountain bikes) locked to hoop racks on a 50 cm concrete platform
 //   beside it, reached by a ramp from the parking lot
-// Each model = a painted part (coloured per bike) + a dark part, drawn with instancing.
+// Each model = a painted part (coloured per bike) + a dark part. The bikes themselves are vehicles
+// (vehicles.ts places, draws and drives them); this file keeps the models, the platform and the racks.
 // Local frame: +z = front, y = up.
 // ---------------------------------------------------------------------------------------------
 const MOPED_ROWS: { from: [number, number]; to: [number, number] }[] = [
@@ -42,7 +43,7 @@ const box = (w: number, h: number, d: number, at: THREE.Vector3Tuple, rotX = 0) 
 const wheel = (r: number, tubeR: number, z: number) => new THREE.TorusGeometry(r, tubeR, 8, 28).rotateY(Math.PI / 2).translate(0, r + tubeR, z)
 const merge = (parts: THREE.BufferGeometry[]) => mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)))!
 
-function bicycle() {
+export function bicycle() {
   const R = 0.33
   const rear: THREE.Vector3Tuple = [0, R + 0.02, -0.52]
   const front: THREE.Vector3Tuple = [0, R + 0.02, 0.52]
@@ -73,7 +74,7 @@ function bicycle() {
   return { painted, dark, collider: [0.15, 0.5, 0.85] as const }
 }
 
-function moped() {
+export function moped() {
   const R = 0.27
   const painted = merge([
     box(0.36, 0.55, 0.09, [0, 0.62, 0.42], -0.3), // leg shield
@@ -113,7 +114,6 @@ function rack() {
   ])
 }
 
-type Placed = { position: THREE.Vector3Tuple; rotation: THREE.Vector3Tuple; color: string }
 
 function Platform() {
   const parts = useMemo(() => {
@@ -147,85 +147,56 @@ function Platform() {
   )
 }
 
+export type PlacedBike = { position: THREE.Vector3Tuple; rotation: THREE.Vector3Tuple; color: string }
+
+/** Where every moped and bicycle stands, and the racks: the same on every load and computer */
+export function layoutBikes() {
+  const placed: Record<'moped' | 'bicycle', PlacedBike[]> = { moped: [], bicycle: [] }
+  const racks: THREE.Vector3Tuple[] = []
+  const rand = rng(7)
+  const lean = () => (rand() < 0.5 ? -1 : 1) * (0.08 + rand() * 0.05)
+
+  // Mopeds on the asphalt
+  for (const row of MOPED_ROWS) {
+    const [x1, z1] = mapPixelToWorld(...row.from)
+    const [x2] = mapPixelToWorld(...row.to)
+    for (let x = x1 + 0.5; x < x2; x += MOPED_SPACING) {
+      if (rand() < 0.2) continue // free spot
+      placed.moped.push({
+        position: [x + (rand() - 0.5) * 0.15, ROAD_Y, z1 + (rand() - 0.5) * 0.4],
+        rotation: [0, Math.PI + (rand() - 0.5) * 0.3, lean()],
+        color: MOPED_COLORS[Math.floor(rand() * MOPED_COLORS.length)],
+      })
+    }
+  }
+  // Bicycles locked upright beside the hoop racks on the platform
+  const [px2] = mapPixelToWorld(PLATFORM.x2, PLATFORM.y1)
+  for (const start of RACK_ROWS) {
+    const [x1, z] = mapPixelToWorld(...start)
+    for (let x = x1; x < px2 - 0.6; x += RACK_SPACING) {
+      racks.push([x, PLATFORM.height, z])
+      if (rand() < 0.25) continue // empty rack
+      placed.bicycle.push({
+        position: [x + 0.22, PLATFORM.height, z + (rand() - 0.5) * 0.1],
+        rotation: [0, (rand() < 0.5 ? 0 : Math.PI) + (rand() - 0.5) * 0.08, 0.03],
+        color: BICYCLE_COLORS[Math.floor(rand() * BICYCLE_COLORS.length)],
+      })
+    }
+  }
+  return { placed, racks }
+}
+
+/** The bike platform, its ramp and the racks (the bikes are vehicles) */
 export function Bikes() {
-  const data = useMemo(() => {
-    const models = { moped: moped(), bicycle: bicycle() }
-    const placed: Record<'moped' | 'bicycle', Placed[]> = { moped: [], bicycle: [] }
-    const racks: THREE.Vector3Tuple[] = []
-    const rand = rng(7)
-    const lean = () => (rand() < 0.5 ? -1 : 1) * (0.08 + rand() * 0.05)
-
-    // Mopeds on the asphalt
-    for (const row of MOPED_ROWS) {
-      const [x1, z1] = mapPixelToWorld(...row.from)
-      const [x2] = mapPixelToWorld(...row.to)
-      for (let x = x1 + 0.5; x < x2; x += MOPED_SPACING) {
-        if (rand() < 0.2) continue // free spot
-        placed.moped.push({
-          position: [x + (rand() - 0.5) * 0.15, ROAD_Y, z1 + (rand() - 0.5) * 0.4],
-          rotation: [0, Math.PI + (rand() - 0.5) * 0.3, lean()],
-          color: MOPED_COLORS[Math.floor(rand() * MOPED_COLORS.length)],
-        })
-      }
-    }
-    // Bicycles locked upright beside the hoop racks on the platform
-    const [px2] = mapPixelToWorld(PLATFORM.x2, PLATFORM.y1)
-    for (const start of RACK_ROWS) {
-      const [x1, z] = mapPixelToWorld(...start)
-      for (let x = x1; x < px2 - 0.6; x += RACK_SPACING) {
-        racks.push([x, PLATFORM.height, z])
-        if (rand() < 0.25) continue // empty rack
-        placed.bicycle.push({
-          position: [x + 0.22, PLATFORM.height, z + (rand() - 0.5) * 0.1],
-          rotation: [0, (rand() < 0.5 ? 0 : Math.PI) + (rand() - 0.5) * 0.08, 0.03],
-          color: BICYCLE_COLORS[Math.floor(rand() * BICYCLE_COLORS.length)],
-        })
-      }
-    }
-    return {
-      models,
-      placed,
-      racks,
-      rack: rack(),
-      materials: {
-        painted: new THREE.MeshStandardMaterial({ color: '#ffffff', metalness: 0.3, roughness: 0.4 }),
-        dark: new THREE.MeshStandardMaterial({ color: '#151515', roughness: 0.85 }),
-        steel: new THREE.MeshStandardMaterial({ color: '#a7adb2', metalness: 0.8, roughness: 0.35 }),
-      },
-    }
-  }, [])
-
+  const data = useMemo(() => ({ racks: layoutBikes().racks, rack: rack(), steel: new THREE.MeshStandardMaterial({ color: '#a7adb2', metalness: 0.8, roughness: 0.35 }) }), [])
   return (
     <>
       <Platform />
-      <Instances limit={data.racks.length} geometry={data.rack} material={data.materials.steel} castShadow>
+      <Instances limit={data.racks.length} geometry={data.rack} material={data.steel} castShadow>
         {data.racks.map((p, i) => (
           <Instance key={i} position={p} />
         ))}
       </Instances>
-      {(['moped', 'bicycle'] as const).map((kind) => {
-        const model = data.models[kind]
-        const list = data.placed[kind]
-        return (
-          <group key={kind}>
-            <Instances limit={list.length} geometry={model.painted} material={data.materials.painted} castShadow>
-              {list.map((b, i) => (
-                <Instance key={i} position={b.position} rotation={b.rotation} color={b.color} />
-              ))}
-            </Instances>
-            <Instances limit={list.length} geometry={model.dark} material={data.materials.dark} castShadow>
-              {list.map((b, i) => (
-                <Instance key={i} position={b.position} rotation={b.rotation} />
-              ))}
-            </Instances>
-            <RigidBody type="fixed" colliders={false}>
-              {list.map((b, i) => (
-                <CuboidCollider key={i} args={[...model.collider]} position={[b.position[0], b.position[1] + model.collider[1], b.position[2]]} rotation={[0, b.rotation[1], 0]} />
-              ))}
-            </RigidBody>
-          </group>
-        )
-      })}
     </>
   )
 }

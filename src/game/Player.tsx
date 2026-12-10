@@ -1,7 +1,7 @@
 import { useComputer } from './computer'
 import { useKeyboardControls } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
-import { CapsuleCollider, RigidBody, useRapier, type RapierRigidBody } from '@react-three/rapier'
+import { CapsuleCollider, RigidBody, useRapier, type RapierCollider, type RapierRigidBody } from '@react-three/rapier'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { PLAYER, PLAYER_SPAWN, START_YAW, TOP_VIEW } from './constants'
@@ -18,6 +18,8 @@ import { useTravel } from './travel'
 import { useMenu } from './menu'
 import { isPvp, online, send } from './net'
 import { knockedOut as pvpKnockedOut, shielded } from './pvp'
+import { ride } from './riding'
+import { driveMine, endRide, forwardOf, RIDE_CENTER, riderYaw, SPECS, startRide } from './fleet'
 
 /** Shared, mutable player position (read by the sun, later by the minimap and enemies). Not React state on purpose. */
 export const playerPosition = new THREE.Vector3(...PLAYER_SPAWN)
@@ -30,6 +32,7 @@ const _dir = new THREE.Vector3()
 const _q = new THREE.Quaternion()
 const _to2 = new THREE.Vector3()
 const _ray = new THREE.Vector3()
+const _camT = new THREE.Vector3()
 /** Camera stays this far in front of anything between it and the player */
 const CAMERA_CLEARANCE = 0.25
 /** m the camera sits to the right of the student (over the shoulder) */
@@ -100,6 +103,7 @@ const _pullFrom = new THREE.Vector3()
 
 export function Player() {
   const body = useRef<RapierRigidBody>(null)
+  const capsule = useRef<RapierCollider>(null)
   const visual = useRef<THREE.Group>(null)
   const action = useRef<CharacterAction>('idle')
   // The equipped weapon, in his right hand
@@ -112,7 +116,8 @@ export function Player() {
   const sent = useRef(0)
   const pull = useRef({ t: 0, active: false })
   const pcLook = useRef({ active: false, look: new THREE.Vector3() })
-  const orbit = useRef({ yaw: START_YAW, pitch: 0.3, distance: 3.5 })
+  // lookedAt: when the player last turned the camera (riding swings it back behind the vehicle after a moment)
+  const orbit = useRef({ yaw: START_YAW, pitch: 0.3, distance: 3.5, lookedAt: 0 })
   const cameraFollow = useRef({
     anchor: new THREE.Vector3(PLAYER_SPAWN[0], PLAYER_SPAWN[1] + 0.8, PLAYER_SPAWN[2]),
     target: new THREE.Vector3(),
@@ -139,6 +144,7 @@ export function Player() {
       const o = orbit.current
       o.yaw -= e.movementX * CAMERA.sensitivity
       o.pitch = THREE.MathUtils.clamp(o.pitch + e.movementY * CAMERA.sensitivity, CAMERA.minPitch, CAMERA.maxPitch)
+      o.lookedAt = performance.now() / 1000
     }
     const onWheel = (e: WheelEvent) => {
       const o = orbit.current
@@ -226,6 +232,7 @@ export function Player() {
       o.yaw -= touchInput.lookX * CAMERA.sensitivity * 1.6
       o.pitch = THREE.MathUtils.clamp(o.pitch + touchInput.lookY * CAMERA.sensitivity * 1.6, CAMERA.minPitch, CAMERA.maxPitch)
       touchInput.lookX = touchInput.lookY = 0
+      o.lookedAt = now
     }
     if (touchInput.punch) {
       punch.current.requested = true
@@ -238,13 +245,33 @@ export function Player() {
     const { forward, back, left, right, sprint, jump } = frozen
       ? { forward: false, back: false, left: false, right: false, sprint: false, jump: false }
       : { ...keys, sprint: (keys.sprint || stick >= TOUCH_RUN_AT) && canSprint(), jump: keys.jump || touchInput.jump }
-    const { yaw, pitch, distance } = orbit.current
+    const { yaw, distance } = orbit.current
 
     // Movement relative to the camera direction
     // Keyboard, or the phone joystick (analog: a light push walks slowly)
     const useStick = stick > 0.15 && !frozen
     const fwd = useStick ? touchInput.moveY / stick : Number(forward) - Number(back)
     const side = useStick ? touchInput.moveX / stick : Number(right) - Number(left)
+
+    // ---- Vehicles: getting on and off (E), then driving instead of walking ----
+    if (ride.request) {
+      const req = ride.request
+      const target = ride.target
+      ride.request = null
+      ride.target = null
+      if (req === 'mount' && !ride.v && target && !target.driver && !frozen && travel.map === 'campus') {
+        startRide(target)
+        capsule.current?.setEnabled(false)
+        rb.setGravityScale(0, true)
+      } else if (req === 'dismount' && ride.v) leaveVehicle(rb)
+    }
+    // Off it when leaving the campus or knocked out (the respawn below then works as on foot)
+    if (ride.v && (travel.map !== 'campus' || travel.phase !== 'idle' || useCombat.getState().hp <= 0)) leaveVehicle(rb)
+    if (ride.v) {
+      drive(rb, dt, now, fwd, side, !!jump, travel.map)
+      return
+    }
+
     const sin = Math.sin(yaw)
     const cos = Math.cos(yaw)
     _move.set(-sin * fwd + cos * side, 0, -cos * fwd - sin * side)
@@ -330,12 +357,17 @@ export function Player() {
     const p = rb.translation()
     const knockedOut = useCombat.getState().hp <= 0
     if (knockedOut) useCombat.getState().reset()
-    const respawning = p.y < -20 || knockedOut
+    let respawning = p.y < -20 || knockedOut
     let spawn = travel.arrival?.position ?? PLAYER_SPAWN
-    // PvP: the server gives the K.O. to whoever hit us last; on the campus, come back far from the others
+    // PvP: the server gives the K.O. to whoever hit us last; come back on the campus, far from the others
     if (respawning && isPvp()) {
       const away = pvpKnockedOut()
       if (travel.map === 'campus') spawn = away
+      else {
+        // knocked out inside a building: out to the campus behind the loading screen
+        useTravel.getState().travel({ map: 'campus', title: 'Campus ENSA', position: away, yaw: 0 })
+        respawning = false
+      }
     }
     if (respawning) {
       rb.setTranslation({ x: spawn[0], y: spawn[1], z: spawn[2] }, true)
@@ -384,17 +416,78 @@ export function Player() {
     }
     pcLook.current.active = false
 
-    // Follow the interpolated render pose, not the discrete physics position.
-    // Position and aim share one smoothed anchor so small steps don't jerk the view.
-    const follow = cameraFollow.current
-    if (respawning) {
-      follow.target.set(...spawn)
-    } else {
-      visual.current?.getWorldPosition(follow.target)
+    // Follow the interpolated render pose, not the discrete physics position
+    if (respawning) _camT.set(...spawn)
+    else visual.current?.getWorldPosition(_camT)
+    _camT.y += 0.8
+    placeCamera(dt, _camT, distance, respawning, rb)
+  })
+
+  /** One frame on a vehicle: drive it, carry the student along (hidden: the vehicle draws the rider), camera behind */
+  function drive(rb: RapierRigidBody, dt: number, now: number, throttle: number, steer: number, brake: boolean, map: string) {
+    const v = ride.v!
+    const spec = SPECS[v.kind]
+    driveMine(v, { throttle, steer, brake }, Math.min(dt, 0.05), world, rapier)
+    // Pedalling tires you like running; engines don't
+    usePlayer.getState().tick(Math.min(dt, 0.1), v.kind === 'bicycle' && throttle > 0 && v.speed > 1)
+    const cy = v.pose.y + RIDE_CENTER
+    rb.setTranslation({ x: v.pose.x, y: cy, z: v.pose.z }, true)
+    rb.setLinvel({ x: 0, y: 0, z: 0 }, true)
+    playerPosition.set(v.pose.x, cy, v.pose.z)
+    playerHit.position.copy(playerPosition)
+    playerHit.knock.set(0, 0, 0)
+    punch.current.queuedAt = -Infinity
+    action.current = 'idle'
+    if (visual.current) {
+      visual.current.visible = false
+      visual.current.quaternion.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, riderYaw(v))
     }
-    follow.target.y += 0.8
+    // Multiplayer: same message as on foot, with the vehicle's id and heading
+    if (online() && now - sent.current >= 1 / 15) {
+      sent.current = now
+      const r2 = (n: number) => Math.round(n * 100) / 100
+      const heading = Math.atan2(Math.sin(v.pose.yaw), Math.cos(v.pose.yaw))
+      send({ t: 's', p: [r2(v.pose.x), r2(cy), r2(v.pose.z)], y: r2(heading), a: 'idle', i: actionId.current, m: map, w: weaponId ?? null, h: Math.round(useCombat.getState().hp), sh: shielded() ? 1 : 0, v: v.id })
+    }
+    if (TOP_VIEW) {
+      camera.position.set(0, 330, 0.01)
+      camera.lookAt(0, 0, 0)
+      return
+    }
+    // The camera swings back behind the vehicle a moment after the player stops looking around
+    const o = orbit.current
+    if (Math.abs(v.speed) > 2 && now - o.lookedAt > 1.2) {
+      forwardOf(v, _dir)
+      const behind = Math.atan2(-_dir.x, -_dir.z)
+      o.yaw += Math.atan2(Math.sin(behind - o.yaw), Math.cos(behind - o.yaw)) * (1 - Math.exp(-2.5 * dt))
+    }
+    _camT.set(v.pose.x, v.pose.y + spec.camHeight, v.pose.z)
+    placeCamera(dt, _camT, spec.cam, false, v.body ?? rb)
+  }
+
+  /** Off the vehicle: it stays there, the student stands beside it */
+  function leaveVehicle(rb: RapierRigidBody) {
+    const [x, y, z] = endRide(world, rapier)
+    rb.setTranslation({ x, y, z }, true)
+    rb.setLinvel({ x: 0, y: 0, z: 0 }, true)
+    rb.setGravityScale(1, true)
+    capsule.current?.setEnabled(true)
+    if (visual.current) visual.current.visible = true
+  }
+
+  /**
+   * Over-the-shoulder camera on a smoothed anchor (target), kept in front of walls; shakes on hits.
+   * snap: jump there at once (respawn); exclude: a body the wall check ignores (the player, or the vehicle)
+   */
+  function placeCamera(dt: number, target: THREE.Vector3, distance: number, snap: boolean, exclude: RapierRigidBody) {
+    const { yaw, pitch } = orbit.current
+    const sin = Math.sin(yaw)
+    const cos = Math.cos(yaw)
+    // Position and aim share one smoothed anchor so small steps don't jerk the view
+    const follow = cameraFollow.current
+    follow.target.copy(target)
     follow.desiredOffset.set(sin * Math.cos(pitch) * distance, Math.sin(pitch) * distance, cos * Math.cos(pitch) * distance)
-    if (!follow.initialized || respawning) {
+    if (!follow.initialized || snap) {
       follow.anchor.copy(follow.target)
       follow.offset.copy(follow.desiredOffset)
       follow.initialized = true
@@ -413,7 +506,7 @@ export function Player() {
       undefined,
       undefined,
       undefined,
-      rb,
+      exclude,
     )
     const reach = block ? Math.max(0.8, block.timeOfImpact - CAMERA_CLEARANCE) : length
     camera.position.copy(follow.anchor).addScaledVector(_dir, reach)
@@ -430,7 +523,7 @@ export function Player() {
       camera.rotateZ((Math.random() - 0.5) * 0.06 * k)
       fx.shake *= Math.exp(-7 * dt)
     } else fx.shake = 0
-  })
+  }
 
   // Ray straight down from the capsule bottom
   function isGrounded(rb: RapierRigidBody) {

@@ -47,6 +47,8 @@ export type Remote = {
   hp: number
   /** Can't be hit right now (just respawned in PvP) */
   shielded: boolean
+  /** The vehicle they ride (an id from vehicles.ts), or null on foot */
+  vehicle: string | null
   fresh: boolean
 }
 export const remotes = new Map<string, Remote>()
@@ -171,7 +173,7 @@ function receive(msg: NetMessage) {
       if (!p || !msg.from || !net.players[msg.from]) return
       let r = remotes.get(msg.from)
       if (!r) {
-        r = { pos: { x: p[0], y: p[1], z: p[2] }, target: { x: 0, y: 0, z: 0 }, yaw: clampNum(msg.y, -10, 10, 0), targetYaw: 0, action: 'idle', actionId: 0, map: 'campus', weapon: null, hp: 100, shielded: false, fresh: true }
+        r = { pos: { x: p[0], y: p[1], z: p[2] }, target: { x: 0, y: 0, z: 0 }, yaw: clampNum(msg.y, -10, 10, 0), targetYaw: 0, action: 'idle', actionId: 0, map: 'campus', weapon: null, hp: 100, shielded: false, vehicle: null, fresh: true }
         remotes.set(msg.from, r)
       }
       r.target.x = p[0]
@@ -184,6 +186,8 @@ function receive(msg: NetMessage) {
       r.weapon = typeof msg.w === 'string' && msg.w.length <= 64 ? msg.w : null
       r.hp = clampNum(msg.h, 0, 100, r.hp)
       r.shielded = msg.sh === 1
+      // Only the shape of an id here; vehicles.ts checks that the vehicle exists
+      r.vehicle = typeof msg.v === 'string' && /^[a-z]+(-\d{1,3})?$/.test(msg.v) ? msg.v : null
       break
     }
   }
