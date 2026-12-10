@@ -11,8 +11,11 @@ type CombatState = {
   maxHp: number
   /** performance.now() / 1000 of the last hit taken (for the red flash) */
   hurtAt: number
-  /** from: where the blow came from (pushes the student away from it) */
-  hurt: (damage: number, from?: THREE.Vector3) => void
+  /**
+   * from: where the blow came from (pushes the student away from it).
+   * knock: push speed in m/s (4.5 by default); pierce: ignore defense (PvP hits are already balanced)
+   */
+  hurt: (damage: number, from?: THREE.Vector3, opts?: { knock?: number; pierce?: boolean }) => void
   reset: () => void
 }
 
@@ -20,14 +23,14 @@ export const useCombat = create<CombatState>((set, get) => ({
   hp: PLAYER_STATS.hp,
   maxHp: PLAYER_STATS.hp,
   hurtAt: -Infinity,
-  hurt: (damage, from) => {
+  hurt: (damage, from, opts) => {
     // Defense (base + equipment + buffs) is taken off each hit; every hit adds stress
-    const taken = Math.max(1, Math.round(damage - stat('defense')))
+    const taken = Math.max(1, Math.round(opts?.pierce ? damage : damage - stat('defense')))
     set({ hp: Math.max(0, get().hp - taken), hurtAt: performance.now() / 1000 })
     sfx('hurt')
     shake(0.45)
     popup(playerHit.position, `-${taken}`, 'hurt')
-    if (from) playerHit.knock.subVectors(playerHit.position, from).setY(0).normalize().multiplyScalar(4.5)
+    if (from) playerHit.knock.subVectors(playerHit.position, from).setY(0).normalize().multiplyScalar(opts?.knock ?? 4.5)
     const p = usePlayer.getState()
     usePlayer.setState({ stress: Math.min(100, p.stress + STRESS_PER_HIT) })
   },

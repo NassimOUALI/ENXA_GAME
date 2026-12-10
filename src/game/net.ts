@@ -15,16 +15,22 @@ export const LOOKS = 3
 
 export type Profile = { name: string; look: number }
 export type NetStatus = 'off' | 'connecting' | 'online' | 'full' | 'closed'
+/** coop: players against the waves; pvp: players against each other (no waves) */
+export type RoomMode = 'coop' | 'pvp'
 
 type NetState = {
   status: NetStatus
   room: string | null
   id: string | null
   host: string | null
+  /** The room's mode, as the server says (the first player in picked it) */
+  mode: RoomMode
   /** The other players in the room */
   players: Record<string, Profile>
 }
-export const useNet = create<NetState>(() => ({ status: 'off', room: null, id: null, host: null, players: {} }))
+export const useNet = create<NetState>(() => ({ status: 'off', room: null, id: null, host: null, mode: 'coop', players: {} }))
+/** True in a PvP room */
+export const isPvp = () => useNet.getState().status === 'online' && useNet.getState().mode === 'pvp'
 
 /** Latest pose of each other player, smoothed by RemotePlayers */
 export type Vec = { x: number; y: number; z: number }
@@ -37,6 +43,10 @@ export type Remote = {
   actionId: number
   map: MapId
   weapon: string | null
+  /** Their health (PvP shows it over their head) */
+  hp: number
+  /** Can't be hit right now (just respawned in PvP) */
+  shielded: boolean
   fresh: boolean
 }
 export const remotes = new Map<string, Remote>()
@@ -97,11 +107,12 @@ export function makeRoomCode() {
   return Array.from({ length: 4 }, () => LETTERS[Math.floor(Math.random() * LETTERS.length)]).join('')
 }
 
-export function connect(room: string, name: string) {
+export function connect(room: string, name: string, mode: RoomMode = 'coop') {
   disconnect()
   profile = { name, look: Math.floor(Math.random() * LOOKS) }
-  useNet.setState({ status: 'connecting', room, id: null, host: null, players: {} })
-  const ws = new PartySocket({ host: HOST, party: 'coop-room', room: room.toLowerCase() })
+  useNet.setState({ status: 'connecting', room, id: null, host: null, mode, players: {} })
+  // The mode only counts if we are first in the room; otherwise the room's mode comes back in 'welcome'
+  const ws = new PartySocket({ host: HOST, party: 'coop-room', room: room.toLowerCase(), query: { mode } })
   socket = ws
   ws.addEventListener('open', () => send({ t: 'hello', profile }))
   ws.addEventListener('close', () => {
@@ -124,7 +135,7 @@ export function disconnect() {
   socket?.close()
   socket = null
   remotes.clear()
-  useNet.setState({ status: 'off', room: null, id: null, host: null, players: {} })
+  useNet.setState({ status: 'off', room: null, id: null, host: null, mode: 'coop', players: {} })
 }
 
 function receive(msg: NetMessage) {
@@ -135,7 +146,7 @@ function receive(msg: NetMessage) {
       const players: Record<string, Profile> = {}
       const raw = msg.profiles && typeof msg.profiles === 'object' ? (msg.profiles as Record<string, unknown>) : {}
       for (const [pid, p] of Object.entries(raw).slice(0, MAX_PLAYERS)) players[pid] = profileOf(p)
-      useNet.setState({ status: 'online', id: msg.id, host: msg.host, players })
+      useNet.setState({ status: 'online', id: msg.id, host: msg.host, mode: msg.mode === 'pvp' ? 'pvp' : 'coop', players })
       break
     }
     case 'full':
@@ -160,7 +171,7 @@ function receive(msg: NetMessage) {
       if (!p || !msg.from || !net.players[msg.from]) return
       let r = remotes.get(msg.from)
       if (!r) {
-        r = { pos: { x: p[0], y: p[1], z: p[2] }, target: { x: 0, y: 0, z: 0 }, yaw: clampNum(msg.y, -10, 10, 0), targetYaw: 0, action: 'idle', actionId: 0, map: 'campus', weapon: null, fresh: true }
+        r = { pos: { x: p[0], y: p[1], z: p[2] }, target: { x: 0, y: 0, z: 0 }, yaw: clampNum(msg.y, -10, 10, 0), targetYaw: 0, action: 'idle', actionId: 0, map: 'campus', weapon: null, hp: 100, shielded: false, fresh: true }
         remotes.set(msg.from, r)
       }
       r.target.x = p[0]
@@ -171,6 +182,8 @@ function receive(msg: NetMessage) {
       r.actionId = clampNum(msg.i, 0, 1e9, 0)
       r.map = typeof msg.m === 'string' && MAPS.has(msg.m) ? (msg.m as MapId) : 'campus'
       r.weapon = typeof msg.w === 'string' && msg.w.length <= 64 ? msg.w : null
+      r.hp = clampNum(msg.h, 0, 100, r.hp)
+      r.shielded = msg.sh === 1
       break
     }
   }

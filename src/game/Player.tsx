@@ -16,7 +16,8 @@ import { TOUCH_RUN_AT, touchInput } from './touch'
 import { useUi } from './ui'
 import { useTravel } from './travel'
 import { useMenu } from './menu'
-import { online, send } from './net'
+import { isPvp, online, send } from './net'
+import { knockedOut as pvpKnockedOut, shielded } from './pvp'
 
 /** Shared, mutable player position (read by the sun, later by the minimap and enemies). Not React state on purpose. */
 export const playerPosition = new THREE.Vector3(...PLAYER_SPAWN)
@@ -330,7 +331,12 @@ export function Player() {
     const knockedOut = useCombat.getState().hp <= 0
     if (knockedOut) useCombat.getState().reset()
     const respawning = p.y < -20 || knockedOut
-    const spawn = travel.arrival?.position ?? PLAYER_SPAWN
+    let spawn = travel.arrival?.position ?? PLAYER_SPAWN
+    // PvP: the server gives the K.O. to whoever hit us last; on the campus, come back far from the others
+    if (respawning && isPvp()) {
+      const away = pvpKnockedOut()
+      if (travel.map === 'campus') spawn = away
+    }
     if (respawning) {
       rb.setTranslation({ x: spawn[0], y: spawn[1], z: spawn[2] }, true)
       rb.setLinvel({ x: 0, y: 0, z: 0 }, true)
@@ -343,8 +349,11 @@ export function Player() {
       sent.current = now
       const q = visual.current.quaternion
       const r2 = (v: number) => Math.round(v * 100) / 100
-      send({ t: 's', p: [r2(p.x), r2(p.y), r2(p.z)], y: r2(2 * Math.atan2(q.y, q.w)), a: action.current, i: actionId.current, m: travel.map, w: weaponId ?? null })
+      send({ t: 's', p: [r2(p.x), r2(p.y), r2(p.z)], y: r2(2 * Math.atan2(q.y, q.w)), a: action.current, i: actionId.current, m: travel.map, w: weaponId ?? null, h: Math.round(useCombat.getState().hp), sh: shielded() ? 1 : 0 })
     }
+
+    // PvP: blink while protected after a respawn
+    if (visual.current) visual.current.visible = !shielded() || Math.floor(now / 0.12) % 2 === 0
 
     // Face the movement direction (a punch keeps its aim)
     if (visual.current && _move.lengthSq() > 0 && !punching && kn.lengthSq() === 0) {
