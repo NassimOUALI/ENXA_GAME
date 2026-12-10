@@ -65,20 +65,25 @@ export function strike(origin: THREE.Vector3, forward: THREE.Vector3, damage: nu
 
 const _c = new THREE.Vector3()
 /**
- * The target the crosshair is on: the nearest one whose body (a ~0.7 m column) the camera ray
- * passes through, no further than maxT along the ray. Null if the crosshair is on nothing.
+ * The target the crosshair is on: seen from the camera, within `angle` (radians, sideways) of the
+ * crosshair, between minT and maxT along the camera ray. The one closest to the crosshair wins.
+ * Null if the crosshair is on nothing.
  */
-export function targetOnRay(origin: THREE.Vector3, dir: THREE.Vector3, maxT: number, radius = 0.7) {
+export function targetOnRay(origin: THREE.Vector3, dir: THREE.Vector3, minT: number, maxT: number, angle = 0.22) {
   let best: Target | null = null
-  let bestT = maxT
+  let bestOff = Infinity
+  const limit = Math.tan(angle)
   for (const t of targets) {
     _c.subVectors(t.position, origin)
     const along = _c.dot(dir)
-    if (along < 0 || along > bestT) continue
+    if (along < minT || along > maxT) continue
     _c.addScaledVector(dir, -along) // offset from the ray to the target's centre
-    if (Math.hypot(_c.x, _c.z) > radius || Math.abs(_c.y) > 1.1) continue
-    best = t
-    bestT = along
+    const off = Math.hypot(_c.x, _c.z) / along
+    if (off > limit || Math.abs(_c.y) > 1.3) continue
+    if (off < bestOff) {
+      best = t
+      bestOff = off
+    }
   }
   return best
 }

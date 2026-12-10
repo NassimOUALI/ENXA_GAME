@@ -11,7 +11,27 @@ const ENERGY_MAX = 100
 const STRESS_MAX = 100
 const BAG_SLOTS = 12 // stacks the bag holds before any backpack
 const SPRINT_COST = 14 // energy per second while sprinting
-const ENERGY_REGEN = 9 // per second when not sprinting
+const ENERGY_REGEN = 9 // per second, once REGEN_DELAY has passed since energy was last spent
+const REGEN_DELAY = 1 // s
+const SPRINT_AGAIN_AT = 20 // after running out, no sprinting until energy is back to this
+
+// When energy was last spent (sprinting, punching), and whether it ran out
+let spentAt = -Infinity
+let exhausted = false
+
+/** Sprinting needs energy, and after running dry it has to come back up to SPRINT_AGAIN_AT */
+export function canSprint() {
+  return !exhausted && usePlayer.getState().energy > 0
+}
+
+/** Spends energy on an action (a punch). False, and nothing spent, if there isn't enough. */
+export function spendEnergy(amount: number) {
+  const e = usePlayer.getState().energy
+  if (e < amount) return false
+  usePlayer.setState({ energy: e - amount })
+  spentAt = now()
+  return true
+}
 const STRESS_DECAY = 0.8 // per second
 export const STRESS_PER_HIT = 6
 
@@ -78,7 +98,7 @@ export const statRatio = (id: StatId) => {
   return stat(id) / (base || 1)
 }
 
-function itemOf(id: string | undefined) {
+export function itemOf(id: string | undefined) {
   return id ? useItems.getState().byId[id] : undefined
 }
 
@@ -203,7 +223,13 @@ export const usePlayer = create<PlayerState>()(
         tick: (dt, sprinting) => {
           const s = get()
           const t = now()
-          let energy = clamp(s.energy + (sprinting ? -SPRINT_COST : ENERGY_REGEN) * dt, 0, ENERGY_MAX)
+          let energy = s.energy
+          if (sprinting) {
+            energy = Math.max(0, energy - SPRINT_COST * dt)
+            spentAt = t
+            if (energy === 0) exhausted = true
+          } else if (t - spentAt >= REGEN_DELAY) energy = Math.min(ENERGY_MAX, energy + ENERGY_REGEN * dt)
+          if (exhausted && energy >= SPRINT_AGAIN_AT) exhausted = false
           let stress = clamp(s.stress - STRESS_DECAY * dt, 0, STRESS_MAX)
           let hpGain = 0
           for (const o of s.overTime) {

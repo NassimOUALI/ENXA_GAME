@@ -30,12 +30,23 @@ export const ENEMY_TYPES = {
   graded: {
     model: 'man-casual',
     name: 'Étudiant Graded',
-    dropDH: [5, 15],
+    dropDH: [10, 20],
     hp: 40,
     attack: 10,
     speed: 3.4,
     sight: 14,
     materials: { Eyes: { color: '#7fd0ff', emissive: '#3fa9ff', emissiveIntensity: 4 } },
+  },
+  // A Graded hall monitor: tougher, hits harder, slower, pays more
+  monitor: {
+    model: 'man-shirt',
+    name: 'Surveillant Graded',
+    dropDH: [35, 60],
+    hp: 110,
+    attack: 16,
+    speed: 3,
+    sight: 16,
+    materials: { Eyes: { color: '#ff9b9b', emissive: '#ff3b30', emissiveIntensity: 4 } },
   },
 } satisfies Record<string, EnemyType>
 

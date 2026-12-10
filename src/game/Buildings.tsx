@@ -1,6 +1,9 @@
 import { InteractDoor } from './InteractDoor'
 import { CuboidCollider, CylinderCollider, RigidBody } from '@react-three/rapier'
-import { useMemo } from 'react'
+import { useMemo, useRef, useState } from 'react'
+import { sfx } from './fx'
+import { Interact } from './Interact'
+import { usePlayer } from './stats'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import {
@@ -660,11 +663,35 @@ function ExitDoor({ at, facing, frame, glass }: { at: Px; facing: number; frame:
   )
 }
 
-/** Closed elevator doors: two brushed-steel leaves in a dark frame, a call button beside them */
+/**
+ * Closed elevator doors: two brushed-steel leaves in a dark frame, a call button beside them.
+ * The button can be pressed (E): it lights up, buzzes... and the elevator never comes.
+ */
 function ElevatorDoor({ door, facing, y, steel, frame }: { door: [Px, Px]; facing: Px; y: number; steel: THREE.Material; frame: THREE.Material }) {
   const [x, z] = W(lerp(door[0], door[1], 0.5))
   const yaw = Math.atan2(facing[0], facing[1]) // local +z faces into the link
+  const [lit, setLit] = useState(false)
+  const busy = useRef(false)
+  // The button, in world space (local [0.95, 1.1, in front of the wall] turned by yaw)
+  const out = WALL_T / 2 + 0.3
+  const button: [number, number, number] = [x + Math.cos(yaw) * 0.95 + Math.sin(yaw) * out, y + 1.1, z - Math.sin(yaw) * 0.95 + Math.cos(yaw) * out]
+  const press = () => {
+    if (busy.current) return
+    busy.current = true
+    setLit(true)
+    sfx('click')
+    setTimeout(() => {
+      sfx('buzz')
+      usePlayer.getState().toast("L'ascenseur est en panne… comme d'habitude", 'var(--yellow)')
+    }, 1400)
+    setTimeout(() => {
+      setLit(false)
+      busy.current = false
+    }, 2600)
+  }
   return (
+    <>
+    <Interact position={button} label="Appeler l'ascenseur" onUse={press} reach={1.3} height={0.5} />
     <group position={[x, y, z]} rotation-y={yaw}>
       <group position-z={WALL_T / 2 + 0.01}>
         <mesh position={[0, 1.15, 0.03]} material={frame}>
@@ -678,12 +705,13 @@ function ElevatorDoor({ door, facing, y, steel, frame }: { door: [Px, Px]; facin
         <mesh position={[0.95, 1.1, 0.04]} material={steel}>
           <boxGeometry args={[0.12, 0.22, 0.03]} />
         </mesh>
-        <mesh position={[0.95, 1.12, 0.06]}>
+        <mesh position={[0.95, 1.12, 0.06]} scale={lit ? 1.4 : 1}>
           <circleGeometry args={[0.025, 12]} />
-          <meshBasicMaterial color="#ffb52e" toneMapped={false} />
+          <meshBasicMaterial color={lit ? '#fff3c4' : '#ffb52e'} toneMapped={false} />
         </mesh>
       </group>
     </group>
+    </>
   )
 }
 

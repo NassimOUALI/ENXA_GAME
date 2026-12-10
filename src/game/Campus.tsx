@@ -14,7 +14,7 @@ import { GenieMeca } from './GenieMeca'
 import { Ground } from './Ground'
 import { Lamps } from './Lamps'
 import { MediathequeCorner, MediathequeEntrance } from './MediathequeEntrance'
-import { Enemy } from './Enemy'
+import { Enemy, ENEMY_TYPES } from './Enemy'
 import { Parking } from './Parking'
 import { Polo } from './Polo'
 import { PrayerContainer } from './PrayerContainer'
@@ -25,10 +25,28 @@ import { Vegetation } from './Vegetation'
 import { Walls } from './Walls'
 
 /** Satellite map at real scale as the base layer, with the modelled ground and parking on top. */
-const GRADED_SPAWNS: [number, number][] = [
-  [482, 760], // path between the two planters behind the gate
-  [600, 780],
-  [430, 702],
+/** Graded students and their tougher hall monitors, scattered round the campus */
+const ENEMY_SPAWNS: [keyof typeof ENEMY_TYPES, number, number][] = [
+  // tutorial fight, just inside the gate
+  ['graded', 482, 760],
+  ['graded', 600, 780],
+  ['graded', 430, 702],
+  // courtyard
+  ['graded', 470, 400],
+  ['graded', 420, 330],
+  ['graded', 330, 420],
+  ['monitor', 470, 450],
+  // west lane, Médiathèque corner
+  ['graded', 140, 500],
+  ['graded', 250, 585],
+  ['monitor', 140, 600],
+  // behind K, cafeteria
+  ['graded', 580, 112],
+  ['graded', 670, 160],
+  ['monitor', 690, 120],
+  // east road
+  ['graded', 840, 900],
+  ['monitor', 830, 700],
 ]
 
 export function Campus() {
@@ -62,9 +80,9 @@ export function Campus() {
       <Polo />
       <TravelZone position={CAMPUS_AMPHI_MARKER} to={TO_AMPHI} />
       {/* Tutorial fight: the first Graded students, just inside the gate */}
-      {GRADED_SPAWNS.map((px, i) => {
-        const [x, z] = mapPixelToWorld(...px)
-        return <Enemy key={i} type="graded" spawn={[x, CURB_HEIGHT + 1.1, z]} />
+      {ENEMY_SPAWNS.map(([type, px, py], i) => {
+        const [x, z] = mapPixelToWorld(px, py)
+        return <Enemy key={i} type={type} spawn={[x, CURB_HEIGHT + 1.1, z]} />
       })}
       <Scooters />
       <Bikes />

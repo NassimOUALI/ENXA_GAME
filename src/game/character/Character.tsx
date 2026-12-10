@@ -1,5 +1,5 @@
 import { useFrame } from '@react-three/fiber'
-import { useMemo, useRef, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, type RefObject } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { isFrozen } from '../fx'
@@ -15,6 +15,8 @@ type Props = {
   onFrame?: (model: THREE.Object3D, dt: number) => void
   /** performance.now() / 1000 of the last hit taken: the body flashes white for a moment */
   flashAt?: RefObject<number>
+  /** A model held in the right fist (see weaponModel) */
+  held?: THREE.Object3D | null
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -278,9 +280,15 @@ const GAIT_SPEED: Partial<Record<CharacterAction, number>> = { walk: Math.PI * 2
 const KEYS = Object.keys(rest()) as (keyof Pose)[]
 
 /** A box character from the CHARACTERS list. Feet at y = 0, facing +z. */
-export function Character({ id, action, onFrame, materials, flashAt }: Props) {
+export function Character({ id, action, onFrame, materials, flashAt, held }: Props) {
   // eslint-disable-next-line react-hooks/exhaustive-deps -- materials are fixed per instance
   const rig = useMemo(() => buildRig(CHARACTERS[id], materials, !!flashAt), [id])
+  useEffect(() => {
+    if (!held) return
+    held.position.set(0, -0.29, 0) // in the fist
+    rig.fore.R.add(held)
+    return () => void rig.fore.R.remove(held)
+  }, [held, rig])
   const st = useRef({ last: 'idle' as CharacterAction, t: 0, phase: 0, cur: rest(), tgt: rest() })
 
   useFrame((_, delta) => {

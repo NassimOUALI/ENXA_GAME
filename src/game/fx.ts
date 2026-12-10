@@ -35,7 +35,7 @@ export function popup(pos: THREE.Vector3, text: string, kind: PopupKind = 'hit')
 }
 
 // ---- sounds ----------------------------------------------------------------------------------
-export type Sound = 'swing' | 'hit' | 'heavy' | 'hurt' | 'ko' | 'windup'
+export type Sound = 'swing' | 'hit' | 'heavy' | 'hurt' | 'ko' | 'windup' | 'click' | 'buzz'
 let ctx: AudioContext | null = null
 let noiseBuf: AudioBuffer | null = null
 
@@ -108,6 +108,23 @@ export function sfx(kind: Sound) {
       noise(c, t, 0.1, 700 * pitch, 1, 0.3)
       thump(c, t, 0.18, 110, 45, 0.55)
       break
+    case 'click':
+      noise(c, t, 0.03, 3000, 1, 0.2)
+      break
+    case 'buzz': {
+      // a dull error buzz: a low square wave
+      const o = c.createOscillator()
+      o.type = 'square'
+      o.frequency.value = 110
+      const g = c.createGain()
+      g.gain.setValueAtTime(0.06, t)
+      g.gain.setValueAtTime(0.06, t + 0.35)
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.45)
+      o.connect(g).connect(c.destination)
+      o.start(t)
+      o.stop(t + 0.5)
+      break
+    }
     case 'ko':
       thump(c, t, 0.45, 90, 30, 0.8)
       noise(c, t + 0.05, 0.35, 300, 0.7, 0.25, 120)
