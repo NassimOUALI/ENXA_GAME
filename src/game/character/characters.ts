@@ -4,8 +4,6 @@
 
 export type CharacterAction =
   | 'idle' | 'walk' | 'run' | 'jump' | 'windup' | 'death'
-  // on a vehicle: sitting with the hands on the bars, or pedalling a bicycle
-  | 'ride' | 'pedal'
   // attacks: fists, then one set per weapon style (see WEAPON_STYLES)
   | 'jab' | 'punch' | 'hook' | 'swing' | 'backswing' | 'chop' | 'slam' | 'bigslam' | 'thrust' | 'lunge' | 'whip' | 'spin'
 

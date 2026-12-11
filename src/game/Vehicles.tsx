@@ -1,26 +1,15 @@
-import { Html, Merged } from '@react-three/drei'
-import { useFrame } from '@react-three/fiber'
-import { CuboidCollider, RigidBody, type RapierRigidBody } from '@react-three/rapier'
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Merged } from '@react-three/drei'
+import { CuboidCollider, RigidBody } from '@react-three/rapier'
+import { useMemo, type ReactNode } from 'react'
 import * as THREE from 'three'
 import { bicycle, moped } from './Bikes'
-import { Character } from './character/Character'
-import { REMOTE_LOOKS, type CharacterAction, type CharacterId } from './character/characters'
-import { useComputer } from './computer'
-import { PromptBubble } from './Interact'
-import { useMenu } from './menu'
-import { useNet } from './net'
 import { buildCarGeometries, CAR_MODELS } from './Parking'
-import { playerPosition } from './Player'
 import { PoloModel } from './Polo'
-import { ride } from './riding'
 import { ScooterModel, useScooterMaterials } from './Scooter'
-import { useTravel } from './travel'
-import { useUi } from './ui'
-import { applyPose, nearestFree, SPECS, syncRemoteVehicles, useDrivers, vehicles, type Vehicle } from './fleet'
+import { frontAxis, vehicles, type Vehicle } from './fleet'
 
-// Draws every vehicle where its pose says (cars and bikes stay instanced: a few draw calls for all
-// of them), gives each one a collider, seats the riders, and shows "E · Conduire" next to a free one.
+// Draws every parked vehicle (cars and bikes stay instanced: a few draw calls for all of them)
+// and gives each one a collider.
 
 type Parts = React.FC<{ position?: THREE.Vector3Tuple; rotation?: THREE.Vector3Tuple; scale?: THREE.Vector3Tuple; color?: string }>[]
 
@@ -43,8 +32,6 @@ export function Vehicles() {
     return list
   }, [])
   const scooterMaterials = useScooterMaterials()
-
-  useFrame((_, dt) => syncRemoteVehicles(Math.min(dt, 0.1), useTravel.getState().map === 'campus'))
 
   return (
     <>
@@ -76,7 +63,6 @@ export function Vehicles() {
       {vehicles.map((v) => (
         <VehicleBody key={v.id} v={v} />
       ))}
-      <VehiclePrompt />
     </>
   )
 }
@@ -100,91 +86,22 @@ function CarParts({ v, body: Body, glass: Glass, wheel: Wheel }: { v: Vehicle; b
   )
 }
 
-/** The vehicle's model, moved by applyPose (not by React), with its rider when someone is on it */
-const VehicleGroup = memo(function VehicleGroup({ v, children }: { v: Vehicle; children: ReactNode }) {
-  const ref = useRef<THREE.Group>(null)
-  useLayoutEffect(() => {
-    const g = ref.current
-    v.group = g
-    applyPose(v)
-    return () => {
-      if (v.group === g) v.group = null
-    }
-  }, [v])
-  const who = useDrivers((s) => s[v.id] ?? null)
+/** The vehicle's model where it is parked */
+function VehicleGroup({ v, children }: { v: Vehicle; children: ReactNode }) {
+  const p = v.pose
   return (
-    <group ref={ref}>
+    <group position={[p.x, p.y, p.z]} rotation={[0, p.yaw, frontAxis(v.kind) === 'z' ? p.lean : 0]}>
       {children}
-      {who && SPECS[v.kind].rider !== 'hidden' && <Rider v={v} who={who} />}
-    </group>
-  )
-})
-
-/** The student on the seat, sitting or pedalling */
-function Rider({ v, who }: { v: Vehicle; who: string }) {
-  const look = useNet((s) => s.players[who]?.look ?? 0)
-  const id: CharacterId = who === 'me' ? 'student-male' : REMOTE_LOOKS[look % REMOTE_LOOKS.length]
-  const action = useRef<CharacterAction>('ride')
-  const s = SPECS[v.kind]
-  useFrame(() => {
-    action.current = s.rider === 'pedal' && v.speed > 0.6 ? 'pedal' : 'ride'
-  })
-  return (
-    <group position={[0, s.seat[1], s.seat[0]]}>
-      <Character id={id} action={action} />
     </group>
   )
 }
 
-/** Its collider: a box on a kinematic body (moved by applyPose; still while parked) */
-const VehicleBody = memo(function VehicleBody({ v }: { v: Vehicle }) {
-  const ref = useRef<RapierRigidBody>(null)
-  useEffect(() => {
-    const b = ref.current
-    v.body = b
-    return () => {
-      if (v.body === b) v.body = null
-    }
-  }, [v])
+/** Its collider: a fixed box */
+function VehicleBody({ v }: { v: Vehicle }) {
   const p = v.pose
   return (
-    <RigidBody ref={ref} type="kinematicPosition" colliders={false} position={[p.x, p.y, p.z]} rotation={[0, p.yaw, 0]}>
+    <RigidBody type="fixed" colliders={false} position={[p.x, p.y, p.z]} rotation={[0, p.yaw, 0]}>
       <CuboidCollider args={v.half} position={[0, v.half[1], 0]} />
     </RigidBody>
-  )
-})
-
-/** "E · Conduire" over the free vehicle the student stands next to; E gets on (or off) */
-function VehiclePrompt() {
-  const [near, setNear] = useState<Vehicle | null>(null)
-  const nearRef = useRef<Vehicle | null>(null)
-  const panel = useUi((s) => s.panel)
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.code !== 'KeyE' || e.repeat || useUi.getState().panel || useMenu.getState().open || useComputer.getState().active) return
-      if (ride.v) ride.request = 'dismount'
-      else if (nearRef.current) {
-        ride.request = 'mount'
-        ride.target = nearRef.current
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
-
-  useFrame(() => {
-    const free = !ride.v && useTravel.getState().phase === 'idle' ? nearestFree(playerPosition) : null
-    if (free !== nearRef.current) {
-      nearRef.current = free
-      setNear(free)
-    }
-  })
-
-  if (!near || panel) return null
-  return (
-    <Html position={[near.pose.x, near.pose.y + near.half[1] * 2 + 0.6, near.pose.z]} center zIndexRange={[10, 0]}>
-      <PromptBubble label={SPECS[near.kind].label} />
-    </Html>
   )
 }
