@@ -12,7 +12,7 @@ import { useUi } from './ui'
 // hits to the host. Rewards for a K.O. go to whoever landed it.
 
 /** What the host's enemies look like right now, sent to the others ~10 times a second */
-export type EnemySnapshot = { kind: string; x: number; y: number; z: number; yaw: number; action: CharacterAction; hp: number; flashAt: number }
+export type EnemySnapshot = { kind: string; x: number; y: number; z: number; yaw: number; action: CharacterAction; hp: number; max: number; flashAt: number }
 export const hostEnemies = new Map<number, EnemySnapshot>()
 
 /** Host side: a client's hit on one of our enemies, handled by that enemy (registered by key) */
@@ -51,10 +51,10 @@ export function announce(title: string, text: string, icon: string, seconds: num
 }
 
 // Limits for what other games may claim (the real game never goes past these)
-const MAX_ENEMY_HIT = 60 // strongest enemy blow is 26
+const MAX_ENEMY_HIT = 120 // strongest blow: a boss at wave 30 (32 x 3)
 const MAX_PLAYER_HIT = 300 // strongest weapon on the heaviest combo hit: ~280
 const MAX_KNOCK = 15
-const MAX_KO_DH = 200 // biggest K.O. drop is 180
+const MAX_KO_DH = 1500 // biggest K.O. drop: a boss late on (capped at 1500)
 const MIN_HIT_GAP = 0.12 // s between two hits from one player (fastest combos: ~0.35 s a move)
 const HIT_RANGE = 7 // m from where that player last said they were (reach + lag)
 

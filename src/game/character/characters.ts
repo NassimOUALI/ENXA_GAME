@@ -43,6 +43,13 @@ export const CHARACTERS = {
   'man-delegate': { height: 1.8, skin: '#a8714b', hair: '#1a1410', top: '#7a2a2e', sleeves: 'long', bottom: '#2b2f38', shoes: '#ececec', extras: ['backpack'], accent: '#3a3d44' },
   'man-labcoat': { height: 1.82, skin: '#c99a72', hair: '#3b2f27', top: '#5b7fa6', sleeves: 'long', bottom: '#33363c', shoes: '#1d1d1f', extras: ['jacket', 'glasses'], accent: '#eef1f3' },
   'man-boss': { height: 1.95, skin: '#b9875f', hair: '#2b2b2b', top: '#e8edf1', sleeves: 'long', bottom: '#2a1f33', shoes: '#111', extras: ['jacket', 'tie', 'glasses'], accent: '#3a2a4a' },
+  // Bosses every 5 waves: three teachers (fictional), much taller than everyone
+  // computer science: dark navy sweater, glasses
+  'prof-info': { height: 2.6, skin: '#c08a63', hair: '#1f1a17', top: '#263a52', sleeves: 'long', bottom: '#33363c', shoes: '#151515', extras: ['glasses'] },
+  // mechanics: blue work coat over a grey shirt, grey hair
+  'prof-meca': { height: 2.6, skin: '#b98258', hair: '#8d8a86', top: '#6b6f74', sleeves: 'long', bottom: '#2c3440', shoes: '#2a2420', extras: ['jacket', 'glasses'], accent: '#2f5d8a' },
+  // project reports: burgundy suit and tie
+  'prof-gestion': { height: 2.6, skin: '#d1a27c', hair: '#2b211c', top: '#eceae4', sleeves: 'long', bottom: '#3a1f24', shoes: '#111', extras: ['jacket', 'tie', 'glasses'], accent: '#5a222b' },
   // Co-op: the other players, same student in another shirt (blue, red, yellow)
   'student-2': { height: 1.78, skin: '#c48d62', hair: '#2a1d14', top: '#3f5f8a', sleeves: 'long', bottom: '#2f3440', shoes: '#ececec', extras: ['backpack'], accent: '#2b2b2e' },
   'student-3': { height: 1.78, skin: '#9c6a45', hair: '#141110', top: '#9a3434', sleeves: 'long', bottom: '#2f4166', shoes: '#ececec', extras: ['backpack'], accent: '#2b2b2e' },

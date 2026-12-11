@@ -9,6 +9,7 @@ import { useWaves } from '../game/Waves'
 import { useNet } from '../game/net'
 import { nameOf, usePvp, WIN_KILLS } from '../game/pvp'
 import { SPECS, useRide } from '../game/fleet'
+import { liveBosses, type BossInfo } from '../game/projectiles'
 import './panels.css'
 
 export function Hud() {
@@ -59,6 +60,7 @@ export function Hud() {
       <Toasts />
       <BigAlert />
       {!panel && !atComputer && (pvp ? <PvpScore /> : <WaveBadge />)}
+      {!pvp && !panel && !atComputer && <BossBars />}
       {pvp && <KillFeed />}
       {riding && !panel && !atComputer && <RideBadge />}
       {IS_TOUCH && !panel && !atComputer && (
@@ -177,6 +179,33 @@ function Effects() {
 }
 
 /** Short messages ("+12 DH", "Msemen acheté"...) as glass capsules at the top of the screen */
+/** The teachers' health, across the top of the screen while they're on the field */
+function BossBars() {
+  const [list, setList] = useState<BossInfo[]>([])
+  useEffect(() => {
+    const id = setInterval(() => setList(liveBosses()), 100)
+    return () => clearInterval(id)
+  }, [])
+  if (!list.length) return null
+  return (
+    <div className="boss-bars">
+      {list.map((b, i) => (
+        <div key={i} className="boss-bar">
+          <div className="boss-name">
+            <span>{b.name}</span>
+            <span className="boss-hp">
+              {Math.ceil(b.hp)} / {b.max}
+            </span>
+          </div>
+          <div className="boss-track">
+            <div className="boss-fill" style={{ width: `${(100 * b.hp) / b.max}%`, background: b.color }} />
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 /** Wave number and enemies left (or the countdown to the next wave), top right */
 function WaveBadge() {
   const { wave, phase, nextAt, left } = useWaves()

@@ -3,12 +3,13 @@ import * as THREE from 'three'
 import { useEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
 import { CURB_HEIGHT, mapPixelToWorld, SPAWN_POINTS } from './constants'
-import { Enemy, ENEMY_TYPES, type EnemyKind } from './Enemy'
+import { BOSSES, Enemy, enemyScale, ENEMY_TYPES, waveBuff, type EnemyKind, type EnemyType } from './Enemy'
 import { sfx } from './fx'
 import { playerPosition } from './Player'
 import { announce, hostEnemies, waveSeen } from './coop'
 import { GhostEnemy, ghosts } from './GhostEnemy'
 import { useMenu } from './menu'
+import { Projectiles } from './projectiles'
 import { action, fromHost, num, onNet, online, send, useNet } from './net'
 
 // ---------------------------------------------------------------------------------------------
@@ -23,19 +24,23 @@ const MAX_ALIVE = 9 // at most this many on the field at once; the rest join as 
 
 
 /** Cost of one enemy of each level in a wave's budget */
-const COST: Record<EnemyKind, number> = { graded: 1, delegate: 2, monitor: 4, assistant: 7, head: 12 }
+const COST: Record<EnemyKind, number> = { graded: 1, delegate: 2, monitor: 4, assistant: 7, head: 12, 'boss-info': 20, 'boss-meca': 20, 'boss-gestion': 20 }
 const ORDER: EnemyKind[] = ['graded', 'delegate', 'monitor', 'assistant', 'head']
+
+/** The teachers who come in wave n: one every 5th wave, in turn; two at once from wave 20 */
+export function waveBosses(n: number): EnemyKind[] {
+  if (n % 5 !== 0) return []
+  const i = n / 5 - 1
+  return n >= 20 ? [BOSSES[i % 3], BOSSES[(i + 1) % 3]] : [BOSSES[i % 3]]
+}
 
 /** Who comes in wave n (1, 2...): a growing budget, higher levels unlocked every two waves */
 export function waveRoster(n: number): EnemyKind[] {
   let budget = 2 + n * 2
   const top = Math.min(ORDER.length - 1, Math.floor((n - 1) / 2)) // wave 1-2: level 1, 3-4: up to 2...
   const roster: EnemyKind[] = []
-  // Every 5th wave opens with one of the strongest level unlocked so far
-  if (n % 5 === 0) {
-    roster.push(ORDER[top])
-    budget -= COST[ORDER[top]]
-  }
+  // Boss waves: half the usual crowd round the teacher(s)
+  if (n % 5 === 0) budget = Math.ceil(budget / 2)
   while (budget > 0) {
     const affordable = ORDER.slice(0, top + 1).filter((k) => COST[k] <= budget)
     if (!affordable.length) break
@@ -44,7 +49,8 @@ export function waveRoster(n: number): EnemyKind[] {
     roster.push(k)
     budget -= COST[k]
   }
-  return roster.sort((a, b) => COST[a] - COST[b])
+  // the teachers come first, then the rest, weakest first
+  return [...waveBosses(n), ...roster.sort((a, b) => COST[a] - COST[b])]
 }
 
 type WaveState = {
@@ -59,13 +65,15 @@ export const useWaves = create<WaveState>(() => ({ wave: 1, phase: 'waiting', ne
 type Spawned = { key: number; kind: EnemyKind; spawn: [number, number, number] }
 let spawnKey = 0
 
-function pickSpawn(): [number, number, number] {
+function pickSpawn(kind: EnemyKind): [number, number, number] {
   const far = SPAWN_POINTS.map((px) => mapPixelToWorld(...px)).filter(([x, z]) => Math.hypot(x - playerPosition.x, z - playerPosition.z) > MIN_SPAWN_DISTANCE)
   // the nearer half of the far-enough points, so they arrive quickly
   far.sort((a, b) => Math.hypot(a[0] - playerPosition.x, a[1] - playerPosition.z) - Math.hypot(b[0] - playerPosition.x, b[1] - playerPosition.z))
-  const pool = far.slice(0, Math.max(3, Math.ceil(far.length / 2)))
+  // a teacher comes in at the nearest point far enough away, so the fight starts soon and in view
+  const pool = (ENEMY_TYPES[kind] as EnemyType).boss ? far.filter(([x, z]) => Math.hypot(x - playerPosition.x, z - playerPosition.z) > 18).slice(0, 1) : []
+  if (!pool.length) pool.push(...far.slice(0, Math.max(3, Math.ceil(far.length / 2))))
   const [x, z] = pool[Math.floor(Math.random() * pool.length)] ?? mapPixelToWorld(...SPAWN_POINTS[0])
-  return [x + (Math.random() - 0.5) * 3, CURB_HEIGHT + 1.1, z + (Math.random() - 0.5) * 3]
+  return [x + (Math.random() - 0.5) * 3, CURB_HEIGHT + 1.1 * enemyScale(kind), z + (Math.random() - 0.5) * 3]
 }
 
 /**
@@ -123,29 +131,36 @@ function HostWaves() {
       queue.current = roster
       useWaves.setState({ phase: 'fighting', left: roster.length })
       const strongest = roster[roster.length - 1]
-      announce(`Vague ${w.wave}`, `${roster.length} ennemis · jusqu'au niveau ${ENEMY_TYPES[strongest].level}`, '⚔️', 2.5)
+      const teachers = waveBosses(w.wave)
+      const buff = waveBuff(w.wave)
+      const tougher = buff > 1 ? ` · ennemis +${Math.round((buff - 1) * 100)}%` : ''
+      if (teachers.length) announce(`Vague ${w.wave} · BOSS`, `${teachers.map((k) => ENEMY_TYPES[k].name).join(' et ')} arrive${teachers.length > 1 ? 'nt' : ''} !${tougher}`, '🎓', 3.5)
+      else announce(`Vague ${w.wave}`, `${roster.length} ennemis · jusqu'au niveau ${ENEMY_TYPES[strongest].level}${tougher}`, '⚔️', 2.5)
       sfx('windup')
     }
     // Bring enemies in while there is room on the field
     if (w.phase === 'fighting' && queue.current.length && alive.length < MAX_ALIVE) {
       const kind = queue.current.shift()!
-      setAlive((list) => [...list, { key: ++spawnKey, kind, spawn: pickSpawn() }])
+      setAlive((list) => [...list, { key: ++spawnKey, kind, spawn: pickSpawn(kind) }])
     }
     // Co-op: the enemies and the wave, for the others, 10 times a second
     if (online() && now - sentAt.current >= 0.1) {
       sentAt.current = now
       const r2 = (v: number) => Math.round(v * 100) / 100
-      const e = [...hostEnemies].map(([k, m]) => [k, m.kind, r2(m.x), r2(m.y), r2(m.z), r2(m.yaw), m.action, Math.round(m.hp), r2(m.flashAt)])
+      const e = [...hostEnemies].map(([k, m]) => [k, m.kind, r2(m.x), r2(m.y), r2(m.z), r2(m.yaw), m.action, Math.round(m.hp), r2(m.flashAt), m.max])
       const fresh = useWaves.getState()
       send({ t: 'e', e, w: [fresh.wave, fresh.phase, r2(Math.max(0, fresh.nextAt - now)), fresh.left] })
     }
   })
 
+  // Everyone in the wave gets the same buff (fixed when they come in)
+  const buff = waveBuff(useWaves.getState().wave)
   return (
     <>
       {alive.map((e) => (
-        <Enemy key={e.key} netKey={e.key} type={e.kind} spawn={e.spawn} onGone={() => gone(e.key)} />
+        <Enemy key={e.key} netKey={e.key} type={e.kind} spawn={e.spawn} buff={buff} onGone={() => gone(e.key)} />
       ))}
+      <Projectiles />
     </>
   )
 }
@@ -167,15 +182,17 @@ function ClientWaves() {
       let changed = false
       for (const row of (msg.e as unknown[]).slice(0, 40)) {
         if (!Array.isArray(row)) continue
-        const [k, kind, x, y, z, yaw, act, hp, flashAt] = row as unknown[]
+        const [k, kind, x, y, z, yaw, act, hp, flashAt, maxHp] = row as unknown[]
         if (typeof kind !== 'string' || !Object.hasOwn(ENEMY_TYPES, kind)) continue
         const key = num(k, 0, 1e9)
         const px = num(x, -2000, 2000)
         const py = num(y, -2000, 2000)
         const pz = num(z, -2000, 2000)
         if (key === null || px === null || py === null || pz === null) continue
-        const max = ENEMY_TYPES[kind as EnemyKind].hp
-        const snap = { kind, x: px, y: py, z: pz, yaw: num(yaw, -10, 10) ?? 0, action: action(act), hp: num(hp, 0, max) ?? 0, flashAt: num(flashAt, -1e12, 1e12) ?? 0 }
+        // full health: at least the base, at most 10 times it (the wave buff)
+        const base = ENEMY_TYPES[kind as EnemyKind].hp
+        const max = Math.round(num(maxHp, base, base * 10) ?? base)
+        const snap = { kind, x: px, y: py, z: pz, yaw: num(yaw, -10, 10) ?? 0, action: action(act), hp: num(hp, 0, max) ?? 0, flashAt: num(flashAt, -1e12, 1e12) ?? 0, max }
         seen.add(key)
         const g = ghosts.get(key)
         if (g) g.snap = snap
@@ -201,6 +218,7 @@ function ClientWaves() {
       {keys.map((k) => (
         <GhostEnemy key={k} netKey={k} />
       ))}
+      <Projectiles />
     </>
   )
 }
