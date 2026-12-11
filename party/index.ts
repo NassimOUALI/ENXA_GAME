@@ -34,7 +34,7 @@ const ABUSE_LIMIT = 300
 /** Anyone may send these */
 const PLAYER_TYPES = new Set(['hello', 's', 'hit', 'pvp', 'kill', 'park'])
 /** Only the host may send these */
-const HOST_TYPES = new Set(['e', 'hurt', 'ko', 'alert', 'pvp-score'])
+const HOST_TYPES = new Set(['e', 'hurt', 'ko', 'alert', 'pvp-score', 'shot'])
 
 // PvP limits (the game's own PvP damage curve tops out well below the cap)
 const PVP_MAX_DAMAGE = 60

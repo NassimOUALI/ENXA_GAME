@@ -3,13 +3,14 @@ import { CapsuleCollider, RigidBody, type RapierRigidBody } from '@react-three/r
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { Character } from './character/Character'
-import type { CharacterAction, CharacterId } from './character/characters'
+import { CHARACTERS, type CharacterAction, type CharacterId } from './character/characters'
 import { targets, type Target } from './combat'
 import { enemyHitHandlers, hostEnemies, hurtPlayer, nearestFoe } from './coop'
 import { online, send } from './net'
 import { hitStop, isFrozen, popup, sfx, shake } from './fx'
 import { PLAYER } from './constants'
 import { usePlayer } from './stats'
+import { reportBoss, throwShot, type ShotKind } from './projectiles'
 
 // A melee enemy: waits until the student comes close, chases them, punches when in reach,
 // takes the student's punches, dies, and comes back after a while. Built on the shared Character,
@@ -26,6 +27,8 @@ export type EnemyType = {
   name: string // shown in the DH popup when knocked out
   dropDH: [number, number] // DH dropped when knocked out (min, max)
   materials?: Parameters<typeof Character>[0]['materials']
+  /** Bosses: what they throw, how often (s), from how far (m, min and max), and how hard */
+  boss?: { shot: ShotKind; every: number; min: number; max: number; damage: number }
 }
 
 const eyes = (color: string, glow: string) => ({ Eyes: { color, emissive: glow, emissiveIntensity: 4 } })
@@ -42,7 +45,26 @@ export const ENEMY_TYPES = {
   assistant: { level: 4, bar: '#bf5af2', model: 'man-labcoat', name: 'Assistant Graded', dropDH: [60, 90], hp: 170, attack: 19, speed: 3.9, sight: 18, materials: eyes('#e3b6ff', '#bf5af2') },
   // 5: a head of department: a wall of health, crushing hits
   head: { level: 5, bar: '#ffd60a', model: 'man-boss', name: 'Chef de département Graded', dropDH: [120, 180], hp: 280, attack: 26, speed: 3.4, sight: 20, materials: eyes('#fff2a8', '#ffd60a') },
+  // Bosses (every 5 waves): three teachers, all fictional, a head taller than anyone, who throw things
+  // computer science: volleys of pull requests flying straight
+  'boss-info': { level: 6, bar: '#30d158', model: 'prof-info', name: "Prof d'Informatique", dropDH: [350, 450], hp: 900, attack: 28, speed: 3.0, sight: 300, materials: eyes('#b6ffc8', '#30d158'), boss: { shot: 'pr', every: 2.4, min: 4, max: 26, damage: 12 } },
+  // mechanics: heavy gears rolling along the ground, bouncing off walls
+  'boss-meca': { level: 6, bar: '#ff9f0a', model: 'prof-meca', name: 'Prof de Mécanique', dropDH: [380, 480], hp: 1100, attack: 32, speed: 2.7, sight: 300, materials: eyes('#ffd9a0', '#ff9f0a'), boss: { shot: 'gear', every: 3.0, min: 5, max: 28, damage: 20 } },
+  // project management: reports thrown high, landing on a red circle
+  'boss-gestion': { level: 6, bar: '#ff375f', model: 'prof-gestion', name: 'Prof de Gestion', dropDH: [360, 460], hp: 1000, attack: 30, speed: 2.9, sight: 300, materials: eyes('#ffb3c4', '#ff375f'), boss: { shot: 'report', every: 2.2, min: 5, max: 24, damage: 22 } },
 } satisfies Record<string, EnemyType>
+
+/** The three bosses, in the order they first come (waves 5, 10, 15) */
+export const BOSSES: EnemyKind[] = ['boss-info', 'boss-meca', 'boss-gestion']
+
+/** Every enemy past wave 5 gets stronger: +8% health and attack per wave (wave 10: x1.4, wave 20: x2.2) */
+export function waveBuff(wave: number) {
+  return 1 + 0.08 * Math.max(0, wave - 5)
+}
+/** How much bigger than a student this enemy is (bosses: ~1.46) */
+export function enemyScale(kind: EnemyKind) {
+  return CHARACTERS[ENEMY_TYPES[kind].model].height / 1.78
+}
 
 export type EnemyKind = keyof typeof ENEMY_TYPES
 
@@ -54,6 +76,8 @@ const COOLDOWN = 1.6 // s between attacks
 const STAGGER = 0.4 // s stunned after being hit
 const HEAVY_STAGGER = 0.8 // after the last hit of a combo
 const RESPAWN = 20 // s after dying
+const THROW_WINDUP = 0.6 // s a boss holds the throw back (the cue to move)
+const THROW_TIME = THROW_WINDUP + 0.45
 const CENTRE = PLAYER.halfHeight + PLAYER.radius
 
 const _to = new THREE.Vector3()
@@ -66,20 +90,28 @@ type EnemyProps = {
   onGone?: () => void
   /** Co-op: its id for the other players (the host shares its enemies) */
   netKey?: number
+  /** Health and attack multiplier (waveBuff); a little faster too */
+  buff?: number
 }
 
-export function Enemy({ type, spawn, onGone, netKey }: EnemyProps) {
+export function Enemy({ type, spawn, onGone, netKey, buff = 1 }: EnemyProps) {
   const sight = onGone ? 400 : ENEMY_TYPES[type].sight
   const goneRef = useRef(onGone)
   goneRef.current = onGone
   const def: EnemyType = ENEMY_TYPES[type]
+  const maxHp = Math.round(def.hp * buff)
+  const attack = Math.round(def.attack * buff)
+  const speed = def.speed * Math.min(1.25, 1 + (buff - 1) / 8)
+  const size = enemyScale(type)
+  const centre = CENTRE * size
+  const reach = REACH * size
   const body = useRef<RapierRigidBody>(null)
   const visual = useRef<THREE.Group>(null)
   const bar = useRef<THREE.Group>(null)
   const fill = useRef<THREE.Mesh>(null)
   const action = useRef<CharacterAction>('idle')
   const flashAt = useRef(-Infinity)
-  const s = useRef({ hp: def.hp, punchAt: -Infinity, landed: true, nextPunch: 0, staggerUntil: 0, knock: new THREE.Vector3(), diedAt: -Infinity, gone: false })
+  const s = useRef({ hp: maxHp, throwAt: -Infinity, thrown: true, nextThrow: performance.now() / 1000 + 2.5, punchAt: -Infinity, landed: true, nextPunch: 0, staggerUntil: 0, knock: new THREE.Vector3(), diedAt: -Infinity, gone: false })
 
   // Hittable by the student while alive
   const target = useMemo<Target>(
@@ -107,7 +139,7 @@ export function Enemy({ type, spawn, onGone, netKey }: EnemyProps) {
           st.knock.multiplyScalar(1.6)
           targets.delete(target)
           // The K.O. reward goes to whoever landed it
-          const dh = Math.round(def.dropDH[0] + Math.random() * (def.dropDH[1] - def.dropDH[0]))
+          const dh = Math.min(1500, Math.round((def.dropDH[0] + Math.random() * (def.dropDH[1] - def.dropDH[0])) * buff))
           if (by) send({ t: 'ko', to: by, dh, name: def.name })
           else usePlayer.getState().earnDH(dh, def.name)
         }
@@ -133,7 +165,7 @@ export function Enemy({ type, spawn, onGone, netKey }: EnemyProps) {
     if (netKey === undefined || !online()) return
     const t = target.position
     const q = visual.current?.quaternion
-    hostEnemies.set(netKey, { kind: type, x: t.x, y: t.y, z: t.z, yaw: q ? 2 * Math.atan2(q.y, q.w) : 0, action: action.current, hp: s.current.hp, flashAt: flashAt.current })
+    hostEnemies.set(netKey, { kind: type, x: t.x, y: t.y, z: t.z, yaw: q ? 2 * Math.atan2(q.y, q.w) : 0, action: action.current, hp: s.current.hp, max: maxHp, flashAt: flashAt.current })
   }
 
   useFrame(({ camera }, dt) => {
@@ -166,7 +198,7 @@ export function Enemy({ type, spawn, onGone, netKey }: EnemyProps) {
         return
       }
       if (now - st.diedAt > RESPAWN) {
-        st.hp = def.hp
+        st.hp = maxHp
         rb.setTranslation({ x: spawn[0], y: spawn[1], z: spawn[2] }, true)
         targets.add(target)
       }
@@ -180,6 +212,7 @@ export function Enemy({ type, spawn, onGone, netKey }: EnemyProps) {
     const dist = _to.length()
     const sameLevel = Math.abs(foePos.y - t.y) < 1.5
     const punching = now - st.punchAt < PUNCH_TIME
+    const throwing = !!def.boss && now - st.throwAt < THROW_TIME
     const staggered = now < st.staggerUntil
     let vx = 0
     let vz = 0
@@ -200,12 +233,25 @@ export function Enemy({ type, spawn, onGone, netKey }: EnemyProps) {
       }
       if (!st.landed && into >= PUNCH_IMPACT) {
         st.landed = true
-        if (dist < REACH + 0.35 && sameLevel) {
-          hurtPlayer(foe.id, def.attack, target.position)
+        if (dist < reach + 0.35 && sameLevel) {
+          hurtPlayer(foe.id, attack, target.position)
           if (foe.id === null) hitStop(0.07)
         } else sfx('swing')
       }
-    } else if (dist < REACH && sameLevel) {
+    } else if (throwing) {
+      // A boss's throw: stands still, holds it back, then lets go at the student
+      if (!st.thrown && now - st.throwAt >= THROW_WINDUP && def.boss) {
+        st.thrown = true
+        _to.divideScalar(dist || 1)
+        const hand: [number, number, number] = [t.x + _to.x * 0.6 * size, t.y + 0.8 * size, t.z + _to.z * 0.6 * size]
+        throwShot(def.boss.shot, hand, [foePos.x, foePos.y, foePos.z], Math.round(def.boss.damage * buff))
+      }
+    } else if (def.boss && now >= st.nextThrow && dist > def.boss.min && dist < def.boss.max && Math.abs(foePos.y - t.y) < 3) {
+      st.throwAt = now
+      st.thrown = false
+      st.nextThrow = now + def.boss.every * (0.8 + Math.random() * 0.4)
+      sfx('windup')
+    } else if (dist < reach && sameLevel) {
       if (now >= st.nextPunch) {
         st.punchAt = now
         st.landed = false
@@ -214,8 +260,8 @@ export function Enemy({ type, spawn, onGone, netKey }: EnemyProps) {
       }
     } else if (dist < sight && sameLevel) {
       _to.divideScalar(dist || 1)
-      vx = _to.x * def.speed
-      vz = _to.z * def.speed
+      vx = _to.x * speed
+      vz = _to.z * speed
     }
     rb.setLinvel({ x: vx, y: v.y, z: vz }, true)
 
@@ -225,15 +271,18 @@ export function Enemy({ type, spawn, onGone, netKey }: EnemyProps) {
       visual.current.quaternion.slerp(_q, 1 - Math.exp(-10 * dt))
     }
     const into = now - st.punchAt
-    action.current = into < WINDUP ? 'windup' : into < PUNCH_TIME ? 'punch' : staggered ? 'idle' : Math.hypot(vx, vz) > 0.5 && !staggered ? (def.speed > 4 ? 'run' : 'walk') : 'idle'
+    const thrownFor = now - st.throwAt
+    action.current = throwing ? (thrownFor < THROW_WINDUP ? 'windup' : 'punch') : into < WINDUP ? 'windup' : into < PUNCH_TIME ? 'punch' : staggered ? 'idle' : Math.hypot(vx, vz) > 0.5 && !staggered ? (speed > 4 ? 'run' : 'walk') : 'idle'
+    // A boss's health shows across the top of the screen instead of over its head
+    if (def.boss) reportBoss(netKey ?? -1, def.name, def.bar, st.hp, maxHp)
 
     publish()
 
     // Health bar over the head, facing the camera, only once hurt
     if (bar.current && fill.current) {
-      bar.current.visible = st.hp < def.hp
+      bar.current.visible = !def.boss && st.hp < maxHp
       bar.current.quaternion.copy(camera.quaternion)
-      const f = st.hp / def.hp
+      const f = st.hp / maxHp
       fill.current.scale.x = Math.max(0.001, f)
       fill.current.position.x = -(1 - f) * 0.4
     }
@@ -241,11 +290,11 @@ export function Enemy({ type, spawn, onGone, netKey }: EnemyProps) {
 
   return (
     <RigidBody ref={body} position={spawn} colliders={false} enabledRotations={[false, false, false]} friction={0} canSleep={false}>
-      <CapsuleCollider args={[PLAYER.halfHeight, PLAYER.radius]} />
-      <group ref={visual} position-y={-CENTRE}>
+      <CapsuleCollider args={[PLAYER.halfHeight * size, PLAYER.radius * size]} />
+      <group ref={visual} position-y={-centre}>
         <Character id={def.model} action={action} materials={def.materials} flashAt={flashAt} />
       </group>
-      <group ref={bar} position-y={CENTRE + 0.12} visible={false}>
+      <group ref={bar} position-y={centre + 0.12} visible={false}>
         <mesh>
           <planeGeometry args={[0.84, 0.1]} />
           <meshBasicMaterial color="#1a1a1a" depthTest={false} transparent opacity={0.7} />

@@ -6,8 +6,9 @@ import type { CharacterAction } from './character/characters'
 import { targets, type Target } from './combat'
 import { sendHit, type EnemySnapshot } from './coop'
 import { PLAYER } from './constants'
-import { ENEMY_TYPES, type EnemyKind, type EnemyType } from './Enemy'
+import { enemyScale, ENEMY_TYPES, type EnemyKind, type EnemyType } from './Enemy'
 import { hitStop, popup, sfx, shake } from './fx'
+import { reportBoss } from './projectiles'
 
 // Co-op, for everyone but the host: a copy of one of the host's enemies. It shows where the host
 // says the enemy is, and it can be hit: the hit is felt here at once and sent to the host, who
@@ -21,13 +22,14 @@ const CENTRE = PLAYER.halfHeight + PLAYER.radius
 export function GhostEnemy({ netKey }: { netKey: number }) {
   const kind = ghosts.get(netKey)!.snap.kind as EnemyKind
   const def: EnemyType = ENEMY_TYPES[kind]
+  const centre = CENTRE * enemyScale(kind)
   const group = useRef<THREE.Group>(null)
   const visual = useRef<THREE.Group>(null)
   const bar = useRef<THREE.Group>(null)
   const fill = useRef<THREE.Mesh>(null)
   const action = useRef<CharacterAction>('idle')
   const flashAt = useRef(-Infinity)
-  const st = useRef({ lastHostFlash: -Infinity, predictedHp: def.hp })
+  const st = useRef({ lastHostFlash: -Infinity, predictedHp: ghosts.get(netKey)!.snap.max })
 
   const target = useMemo<Target>(
     () => ({
@@ -86,11 +88,12 @@ export function GhostEnemy({ netKey }: { netKey: number }) {
       s.lastHostFlash = snap.flashAt
     }
 
+    const hp = Math.min(snap.hp, s.predictedHp)
+    if (def.boss) reportBoss(netKey, def.name, def.bar, hp, snap.max)
     if (bar.current && fill.current) {
-      const hp = Math.min(snap.hp, s.predictedHp)
-      bar.current.visible = hp > 0 && hp < def.hp
+      bar.current.visible = !def.boss && hp > 0 && hp < snap.max
       bar.current.quaternion.copy(camera.quaternion)
-      const f = hp / def.hp
+      const f = hp / snap.max
       fill.current.scale.x = Math.max(0.001, f)
       fill.current.position.x = -(1 - f) * 0.4
     }
@@ -98,10 +101,10 @@ export function GhostEnemy({ netKey }: { netKey: number }) {
 
   return (
     <group ref={group}>
-      <group ref={visual} position-y={-CENTRE}>
+      <group ref={visual} position-y={-centre}>
         <Character id={def.model} action={action} materials={def.materials} flashAt={flashAt} />
       </group>
-      <group ref={bar} position-y={CENTRE + 0.12} visible={false}>
+      <group ref={bar} position-y={centre + 0.12} visible={false}>
         <mesh>
           <planeGeometry args={[0.84, 0.1]} />
           <meshBasicMaterial color="#1a1a1a" depthTest={false} transparent opacity={0.7} />
