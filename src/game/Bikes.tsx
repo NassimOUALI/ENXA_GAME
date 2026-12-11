@@ -161,7 +161,7 @@ export function layoutBikes() {
     const [x1, z1] = mapPixelToWorld(...row.from)
     const [x2] = mapPixelToWorld(...row.to)
     for (let x = x1 + 0.5; x < x2; x += MOPED_SPACING) {
-      if (rand() < 0.2) continue // free spot
+      if (rand() < 0.7) continue // free spot (kept few: each one is rideable)
       placed.moped.push({
         position: [x + (rand() - 0.5) * 0.15, ROAD_Y, z1 + (rand() - 0.5) * 0.4],
         rotation: [0, Math.PI + (rand() - 0.5) * 0.3, lean()],
@@ -175,7 +175,7 @@ export function layoutBikes() {
     const [x1, z] = mapPixelToWorld(...start)
     for (let x = x1; x < px2 - 0.6; x += RACK_SPACING) {
       racks.push([x, PLATFORM.height, z])
-      if (rand() < 0.25) continue // empty rack
+      if (rand() < 0.7) continue // empty rack (kept few: each one is rideable)
       placed.bicycle.push({
         position: [x + 0.22, PLATFORM.height, z + (rand() - 0.5) * 0.1],
         rotation: [0, (rand() < 0.5 ? 0 : Math.PI) + (rand() - 0.5) * 0.08, 0.03],
