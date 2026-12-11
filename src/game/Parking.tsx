@@ -23,6 +23,8 @@ const ROWS: Row[] = [
   { from: [26, 255], to: [26, 900], kind: 'street', fill: 0.5 },
 ]
 
+/** Only this share of each row's spots has a car (every car is a vehicle you can drive, so few) */
+const CAR_SHARE = 0.2
 const BAY_SPACING = 2.7 // m
 const STREET_SPACING = 6 // m
 
@@ -149,7 +151,7 @@ export function generateCars(): Car[] {
     // Rotation that aligns the car's length (local X) with the row
     const rowAngle = Math.atan2(-dz, dx)
     for (let i = 0; i < count; i++) {
-      if (random() > row.fill) continue
+      if (random() > row.fill * CAR_SHARE) continue
       const t = count === 1 ? 0.5 : i / (count - 1)
       const facing = row.kind === 'bay' ? rowAngle + Math.PI / 2 : rowAngle
       const model = pickModel(random())
