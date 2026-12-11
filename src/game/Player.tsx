@@ -34,7 +34,12 @@ const _to2 = new THREE.Vector3()
 const _ray = new THREE.Vector3()
 const _camT = new THREE.Vector3()
 /** Camera stays this far in front of anything between it and the player */
-const CAMERA_CLEARANCE = 0.25
+/** The camera is a small ball: it stops this far from walls instead of poking its lens through them */
+const CAMERA_RADIUS = 0.22
+/** How fast the camera moves back out once nothing is in the way any more (it moves in at once) */
+const CAMERA_RETURN = 4
+const _camDir = new THREE.Vector3()
+const _flat = new THREE.Vector3()
 /** m the camera sits to the right of the student (over the shoulder) */
 const SHOULDER = 0.65
 const SETTLE_FRAMES = 10
@@ -124,6 +129,8 @@ export function Player() {
     offset: new THREE.Vector3(),
     desiredOffset: new THREE.Vector3(),
     initialized: false,
+    /** how far out the camera is right now (pulled in by walls and roofs) */
+    reach: 3.5,
   })
   // Map travel: last arrival handled, and the "wait until there is ground under the player" state
   // Starts settling: the first load waits for the campus ground like any arrival
@@ -131,6 +138,7 @@ export function Player() {
   const [, getKeys] = useKeyboardControls<Control>()
   const { camera, gl } = useThree()
   const { rapier, world } = useRapier()
+  const cameraBall = useMemo(() => new rapier.Ball(CAMERA_RADIUS), [rapier])
   if (import.meta.env.DEV) (window as unknown as { __physics: unknown }).__physics = { rapier, world }
 
   // Mouse look: click the canvas to lock the pointer, Esc to release. Wheel = zoom.
@@ -496,23 +504,30 @@ export function Player() {
       follow.anchor.lerp(follow.target, smoothing)
       follow.offset.lerp(follow.desiredOffset, smoothing)
     }
-    // Keep the camera in front of walls and columns between it and the player
+    // Keep the camera in front of walls and columns. Only the scenery and vehicles count: enemies and
+    // other players walking past don't shove it into the student's head; trigger zones don't either.
     const length = follow.offset.length()
     _dir.copy(follow.offset).divideScalar(length || 1)
-    const block = world.castRay(
-      new rapier.Ray({ x: follow.anchor.x, y: follow.anchor.y, z: follow.anchor.z }, { x: _dir.x, y: _dir.y, z: _dir.z }),
-      length,
-      true,
-      undefined,
-      undefined,
-      undefined,
-      exclude,
-    )
-    const reach = block ? Math.max(0.8, block.timeOfImpact - CAMERA_CLEARANCE) : length
+    let free = cameraRoom(follow.anchor, _dir, length, exclude)
+    // Under a roof or pergola: rather than pulling in, drop lower behind the student, if that gives more room
+    if (free.reach < length - 0.05 && _dir.y > 0.05) {
+      _flat.set(_dir.x, 0.05, _dir.z).normalize()
+      const low = cameraRoom(follow.anchor, _flat, length, exclude)
+      if (low.reach > free.reach + 0.3) {
+        _dir.copy(_flat)
+        free = low
+      }
+    }
+    // In at once (never through a wall), back out smoothly (no flicker between pergola slats)
+    if (snap || free.reach < follow.reach) follow.reach = free.reach
+    else follow.reach += (free.reach - follow.reach) * (1 - Math.exp(-CAMERA_RETURN * dt))
+    const reach = follow.reach
     camera.position.copy(follow.anchor).addScaledVector(_dir, reach)
     // Over the right shoulder, so the crosshair sees past the student
-    const shoulder = SHOULDER * Math.min(1, reach / 1.6)
-    _to2.set(Math.cos(yaw), 0, -Math.sin(yaw)).multiplyScalar(shoulder)
+    // (shifted only as far as the wall beside it allows)
+    _to2.set(Math.cos(yaw), 0, -Math.sin(yaw))
+    const shoulder = Math.min(SHOULDER * Math.min(1, reach / 1.6), Math.max(0, cameraRoom(camera.position, _to2, SHOULDER, exclude).reach - 0.3))
+    _to2.multiplyScalar(shoulder)
     camera.position.add(_to2)
     camera.lookAt(_to2.add(follow.anchor))
     // Shake on hits: strength squared, so small hits only tremble and big ones jolt
@@ -523,6 +538,25 @@ export function Player() {
       camera.rotateZ((Math.random() - 0.5) * 0.06 * k)
       fx.shake *= Math.exp(-7 * dt)
     } else fx.shake = 0
+  }
+
+  /** How far the camera ball can go from `from` along `dir` before touching the scenery */
+  function cameraRoom(from: THREE.Vector3, dir: THREE.Vector3, length: number, exclude: RapierRigidBody) {
+    _camDir.copy(dir)
+    const hit = world.castShape(
+      from,
+      { x: 0, y: 0, z: 0, w: 1 },
+      _camDir,
+      cameraBall,
+      0,
+      length,
+      false,
+      rapier.QueryFilterFlags.EXCLUDE_DYNAMIC | rapier.QueryFilterFlags.EXCLUDE_SENSORS,
+      undefined,
+      undefined,
+      exclude,
+    )
+    return { reach: hit ? Math.max(0.3, hit.time_of_impact) : length }
   }
 
   // Ray straight down from the capsule bottom
