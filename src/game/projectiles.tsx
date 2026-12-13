@@ -46,6 +46,11 @@ type Shot = {
   land?: THREE.Vector3 // report: where it comes down
 }
 const shots: Shot[] = []
+/** Everything in the air disappears (a run ends) */
+export function clearShots() {
+  shots.length = 0
+  bosses.clear()
+}
 
 /** A boss throws: fly it here, and tell the others (host only calls this) */
 export function throwShot(kind: ShotKind, from: [number, number, number], to: [number, number, number], damage: number) {

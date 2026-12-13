@@ -18,6 +18,9 @@ import { useTravel } from './travel'
 import { useMenu } from './menu'
 import { isPvp, online, send } from './net'
 import { knockedOut as pvpKnockedOut, shielded } from './pvp'
+import { inMenu } from './pause'
+import { reviving, useRun } from './run'
+import { useSettings } from './settings'
 
 /** Shared, mutable player position (read by the sun, later by the minimap and enemies). Not React state on purpose. */
 export const playerPosition = new THREE.Vector3(...PLAYER_SPAWN)
@@ -115,6 +118,8 @@ export function Player() {
   const actionSpeed = useRef(1)
   const actionId = useRef(0)
   const sent = useRef(0)
+  /** The last run respawn handled (useRun.respawn) */
+  const respawnSeen = useRef(useRun.getState().respawn)
   const pull = useRef({ t: 0, active: false })
   const pcLook = useRef({ active: false, look: new THREE.Vector3() })
   const orbit = useRef({ yaw: START_YAW, pitch: 0.3, distance: 3.5 })
@@ -147,8 +152,9 @@ export function Player() {
     const onMove = (e: MouseEvent) => {
       if (document.pointerLockElement !== canvas) return
       const o = orbit.current
-      o.yaw -= e.movementX * CAMERA.sensitivity
-      o.pitch = THREE.MathUtils.clamp(o.pitch + e.movementY * CAMERA.sensitivity, CAMERA.minPitch, CAMERA.maxPitch)
+      const { sensitivity, invertY } = useSettings.getState()
+      o.yaw -= e.movementX * CAMERA.sensitivity * sensitivity
+      o.pitch = THREE.MathUtils.clamp(o.pitch + e.movementY * CAMERA.sensitivity * sensitivity * (invertY ? -1 : 1), CAMERA.minPitch, CAMERA.maxPitch)
     }
     const onWheel = (e: WheelEvent) => {
       const o = orbit.current
@@ -162,11 +168,17 @@ export function Player() {
     canvas.addEventListener('mousedown', onDown)
     document.addEventListener('mousemove', onMove)
     canvas.addEventListener('wheel', onWheel, { passive: true })
+    // The mouse let go (Échap, or switching window) with nothing else open: the pause menu
+    const onLockChange = () => {
+      if (!document.pointerLockElement && !inMenu() && !TOP_VIEW) useUi.getState().open({ kind: 'pause' })
+    }
+    document.addEventListener('pointerlockchange', onLockChange)
     return () => {
       canvas.removeEventListener('click', lock)
       canvas.removeEventListener('mousedown', onDown)
       document.removeEventListener('mousemove', onMove)
       canvas.removeEventListener('wheel', onWheel)
+      document.removeEventListener('pointerlockchange', onLockChange)
     }
   }, [gl])
 
@@ -233,8 +245,9 @@ export function Player() {
     // Phone: camera drag since the last frame
     if (touchInput.lookX || touchInput.lookY) {
       const o = orbit.current
-      o.yaw -= touchInput.lookX * CAMERA.sensitivity * 1.6
-      o.pitch = THREE.MathUtils.clamp(o.pitch + touchInput.lookY * CAMERA.sensitivity * 1.6, CAMERA.minPitch, CAMERA.maxPitch)
+      const { sensitivity, invertY } = useSettings.getState()
+      o.yaw -= touchInput.lookX * CAMERA.sensitivity * 1.6 * sensitivity
+      o.pitch = THREE.MathUtils.clamp(o.pitch + touchInput.lookY * CAMERA.sensitivity * 1.6 * sensitivity * (invertY ? -1 : 1), CAMERA.minPitch, CAMERA.maxPitch)
       touchInput.lookX = touchInput.lookY = 0
     }
     if (touchInput.punch) {
@@ -244,7 +257,8 @@ export function Player() {
     const stick = Math.min(1, Math.hypot(touchInput.moveX, touchInput.moveY))
     const pc = useComputer.getState()
     const panel = useUi.getState().panel
-    const frozen = travel.phase !== 'idle' || a.settling || !!playerScript.pull || now < playerScript.frozenUntil || pc.active || !!panel || useMenu.getState().open
+    const down = useCombat.getState().down
+    const frozen = travel.phase !== 'idle' || a.settling || !!playerScript.pull || now < playerScript.frozenUntil || pc.active || !!panel || useMenu.getState().open || down
     const { forward, back, left, right, sprint, jump } = frozen
       ? { forward: false, back: false, left: false, right: false, sprint: false, jump: false }
       : { ...keys, sprint: (keys.sprint || stick >= TOUCH_RUN_AT) && canSprint(), jump: keys.jump || touchInput.jump }
@@ -337,14 +351,22 @@ export function Player() {
     let vy = vel.y
     const grounded = isGrounded(rb)
     if (jump && grounded && !punching) vy = PLAYER.jumpVelocity
-    action.current = punching ? move.action : !grounded && !a.settling && !sp ? 'jump' : _move.lengthSq() === 0 ? 'idle' : sprint ? 'run' : 'walk'
+    action.current = down ? 'death' : punching ? move.action : !grounded && !a.settling && !sp ? 'jump' : _move.lengthSq() === 0 ? 'idle' : sprint ? 'run' : 'walk'
     if (!sp) rb.setLinvel({ x: _move.x, y: vy, z: _move.z }, true)
 
     // Fell off the world, or knocked out: back to the spawn point with full health
     const p = rb.translation()
-    const knockedOut = useCombat.getState().hp <= 0
+    // PvP: straight back up elsewhere. Otherwise the student goes down and stays down until a
+    // teammate revives them or the run ends (run.ts); a new run sends them back to the spawn point.
+    const knockedOut = useCombat.getState().hp <= 0 && isPvp()
     if (knockedOut) useCombat.getState().reset()
-    let respawning = p.y < -20 || knockedOut
+    else if (useCombat.getState().hp <= 0 && !down) {
+      useCombat.setState({ down: true })
+      sfx('ko')
+    }
+    const runRespawn = useRun.getState().respawn !== respawnSeen.current
+    respawnSeen.current = useRun.getState().respawn
+    let respawning = p.y < -20 || knockedOut || runRespawn
     let spawn = travel.arrival?.position ?? PLAYER_SPAWN
     // PvP: the server gives the K.O. to whoever hit us last; come back on the campus, far from the others
     if (respawning && isPvp()) {
@@ -368,7 +390,7 @@ export function Player() {
       sent.current = now
       const q = visual.current.quaternion
       const r2 = (v: number) => Math.round(v * 100) / 100
-      send({ t: 's', p: [r2(p.x), r2(p.y), r2(p.z)], y: r2(2 * Math.atan2(q.y, q.w)), a: action.current, i: actionId.current, m: travel.map, w: weaponId ?? null, h: Math.round(useCombat.getState().hp), sh: shielded() ? 1 : 0 })
+      send({ t: 's', p: [r2(p.x), r2(p.y), r2(p.z)], y: r2(2 * Math.atan2(q.y, q.w)), a: action.current, i: actionId.current, m: travel.map, w: weaponId ?? null, h: Math.round(useCombat.getState().hp), sh: shielded() ? 1 : 0, rv: reviving.target ?? undefined })
     }
 
     // PvP: blink while protected after a respawn

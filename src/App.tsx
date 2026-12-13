@@ -22,6 +22,8 @@ import { LoadingScreen } from './ui/LoadingScreen'
 import { RoomBadge } from './ui/Menu'
 import { Shop } from './ui/Shop'
 import { TouchControls } from './ui/TouchControls'
+import { PauseMenu, RunResults } from './ui/RunMenus'
+import { Revive } from './game/Revive'
 
 // Interior maps load only when the player first goes in
 const Library = lazy(() => import('./game/Library').then((m) => ({ default: m.Library })))
@@ -64,6 +66,7 @@ export default function App() {
             <Waves />
             <CombatFx />
             <RemotePlayers />
+            <Revive />
           </Physics>
         </Suspense>
         {debug && <Stats />}
@@ -74,6 +77,8 @@ export default function App() {
       <Shop />
       <Inventory />
       <TouchControls />
+      <PauseMenu />
+      <RunResults />
       <LoadingScreen />
       <RoomBadge />
     </KeyboardControls>

@@ -10,6 +10,7 @@ import { useNet } from '../game/net'
 import { nameOf, usePvp, WIN_KILLS } from '../game/pvp'
 import { liveBosses, type BossInfo } from '../game/projectiles'
 import { QuickSlots } from './QuickSlots'
+import { DownBanner } from './RunMenus'
 import './panels.css'
 
 export function Hud() {
@@ -58,6 +59,7 @@ export function Hud() {
       </div>
       <Toasts />
       <BigAlert />
+      {!panel && <DownBanner />}
       {!panel && !atComputer && <QuickSlots />}
       {!panel && !atComputer && (pvp ? <PvpScore /> : <WaveBadge />)}
       {!pvp && !panel && !atComputer && <BossBars />}
@@ -70,6 +72,11 @@ export function Hud() {
           style={{ position: 'fixed', right: 16, top: 16, padding: '10px 18px', borderRadius: 999, font: '600 15px var(--font)' }}
         >
           Sac
+        </button>
+      )}
+      {IS_TOUCH && !panel && !atComputer && (
+        <button data-touch-ui className="glass pause-btn" aria-label="Pause" onClick={() => useUi.getState().open({ kind: 'pause' })}>
+          II
         </button>
       )}
       <div
@@ -87,7 +94,7 @@ export function Hud() {
           className="glass"
           style={{ position: 'fixed', left: 16, bottom: 16, padding: '10px 14px', borderRadius: 16, fontSize: 12, lineHeight: 1.7, color: 'var(--label-2)', pointerEvents: 'none' }}
         >
-          <Keys k="Clic" t="caméra" /> <Keys k="Échap" t="libérer la souris" />
+          <Keys k="Clic" t="caméra" /> <Keys k="Échap" t="pause" />
           <br />
           <Keys k="ZQSD / WASD" t="marcher" /> <Keys k="Maj" t="courir" /> <Keys k="Espace" t="sauter" /> <Keys k="Clic gauche" t="frapper" />
           <br />

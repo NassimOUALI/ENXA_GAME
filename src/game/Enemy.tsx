@@ -11,6 +11,7 @@ import { hitStop, isFrozen, popup, sfx, shake } from './fx'
 import { worldPaused } from './pause'
 import { PLAYER } from './constants'
 import { usePlayer } from './stats'
+import { countKO } from './run'
 import { reportBoss, throwShot, type ShotKind } from './projectiles'
 
 // A melee enemy: waits until the student comes close, chases them, punches when in reach,
@@ -142,7 +143,10 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1 }: EnemyProps) {
           // The K.O. reward goes to whoever landed it
           const dh = Math.min(1500, Math.round((def.dropDH[0] + Math.random() * (def.dropDH[1] - def.dropDH[0])) * buff))
           if (by) send({ t: 'ko', to: by, dh, name: def.name })
-          else usePlayer.getState().earnDH(dh, def.name)
+          else {
+            usePlayer.getState().earnDH(dh, def.name)
+            countKO()
+          }
         }
       },
     }),

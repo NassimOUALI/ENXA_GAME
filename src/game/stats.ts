@@ -187,6 +187,7 @@ export const usePlayer = create<PlayerState>()(
           const item = itemOf(id)
           if (!item || !s.bag[id]) return null
           if (item.slot) return get().equip(id)
+          if (useCombat.getState().down) return 'Tu es K.O.'
           const t = now()
           if ((s.cooldowns[id] ?? 0) > t) return `Attends ${Math.ceil(s.cooldowns[id] - t)} s`
           const bag = { ...s.bag, [id]: s.bag[id] - 1 }

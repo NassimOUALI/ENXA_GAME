@@ -11,8 +11,11 @@ import { playerPosition } from './Player'
 import { announce, hostEnemies, waveSeen } from './coop'
 import { GhostEnemy, ghosts } from './GhostEnemy'
 import { useMenu } from './menu'
-import { Projectiles } from './projectiles'
-import { action, fromHost, num, onNet, online, send, useNet } from './net'
+import { clearShots, Projectiles } from './projectiles'
+import { inMenu } from './pause'
+import { endRun, useRun } from './run'
+import { useCombat } from './combat'
+import { action, fromHost, num, onNet, online, remotes, send, useNet } from './net'
 import { type MapId, useTravel } from './travel'
 
 // ---------------------------------------------------------------------------------------------
@@ -96,10 +99,19 @@ function pickSpawn(kind: EnemyKind): [number, number, number] {
   return [x + (Math.random() - 0.5) * 3, y + 1.1 * enemyScale(kind), z + (Math.random() - 0.5) * 3]
 }
 
-/** Start the next wave now (host or solo; nothing happens during a wave or on a client) */
+/** The last wave the student got to: the one being fought, or the last one cleared */
+export function waveReached() {
+  const w = useWaves.getState()
+  return w.phase === 'fighting' ? w.wave : Math.max(0, w.wave - 1)
+}
+
+/** s everyone has to be down before the run ends (time to see it happen) */
+const ALL_DOWN_DELAY = 2
+
+/** Start the next wave now (host or solo; nothing happens during a wave, in a menu or on a client) */
 export function startWave() {
   const w = useWaves.getState()
-  if (w.phase !== 'waiting' || useMenu.getState().open) return
+  if (w.phase !== 'waiting' || inMenu() || useCombat.getState().down) return
   const net = useNet.getState()
   if (net.status === 'online' && net.id !== net.host) return
   useWaves.setState({ nextAt: performance.now() / 1000 })
@@ -123,6 +135,23 @@ function HostWaves() {
   const [alive, setAlive] = useState<Spawned[]>([])
   const queue = useRef<EnemyKind[]>([])
   const sentAt = useRef(0)
+  /** When every student was first seen down (null: someone is standing) */
+  const allDownAt = useRef<number | null>(null)
+
+  // A run ended (here, or by going back to the menu): clear the field, back to wave 1
+  useEffect(
+    () =>
+      useRun.subscribe((s, prev) => {
+        if (s.id === prev.id) return
+        queue.current = []
+        setAlive([])
+        hostEnemies.clear()
+        clearShots()
+        allDownAt.current = null
+        useWaves.setState({ wave: 1, phase: 'waiting', nextAt: Infinity, left: 0 })
+      }),
+    [],
+  )
 
   useEffect(() => {
     // A new host taking over keeps the wave number; the wave starts again shortly
@@ -188,6 +217,15 @@ function HostWaves() {
     const now = performance.now() / 1000
     // Nothing starts while the start menu is up
     if (useMenu.getState().open) return
+    // Every student down (solo: just ours): the run is over, for everyone in the room
+    const allDown = useCombat.getState().down && Object.keys(useNet.getState().players).every((id) => (remotes.get(id)?.hp ?? 1) <= 0)
+    if (!allDown) allDownAt.current = null
+    else if (allDownAt.current === null) allDownAt.current = now
+    else if (now - allDownAt.current >= ALL_DOWN_DELAY) {
+      allDownAt.current = null
+      endRun(useRun.getState().id + 1, waveReached(), { team: online() })
+      return
+    }
     if (w.phase === 'waiting' && now >= w.nextAt) {
       const roster = waveRoster(w.wave)
       queue.current = roster
@@ -211,7 +249,7 @@ function HostWaves() {
       const r2 = (v: number) => Math.round(v * 100) / 100
       const e = [...hostEnemies].map(([k, m]) => [k, m.kind, r2(m.x), r2(m.y), r2(m.z), r2(m.yaw), m.action, Math.round(m.hp), r2(m.flashAt), m.max])
       const fresh = useWaves.getState()
-      send({ t: 'e', e, w: [fresh.wave, fresh.phase, 0, fresh.left, MAP_IDS.indexOf(useTravel.getState().map)] })
+      send({ t: 'e', e, w: [fresh.wave, fresh.phase, 0, fresh.left, MAP_IDS.indexOf(useTravel.getState().map), useRun.getState().id] })
     }
   })
 
@@ -232,12 +270,20 @@ function ClientWaves() {
   const [keys, setKeys] = useState<number[]>([])
   useEffect(() => {
     useWaves.setState({ phase: 'waiting', nextAt: Infinity, left: 0 })
+    // The host's run number: the first one heard is just taken; a new one means the run ended
+    let knownRun: number | null = null
     const off = onNet((msg) => {
       // Only the host's enemies, and only what makes sense: known kinds, numbers in range
       if (msg.t !== 'e' || !fromHost(msg) || !Array.isArray(msg.w) || !Array.isArray(msg.e)) return
-      const [wave, phase, , left, mapIndex] = msg.w as unknown[]
+      const [wave, phase, , left, mapIndex, runId] = msg.w as unknown[]
       const w = num(wave, 1, 10000)
       if (w === null || (phase !== 'waiting' && phase !== 'fighting')) return
+      const run = num(runId, 0, 1e9)
+      if (run !== null && run !== knownRun) {
+        if (knownRun === null) useRun.setState({ id: run })
+        else endRun(run, waveReached(), { team: true })
+        knownRun = run
+      }
       waveSeen.wave = w
       useWaves.setState({ wave: Math.floor(w), phase, nextAt: Infinity, left: Math.floor(num(left, 0, 1000) ?? 0) })
       // the host's enemies are on the host's map: none to show when this student is elsewhere

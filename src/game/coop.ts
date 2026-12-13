@@ -3,6 +3,7 @@ import type { CharacterAction } from './character/characters'
 import { useCombat } from './combat'
 import { clampNum, fromHost, isHost, num, onNet, remotes, send, str, useNet, vec3 } from './net'
 import { playerPosition } from './Player'
+import { countKO } from './run'
 import { usePlayer } from './stats'
 import { useTravel } from './travel'
 import { useUi } from './ui'
@@ -20,13 +21,17 @@ export const enemyHitHandlers = new Map<number, (damage: number, from: THREE.Vec
 
 const _foe = new THREE.Vector3()
 const _r = new THREE.Vector3()
-/** The player nearest to `pos` on the campus: null id = this game's own student */
+/**
+ * The player nearest to `pos`, on the host's map (where the enemies are), not counting anyone who
+ * is down: null id = this game's own student (also the answer when nobody is left standing)
+ */
 export function nearestFoe(pos: THREE.Vector3): { id: string | null; position: THREE.Vector3 } {
   let id: string | null = null
+  const map = useTravel.getState().map
   _foe.copy(playerPosition)
-  let best = useTravel.getState().map === 'campus' ? _foe.distanceToSquared(pos) : Infinity
+  let best = useCombat.getState().down ? Infinity : _foe.distanceToSquared(pos)
   for (const [rid, r] of remotes) {
-    if (r.map !== 'campus') continue
+    if (r.map !== map || r.hp <= 0) continue
     const d = _r.set(r.target.x, r.target.y, r.target.z).distanceToSquared(pos)
     if (d < best) {
       best = d
@@ -90,7 +95,7 @@ onNet((msg) => {
       const d = num(msg.d, 0, MAX_PLAYER_HIT)
       const who = remotes.get(msg.from)
       const enemy = hostEnemies.get(msg.k as number)
-      if (!handler || !f || d === null || !who || who.map !== 'campus' || !enemy) return
+      if (!handler || !f || d === null || !who || who.map !== useTravel.getState().map || !enemy) return
       const now = performance.now() / 1000
       if (now - (lastHit.get(msg.from) ?? -Infinity) < MIN_HIT_GAP) return
       if (Math.hypot(enemy.x - who.target.x, enemy.z - who.target.z) > HIT_RANGE) return
@@ -102,6 +107,7 @@ onNet((msg) => {
       const dh = num(msg.dh, 0, MAX_KO_DH)
       if (!fromHost(msg) || dh === null) return
       usePlayer.getState().earnDH(Math.round(dh), str(msg.name, 40))
+      countKO()
       break
     }
     case 'alert': {

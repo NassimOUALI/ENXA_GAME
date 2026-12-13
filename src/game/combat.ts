@@ -13,6 +13,11 @@ type CombatState = {
   /** performance.now() / 1000 of the last hit taken (for the red flash) */
   hurtAt: number
   /**
+   * Knocked out and lying on the ground (not in PvP, where you respawn at once): can't move, fight
+   * or be hurt until a teammate revives you or the run ends (see run.ts and Revive)
+   */
+  down: boolean
+  /**
    * from: where the blow came from (pushes the student away from it).
    * knock: push speed in m/s (4.5 by default); pierce: ignore defense (PvP hits are already balanced)
    */
@@ -24,9 +29,10 @@ export const useCombat = create<CombatState>((set, get) => ({
   hp: PLAYER_STATS.hp,
   maxHp: PLAYER_STATS.hp,
   hurtAt: -Infinity,
+  down: false,
   hurt: (damage, from, opts) => {
-    // Nobody hurts a student who is in a menu (except in PvP)
-    if (sheltered()) return
+    // Nobody hurts a student who is in a menu (except in PvP), or who is already down
+    if (sheltered() || get().down) return
     // Defense (base + equipment + buffs) is taken off each hit; every hit adds stress
     const taken = Math.max(1, Math.round(opts?.pierce ? damage : damage - stat('defense')))
     set({ hp: Math.max(0, get().hp - taken), hurtAt: performance.now() / 1000 })
@@ -37,7 +43,7 @@ export const useCombat = create<CombatState>((set, get) => ({
     const p = usePlayer.getState()
     usePlayer.setState({ stress: Math.min(100, p.stress + STRESS_PER_HIT) })
   },
-  reset: () => set({ hp: get().maxHp }),
+  reset: () => set({ hp: get().maxHp, down: false }),
 }))
 
 /** The student's side of a hit: where they are (set by Player) and the push they get (read by Player) */
