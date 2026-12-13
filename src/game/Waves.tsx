@@ -84,7 +84,8 @@ const SPAWNS: Record<MapId, [number, number, number][]> = {
   buildings: [px([190, 410], 0), px([255, 440], 0), px(fToPx(14, 24), 0), px(fToPx(-14, -24), 0), px([410, 165], 0), px([490, 240], 0)],
 }
 
-function pickSpawn(kind: EnemyKind): [number, number, number] {
+/** Where an enemy comes in; `closest`: the nearest point far enough away (an enemy put back after getting stuck) */
+function pickSpawn(kind: EnemyKind, closest = false): [number, number, number] {
   const points = SPAWNS[useTravel.getState().map]
   const dist = (p: [number, number, number]) => Math.hypot(p[0] - playerPosition.x, p[2] - playerPosition.z)
   let far = points.filter((p) => dist(p) > MIN_SPAWN_DISTANCE)
@@ -93,7 +94,7 @@ function pickSpawn(kind: EnemyKind): [number, number, number] {
   // the nearer half of the far-enough points, so they arrive quickly
   far.sort((a, b) => dist(a) - dist(b))
   // a teacher comes in at the nearest point far enough away, so the fight starts soon and in view
-  const pool = (ENEMY_TYPES[kind] as EnemyType).boss ? far.filter((p) => dist(p) > 18).slice(0, 1) : []
+  const pool = closest ? far.slice(0, 1) : (ENEMY_TYPES[kind] as EnemyType).boss ? far.filter((p) => dist(p) > 18).slice(0, 1) : []
   if (!pool.length) pool.push(...far.slice(0, Math.max(3, Math.ceil(far.length / 2))))
   const [x, y, z] = pool[Math.floor(Math.random() * pool.length)] ?? points[0]
   return [x + (Math.random() - 0.5) * 3, y + 1.1 * enemyScale(kind), z + (Math.random() - 0.5) * 3]
@@ -258,7 +259,7 @@ function HostWaves() {
   return (
     <>
       {alive.map((e) => (
-        <Enemy key={e.key} netKey={e.key} type={e.kind} spawn={e.spawn} buff={buff} onGone={() => gone(e.key)} />
+        <Enemy key={e.key} netKey={e.key} type={e.kind} spawn={e.spawn} buff={buff} onGone={() => gone(e.key)} relocate={() => pickSpawn(e.kind, true)} />
       ))}
       <Projectiles />
     </>

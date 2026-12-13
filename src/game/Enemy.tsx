@@ -12,6 +12,7 @@ import { worldPaused } from './pause'
 import { PLAYER } from './constants'
 import { usePlayer } from './stats'
 import { countKO } from './run'
+import { CIRCLE, leaveAttack, mayAttack } from './attackSlots'
 import { reportBoss, throwShot, type ShotKind } from './projectiles'
 
 // A melee enemy: waits until the student comes close, chases them, punches when in reach,
@@ -81,6 +82,15 @@ const RESPAWN = 20 // s after dying
 const THROW_WINDUP = 0.6 // s a boss holds the throw back (the cue to move)
 const THROW_TIME = THROW_WINDUP + 0.45
 const CENTRE = PLAYER.halfHeight + PLAYER.radius
+/** s chasing without getting any closer before a wave enemy is put back at a spawn point */
+const STUCK_TIME = 6
+/** m it must get closer to count as progress */
+const PROGRESS = 0.75
+/** m below where it came in: it fell through the floor */
+const FALL_LIMIT = 12
+let enemyIds = 0
+const devEnemies = new Map<number, React.RefObject<RapierRigidBody | null>>()
+if (import.meta.env.DEV) (window as unknown as { __enemies: unknown }).__enemies = devEnemies
 
 const _to = new THREE.Vector3()
 const _q = new THREE.Quaternion()
@@ -94,9 +104,11 @@ type EnemyProps = {
   netKey?: number
   /** Health and attack multiplier (waveBuff); a little faster too */
   buff?: number
+  /** Wave enemies: a new place to come in from, when this one is stuck or fell under the map */
+  relocate?: () => [number, number, number]
 }
 
-export function Enemy({ type, spawn, onGone, netKey, buff = 1 }: EnemyProps) {
+export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: EnemyProps) {
   const sight = onGone ? 400 : ENEMY_TYPES[type].sight
   const goneRef = useRef(onGone)
   goneRef.current = onGone
@@ -113,7 +125,10 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1 }: EnemyProps) {
   const fill = useRef<THREE.Mesh>(null)
   const action = useRef<CharacterAction>('idle')
   const flashAt = useRef(-Infinity)
-  const s = useRef({ hp: maxHp, throwAt: -Infinity, thrown: true, nextThrow: performance.now() / 1000 + 2.5, punchAt: -Infinity, landed: true, nextPunch: 0, staggerUntil: 0, knock: new THREE.Vector3(), diedAt: -Infinity, gone: false })
+  const id = useMemo(() => ++enemyIds, [])
+  // best / progressAt: the closest it got to its student, and when (stuck check); circleDir: which
+  // way it goes round the student while waiting for its turn
+  const s = useRef({ best: Infinity, progressAt: performance.now() / 1000, circleDir: Math.random() < 0.5 ? -1 : 1, hp: maxHp, throwAt: -Infinity, thrown: true, nextThrow: performance.now() / 1000 + 2.5, punchAt: -Infinity, landed: true, nextPunch: 0, staggerUntil: 0, knock: new THREE.Vector3(), diedAt: -Infinity, gone: false })
 
   // Hittable by the student while alive
   const target = useMemo<Target>(
@@ -140,6 +155,7 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1 }: EnemyProps) {
           st.diedAt = now
           st.knock.multiplyScalar(1.6)
           targets.delete(target)
+          leaveAttack(id)
           // The K.O. reward goes to whoever landed it
           const dh = Math.min(1500, Math.round((def.dropDH[0] + Math.random() * (def.dropDH[1] - def.dropDH[0])) * buff))
           if (by) send({ t: 'ko', to: by, dh, name: def.name })
@@ -153,17 +169,24 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1 }: EnemyProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   )
+  // Dev only: each enemy's body, for test scripts (window.__enemies)
+  useEffect(() => {
+    if (!import.meta.env.DEV) return
+    devEnemies.set(id, body)
+    return () => void devEnemies.delete(id)
+  }, [id])
   useEffect(() => {
     targets.add(target)
     if (netKey !== undefined) enemyHitHandlers.set(netKey, (d, from, knock, heavy, by) => target.hit(d, from, knock, heavy, by))
     return () => {
       targets.delete(target)
+      leaveAttack(id)
       if (netKey !== undefined) {
         enemyHitHandlers.delete(netKey)
         hostEnemies.delete(netKey)
       }
     }
-  }, [target, netKey])
+  }, [target, netKey, id])
 
   // Co-op host: what the others should see of this enemy
   const publish = () => {
@@ -219,8 +242,11 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1 }: EnemyProps) {
     const punching = now - st.punchAt < PUNCH_TIME
     const throwing = !!def.boss && now - st.throwAt < THROW_TIME
     const staggered = now < st.staggerUntil
+    // Only a few go for the same student at once; the others wait their turn (bosses never wait)
+    const attacker = !!def.boss || mayAttack(id, foe.id ?? '', dist, now, punching)
     let vx = 0
     let vz = 0
+    let chasing = false
 
     if (staggered) {
       // Knocked back a little, slowing down
@@ -256,6 +282,12 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1 }: EnemyProps) {
       st.thrown = false
       st.nextThrow = now + def.boss.every * (0.8 + Math.random() * 0.4)
       sfx('windup')
+    } else if (!attacker && dist < CIRCLE + 1 && sameLevel) {
+      // Waiting for a turn: walk round the student, keeping to the ring
+      _to.divideScalar(dist || 1)
+      const out = THREE.MathUtils.clamp((CIRCLE - dist) * 1.5, -1, 1) // > 0: too close, step back
+      vx = (-_to.z * st.circleDir * 0.5 - _to.x * out) * speed
+      vz = (_to.x * st.circleDir * 0.5 - _to.z * out) * speed
     } else if (dist < reach && sameLevel) {
       if (now >= st.nextPunch) {
         st.punchAt = now
@@ -267,8 +299,28 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1 }: EnemyProps) {
       _to.divideScalar(dist || 1)
       vx = _to.x * speed
       vz = _to.z * speed
+      chasing = true
     }
     rb.setLinvel({ x: vx, y: v.y, z: vz }, true)
+
+    // Wave enemies never get stuck for good: chasing without getting closer for a while (behind a
+    // wall, in a corner), or fallen through the floor, it comes in again at a spawn point
+    if (relocate) {
+      if (!chasing) {
+        st.best = dist
+        st.progressAt = now
+      } else if (dist < st.best - PROGRESS) {
+        st.best = dist
+        st.progressAt = now
+      }
+      if (now - st.progressAt > STUCK_TIME || t.y < spawn[1] - FALL_LIMIT) {
+        const [x, y, z] = relocate()
+        rb.setTranslation({ x, y, z }, true)
+        rb.setLinvel({ x: 0, y: 0, z: 0 }, true)
+        st.best = Infinity
+        st.progressAt = now
+      }
+    }
 
     // Face the student while engaged
     if (visual.current && dist < sight && sameLevel && dist > 0.01) {

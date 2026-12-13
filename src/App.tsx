@@ -24,6 +24,7 @@ import { Shop } from './ui/Shop'
 import { TouchControls } from './ui/TouchControls'
 import { PauseMenu, RunResults } from './ui/RunMenus'
 import { Revive } from './game/Revive'
+import { EnemyArrows, EnemyTracker } from './game/EnemyArrows'
 
 // Interior maps load only when the player first goes in
 const Library = lazy(() => import('./game/Library').then((m) => ({ default: m.Library })))
@@ -67,6 +68,7 @@ export default function App() {
             <CombatFx />
             <RemotePlayers />
             <Revive />
+            <EnemyTracker />
           </Physics>
         </Suspense>
         {debug && <Stats />}
@@ -77,6 +79,7 @@ export default function App() {
       <Shop />
       <Inventory />
       <TouchControls />
+      <EnemyArrows />
       <PauseMenu />
       <RunResults />
       <LoadingScreen />
