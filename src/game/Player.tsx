@@ -113,7 +113,6 @@ export function Player() {
   const held = useMemo(() => (weaponId ? weaponModel(weaponId) : null), [weaponId])
   const punch = useRef({ until: 0, start: 0, step: -1, requested: false, queuedAt: -Infinity, landed: true, lunge: 0, aim: new THREE.Vector3(), combo: COMBOS.fists })
   const actionSpeed = useRef(1)
-  if (import.meta.env.DEV) (window as unknown as { __punch: unknown }).__punch = punch.current
   const actionId = useRef(0)
   const sent = useRef(0)
   const pull = useRef({ t: 0, active: false })
@@ -273,15 +272,18 @@ export function Player() {
       // The combo of the weapon in hand (picked when a combo starts, kept until it ends)
       const chain = now - pu.until < CHAIN_WINDOW && pu.step < pu.combo.length - 1
       const combo = chain ? pu.combo : COMBOS[attackStyle(usePlayer.getState().equipped.weapon)]
-      const step = chain ? pu.step + 1 : 0
-      const move = combo[step]
-      // Every punch costs energy (heavier weapons cost more); too tired: no punch
-      if (!spendEnergy(Math.round(move.energy * weaponTiming()))) {
+      let step = chain ? pu.step + 1 : 0
+      // Basic hits are free; only the heavy finisher costs energy (more with heavy weapons).
+      // Too tired for it: the combo starts over with a basic hit instead, never nothing.
+      if (combo[step].heavy && !spendEnergy(Math.round(combo[step].energy * weaponTiming()))) {
+        step = 0
         if (now - tiredToastAt > 2) {
           tiredToastAt = now
-          usePlayer.getState().toast('Trop fatigué pour frapper', 'var(--yellow)')
+          usePlayer.getState().toast('Trop fatigué pour le coup final', 'var(--yellow)')
         }
-      } else {
+      }
+      const move = combo[step]
+      {
         pu.combo = combo
         pu.step = step
         pu.start = now

@@ -12,7 +12,7 @@ const STRESS_MAX = 100
 const BAG_SLOTS = 12 // stacks the bag holds before any backpack
 const SPRINT_COST = 14 // energy per second while sprinting
 const ENERGY_REGEN = 9 // per second, once REGEN_DELAY has passed since energy was last spent
-const REGEN_DELAY = 1 // s
+const REGEN_DELAY = 0.5 // s
 const SPRINT_AGAIN_AT = 20 // after running out, no sprinting until energy is back to this
 
 // When energy was last spent (sprinting, punching), and whether it ran out
