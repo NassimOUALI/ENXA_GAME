@@ -137,6 +137,8 @@ export function Player() {
   const arrival = useRef({ id: 0, settling: true, grounded: 0 })
   const [, getKeys] = useKeyboardControls<Control>()
   const { camera, gl } = useThree()
+  // Dev only: the camera, for test scripts (window.__camera)
+  if (import.meta.env.DEV) (window as unknown as { __camera: THREE.Camera }).__camera = camera
   const { rapier, world } = useRapier()
   const cameraBall = useMemo(() => new rapier.Ball(CAMERA_RADIUS), [rapier])
   if (import.meta.env.DEV) (window as unknown as { __physics: unknown }).__physics = { rapier, world }

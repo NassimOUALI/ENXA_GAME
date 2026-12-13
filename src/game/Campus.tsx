@@ -18,7 +18,7 @@ import { Waves } from './Waves'
 import { PrayerContainer } from './PrayerContainer'
 import { Vehicles } from './Vehicles'
 import { TravelZone } from './TravelZone'
-import { BUILDING_DOORS, CAMPUS_AMPHI_MARKER, CAMPUS_LIBRARY_MARKER, TO_AMPHI, TO_LIBRARY } from './travel'
+import { BUILDING_DOORS, CAMPUS_LIBRARY_MARKER, TO_LIBRARY } from './travel'
 import { Vegetation } from './Vegetation'
 import { Walls } from './Walls'
 
@@ -52,7 +52,6 @@ export function Campus() {
       <Entrance />
       <Walls />
       <Vehicles />
-      <TravelZone position={CAMPUS_AMPHI_MARKER} to={TO_AMPHI} />
       {/* Fights come in waves, from round the courtyard */}
       <Waves />
       <Bikes />
