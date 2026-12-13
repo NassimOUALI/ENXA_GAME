@@ -1,6 +1,9 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import { useCombat } from './combat'
+import { playerHit, useCombat } from './combat'
+import { closestTarget, cooldownOf, dhGain, enemyStatusOf, targetsNear, type EnemyFx } from './effects'
+import { useUi } from './ui'
+import { isUnlocked } from './progress'
 import { useItems, type Effect, type Item, type Slot, type StatId } from './items'
 import { perkBonus } from './perks'
 
@@ -34,6 +37,12 @@ export function spendEnergy(amount: number) {
   return true
 }
 const STRESS_DECAY = 0.8 // per second
+/** Stress at 100: Burnout, every stat -30% for this long (s); stress then drops back to BURNOUT_AFTER */
+const BURNOUT_TIME = 15
+const BURNOUT_AFTER = 60
+const BURNOUT_STATS = new Set<StatId>(['attack', 'defense', 'speed', 'focus', 'luck', 'knowledge'])
+/** m: how far an item aimed at an enemy reaches */
+const ITEM_RANGE = 12
 export const STRESS_PER_HIT = 6
 
 type Buff = { item: string; stat: StatId; value: number; mode: 'flat' | 'percent'; until: number }
@@ -96,7 +105,8 @@ export function stat(id: StatId): number {
   }
   const t = now()
   for (const b of s.buffs) if (b.stat === id && b.until > t) add(b)
-  return (base + flat) * (1 + percent / 100)
+  const burnout = BURNOUT_STATS.has(id) && s.statuses.some((x) => x.name === 'burnout' && x.until > t)
+  return (base + flat) * (1 + percent / 100) * (burnout ? 0.7 : 1)
 }
 
 /** Ratio of a stat to its base (1 = unchanged), e.g. for movement speed */
@@ -126,8 +136,26 @@ export function bagUsed(bag: Record<string, number>) {
 export const usePlayer = create<PlayerState>()(
   persist(
     (set, get) => {
+      /** An item used on enemies: the closest one (target enemy) or all round the student (area) */
+      const onEnemies = (e: Effect, damage: number, fx: EnemyFx[]) => {
+        const at = playerHit.position
+        const hit = e.target === 'area' ? targetsNear(at, e.radius ?? 4) : [closestTarget(at, ITEM_RANGE)].filter((x) => !!x)
+        for (const tg of hit) tg!.hit(damage, at, damage ? 5 : 0, false, undefined, fx)
+        return hit.length
+      }
       const applyNow = (item: Item, e: Effect) => {
         const t = now()
+        // Effects that land on enemies
+        if (e.target === 'enemy' || e.target === 'area') {
+          const st = enemyStatusOf(e.status)
+          let n = -1
+          if (e.type === 'damage' && !e.trigger) n = onEnemies(e, Math.round(e.value), [])
+          else if (e.type === 'damage_over_time') n = onEnemies(e, 0, [{ s: 'dot', d: e.duration, v: e.value }])
+          else if (e.type === 'debuff_enemy' && e.stat === 'defense') n = onEnemies(e, 0, [{ s: 'weak', d: e.duration, v: Math.abs(e.value) }])
+          else if (e.type === 'status' && st) n = onEnemies(e, 0, [{ s: st, d: e.duration, v: e.value }])
+          if (n === 0) get().toast('Aucun ennemi assez proche', 'var(--yellow)')
+          return
+        }
         if (!e.stat && e.type !== 'status') return
         switch (e.type) {
           case 'restore':
@@ -167,7 +195,7 @@ export const usePlayer = create<PlayerState>()(
         toasts: [],
 
         earnDH: (amount, reason) => {
-          const n = Math.round(amount)
+          const n = Math.round(amount > 0 ? dhGain(amount) : amount)
           if (!n) return
           set({ dh: get().dh + n })
           get().toast(`+${n} DH${reason ? ` · ${reason}` : ''}`, 'var(--yellow)')
@@ -179,6 +207,7 @@ export const usePlayer = create<PlayerState>()(
         },
         buy: (item) => {
           const s = get()
+          if (!isUnlocked(item.unlock)) return 'Pas encore débloqué'
           if (s.dh < item.price) return 'Pas assez de DH'
           const have = s.bag[item.id] ?? 0
           if (!item.stackable && (have > 0 || Object.values(s.equipped).includes(item.id))) return 'Tu en as déjà un'
@@ -199,7 +228,7 @@ export const usePlayer = create<PlayerState>()(
           if ((s.cooldowns[id] ?? 0) > t) return `Attends ${Math.ceil(s.cooldowns[id] - t)} s`
           const bag = { ...s.bag, [id]: s.bag[id] - 1 }
           if (bag[id] <= 0) delete bag[id]
-          set({ bag, cooldowns: { ...s.cooldowns, [id]: t + (item.cooldown ?? 0) } })
+          set({ bag, cooldowns: { ...s.cooldowns, [id]: t + cooldownOf(item.cooldown ?? 0) } })
           for (const e of item.effects) applyNow(item, e)
           get().toast(`${item.name} utilisé`, 'var(--green)')
           return null
@@ -245,6 +274,13 @@ export const usePlayer = create<PlayerState>()(
           } else if (t - spentAt >= REGEN_DELAY) energy = Math.min(maxEnergy, energy + ENERGY_REGEN * dt)
           if (exhausted && energy >= SPRINT_AGAIN_AT) exhausted = false
           let stress = clamp(s.stress - STRESS_DECAY * dt, 0, STRESS_MAX)
+          // Burnout: stress hit 100. Every stat -30% for 15 s, then stress comes back down
+          let statuses = s.statuses
+          const burnt = statuses.find((x) => x.name === 'burnout')
+          if (!burnt && s.stress >= STRESS_MAX - 0.01) {
+            statuses = [...statuses, { item: 'stress', name: 'burnout', until: t + BURNOUT_TIME }]
+            useUi.getState().showAlert('Burnout', 'Stress au max : -30 % sur tout pendant 15 s. Un thé à la menthe aide.', '🔥', 3)
+          } else if (burnt && burnt.until <= t) stress = Math.min(stress, BURNOUT_AFTER)
           let hpGain = 0
           for (const o of s.overTime) {
             const step = o.perSecond * dt
@@ -259,7 +295,7 @@ export const usePlayer = create<PlayerState>()(
           const patch: Partial<PlayerState> = { energy, stress }
           if (s.overTime.some((o) => o.until <= t)) patch.overTime = s.overTime.filter((o) => o.until > t)
           if (s.buffs.some((b) => b.until <= t)) patch.buffs = s.buffs.filter((b) => b.until > t)
-          if (s.statuses.some((b) => b.until <= t)) patch.statuses = s.statuses.filter((b) => b.until > t)
+          if (statuses !== s.statuses || statuses.some((b) => b.until <= t)) patch.statuses = statuses.filter((b) => b.until > t)
           set(patch)
         },
         toast: (text, color = '#fff') => {

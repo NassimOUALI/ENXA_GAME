@@ -8,6 +8,7 @@ import { sfx, shake } from './fx'
 import { fromHost, num, onNet, online, send, vec3 } from './net'
 import { playerPosition } from './Player'
 import { useTravel } from './travel'
+import { hasStatus } from './effects'
 
 // ---------------------------------------------------------------------------------------------
 // What the bosses throw. The host's boss decides each throw; every game (host and others)
@@ -237,6 +238,8 @@ export function Projectiles() {
     _chest.copy(playerPosition)
     const hurt = (s: Shot, at: THREE.Vector3) => {
       s.hit = true
+      // A Portable Firewall's barrier stops what the teachers throw
+      if (hasStatus('barrier')) return
       useCombat.getState().hurt(s.damage, at)
     }
 

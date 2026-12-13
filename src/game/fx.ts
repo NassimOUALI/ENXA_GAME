@@ -26,7 +26,7 @@ export function shake(amount: number) {
 }
 
 // ---- floating numbers ---------------------------------------------------------------------------
-export type PopupKind = 'hit' | 'heavy' | 'ko' | 'hurt'
+export type PopupKind = 'hit' | 'heavy' | 'ko' | 'hurt' | 'crit' | 'status'
 export type Popup = { pos: THREE.Vector3; text: string; kind: PopupKind; at: number; drift: number; el?: HTMLDivElement }
 /** Read and drawn by CombatFx */
 export const popups: Popup[] = []

@@ -70,6 +70,14 @@ const WEAPON_BOXES: Record<string, Box[]> = {
     { size: [0.1, 0.18, 0.03], at: [0, -0.1, 0], color: '#2b2b2e' },
     { size: [0.08, 0.04, 0.01], at: [0, -0.05, 0.016], color: '#9bd17a', glow: true },
   ],
+  // a gold tube on a black grip, a coin hopper on top and a green muzzle light
+  fin_coin_launcher: [
+    { size: [0.05, 0.14, 0.06], at: [0, -0.02, 0], color: '#1d1d1f' }, // grip
+    { size: [0.09, 0.09, 0.42], at: [0, -0.1, 0.16], color: '#c9a64a' }, // barrel, pointing forward
+    { size: [0.1, 0.1, 0.03], at: [0, -0.1, -0.06], color: '#8a6d2a' }, // back plate
+    { size: [0.07, 0.1, 0.07], at: [0, -0.01, 0.12], color: '#e8c766' }, // coin hopper
+    { size: [0.1, 0.1, 0.02], at: [0, -0.1, 0.38], color: '#30d158', glow: true }, // muzzle
+  ],
   fin_cash_briefcase: [
     { size: [0.12, 0.04, 0.03], at: [0, 0, 0], color: '#2b2b2e' }, // handle
     { size: [0.46, 0.34, 0.1], at: [0, -0.2, 0], color: '#3b2a1f' },
@@ -129,7 +137,7 @@ export function weaponModel(id: string) {
 
 // ---- attack styles ------------------------------------------------------------------------------
 // Every weapon fights in one style; each style has its own 3-hit combo (see COMBOS in Player).
-export type AttackStyle = 'fists' | 'swing' | 'slam' | 'thrust' | 'whip'
+export type AttackStyle = 'fists' | 'swing' | 'slam' | 'thrust' | 'whip' | 'shoot'
 
 export const WEAPON_STYLES: Record<string, AttackStyle> = {
   // one-handed swings: forehand, backhand, overhead chop
@@ -144,6 +152,8 @@ export const WEAPON_STYLES: Record<string, AttackStyle> = {
   mec_hydraulic_hammer: 'slam',
   sw_gaming_laptop: 'slam',
   fin_cash_briefcase: 'slam',
+  // ranged: every click fires a coin (see CoinShots)
+  fin_coin_launcher: 'shoot',
   gen_fire_extinguisher: 'slam',
   btp_jackhammer: 'slam',
   // stabs: long reach, quick

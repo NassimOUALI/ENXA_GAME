@@ -14,6 +14,8 @@ import { usePlayer } from './stats'
 import { countKO } from './run'
 import { CIRCLE, leaveAttack, mayAttack } from './attackSlots'
 import { reportBoss, throwShot, type ShotKind } from './projectiles'
+import { FX_LABELS, fxValue, hasStatus, HOLDS, type EnemyStatus } from './effects'
+import { bossBeaten } from './progress'
 
 // A melee enemy: waits until the student comes close, chases them, punches when in reach,
 // takes the student's punches, dies, and comes back after a while. Built on the shared Character,
@@ -89,6 +91,10 @@ const STUCK_TIME = 6
 const PROGRESS = 0.75
 /** m below where it came in: it fell through the floor */
 const FALL_LIMIT = 12
+/** Bosses shrug statuses off faster: stun, shock, knockdown and freeze last this share of the time */
+const BOSS_HOLD = 0.35
+/** s between two turns of a confused enemy */
+const CONFUSED_TURN = 0.9
 let enemyIds = 0
 const devEnemies = new Map<number, React.RefObject<RapierRigidBody | null>>()
 if (import.meta.env.DEV) (window as unknown as { __enemies: unknown }).__enemies = devEnemies
@@ -116,7 +122,7 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: Enemy
   const def: EnemyType = ENEMY_TYPES[type]
   const maxHp = Math.round(def.hp * buff)
   const attack = Math.round(def.attack * buff)
-  const speed = def.speed * Math.min(1.25, 1 + (buff - 1) / 8)
+  const baseSpeed = def.speed * Math.min(1.25, 1 + (buff - 1) / 8)
   const size = enemyScale(type)
   const centre = CENTRE * size
   const reach = REACH * size
@@ -129,26 +135,46 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: Enemy
   const id = useMemo(() => ++enemyIds, [])
   // best / progressAt: the closest it got to its student, and when (stuck check); circleDir: which
   // way it goes round the student while waiting for its turn
-  const s = useRef({ best: Infinity, progressAt: performance.now() / 1000, circleDir: Math.random() < 0.5 ? -1 : 1, hp: maxHp, throwAt: -Infinity, thrown: true, nextThrow: performance.now() / 1000 + 2.5, punchAt: -Infinity, landed: true, nextPunch: 0, staggerUntil: 0, knock: new THREE.Vector3(), diedAt: -Infinity, gone: false })
+  // fx: statuses on it (until when, strength); dotBy: who infected it (the K.O. reward)
+  const fx = useRef(new Map<EnemyStatus, { until: number; v: number }>())
+  const s = useRef({ dotAt: 0, dotBy: undefined as string | undefined, wander: new THREE.Vector3(), wanderAt: 0, best: Infinity, progressAt: performance.now() / 1000, circleDir: Math.random() < 0.5 ? -1 : 1, hp: maxHp, throwAt: -Infinity, thrown: true, nextThrow: performance.now() / 1000 + 2.5, punchAt: -Infinity, landed: true, nextPunch: 0, staggerUntil: 0, knock: new THREE.Vector3(), diedAt: -Infinity, gone: false })
 
   // Hittable by the student while alive
   const target = useMemo<Target>(
     () => ({
       position: new THREE.Vector3(...spawn),
-      hit: (damage, from, knock, heavy, by) => {
+      hit: (damage, from, knock, heavy, by, newFx, crit) => {
         const st = s.current
         if (st.hp <= 0) return
         const now = performance.now() / 1000
+        // Statuses from the blow or the item: bosses get out of the holding ones quicker
+        for (const f of newFx ?? []) {
+          const d = f.d * (def.boss && HOLDS.has(f.s) ? BOSS_HOLD : 1)
+          const was = fx.current.get(f.s)
+          fx.current.set(f.s, { until: Math.max(was?.until ?? 0, now + d), v: fxValue(f.s, f.v) ?? 0 })
+          if (f.s === 'dot') st.dotBy = by
+          popup(target.position.clone().setY(target.position.y + 0.6), FX_LABELS[f.s], 'status')
+        }
+        // Only statuses (an item), or nothing left to do
+        if (damage <= 0) return
+        // Armour broken, defense lowered: it takes more
+        for (const k of ['armor_break', 'weak'] as const) {
+          const f = fx.current.get(k)
+          if (f && f.until > now) damage = Math.round(damage * (1 + f.v / 100))
+        }
         st.hp = Math.max(0, st.hp - damage)
-        st.staggerUntil = now + (heavy ? HEAVY_STAGGER : STAGGER)
-        st.punchAt = -Infinity // a hit interrupts his attack, even mid wind-up
-        st.knock.subVectors(target.position, from).setY(0).normalize().multiplyScalar(knock)
+        // A tick of damage over time (knock 0) doesn't stop it in its tracks
+        if (knock > 0) {
+          st.staggerUntil = now + (heavy ? HEAVY_STAGGER : STAGGER)
+          st.punchAt = -Infinity // a hit interrupts his attack, even mid wind-up
+          st.knock.subVectors(target.position, from).setY(0).normalize().multiplyScalar(knock)
+        }
         flashAt.current = now
         const ko = st.hp === 0
-        popup(target.position, ko ? 'K.O.' : String(damage), ko ? 'ko' : heavy ? 'heavy' : 'hit')
-        sfx(ko ? 'ko' : heavy ? 'heavy' : 'hit')
+        popup(target.position, ko ? 'K.O.' : crit ? `${damage}!` : String(damage), ko ? 'ko' : crit ? 'crit' : heavy ? 'heavy' : 'hit')
+        sfx(ko ? 'ko' : heavy || crit ? 'heavy' : 'hit')
         // Another player's hit (co-op): no freeze or shake on this screen
-        if (!by) {
+        if (!by && knock > 0) {
           hitStop(ko ? 0.16 : heavy ? 0.1 : 0.06)
           shake(ko ? 0.5 : heavy ? 0.35 : 0.15)
         }
@@ -157,6 +183,9 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: Enemy
           st.knock.multiplyScalar(1.6)
           targets.delete(target)
           leaveAttack(id)
+          fx.current.clear()
+          // A teacher beaten: their filière opens (shop and Imprimerie weapons)
+          if (def.boss) bossBeaten(type)
           // The K.O. reward goes to whoever landed it
           const dh = Math.min(1500, Math.round((def.dropDH[0] + Math.random() * (def.dropDH[1] - def.dropDH[0])) * buff))
           if (by) send({ t: 'ko', to: by, dh, name: def.name })
@@ -178,7 +207,7 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: Enemy
   }, [id])
   useEffect(() => {
     targets.add(target)
-    if (netKey !== undefined) enemyHitHandlers.set(netKey, (d, from, knock, heavy, by) => target.hit(d, from, knock, heavy, by))
+    if (netKey !== undefined) enemyHitHandlers.set(netKey, (d, from, knock, heavy, by, fx) => target.hit(d, from, knock, heavy, by, fx))
     return () => {
       targets.delete(target)
       leaveAttack(id)
@@ -240,11 +269,30 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: Enemy
     _to.subVectors(foePos, target.position).setY(0)
     const dist = _to.length()
     const sameLevel = Math.abs(foePos.y - t.y) < 1.5
-    const punching = now - st.punchAt < PUNCH_TIME
-    const throwing = !!def.boss && now - st.throwAt < THROW_TIME
-    const staggered = now < st.staggerUntil
+    // Statuses: held (stun, shock, knockdown, freeze), rooted, slowed, confused, infected
+    const on = (k: EnemyStatus) => {
+      const f = fx.current.get(k)
+      if (f && f.until <= now) fx.current.delete(k)
+      return f && f.until > now ? f : null
+    }
+    const held = on('stun') || on('shock') || on('knockdown') || on('freeze')
+    const rooted = !!on('root')
+    const confused = !!on('confused')
+    const slow = on('slow')
+    const dot = on('dot')
+    if (dot && now - st.dotAt >= 1) {
+      st.dotAt = now
+      target.hit(Math.round(dot.v), target.position, 0, false, st.dotBy)
+      if (st.hp <= 0) return
+    }
+    const speed = baseSpeed * (slow ? Math.max(0.2, 1 - slow.v / 100) : 1)
+    const punching = !held && now - st.punchAt < PUNCH_TIME
+    const throwing = !held && !!def.boss && now - st.throwAt < THROW_TIME
+    const staggered = now < st.staggerUntil || !!held
+    // The Cheat Sheet's aggro_up: every Graded comes for our student at once, and hits sooner
+    const aggro = foe.id === null && hasStatus('aggro_up')
     // Only a few go for the same student at once; the others wait their turn (bosses never wait)
-    const attacker = !!def.boss || mayAttack(id, foe.id ?? '', dist, now, punching)
+    const attacker = !!def.boss || aggro || mayAttack(id, foe.id ?? '', dist, now, punching)
     let vx = 0
     let vz = 0
     let chasing = false
@@ -254,6 +302,15 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: Enemy
       vx = st.knock.x
       vz = st.knock.z
       st.knock.multiplyScalar(Math.exp(-10 * dt))
+    } else if (confused) {
+      // Wanders about, attacking no one
+      if (now >= st.wanderAt) {
+        st.wanderAt = now + CONFUSED_TURN
+        const a = Math.random() * Math.PI * 2
+        st.wander.set(Math.sin(a), 0, Math.cos(a))
+      }
+      vx = st.wander.x * speed * 0.6
+      vz = st.wander.z * speed * 0.6
     } else if (punching) {
       // Land the punch if the student is still in reach
       // Land the punch if the student is still in reach; a short lunge with the swing
@@ -293,7 +350,7 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: Enemy
       if (now >= st.nextPunch) {
         st.punchAt = now
         st.landed = false
-        st.nextPunch = now + COOLDOWN + Math.random() * 0.6
+        st.nextPunch = now + (COOLDOWN + Math.random() * 0.6) * (aggro ? 0.6 : 1)
         sfx('windup')
       }
     } else if (dist < sight && sameLevel) {
@@ -302,12 +359,13 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: Enemy
       vz = _to.z * speed
       chasing = true
     }
+    if (rooted && !staggered) vx = vz = 0
     rb.setLinvel({ x: vx, y: v.y, z: vz }, true)
 
     // Wave enemies never get stuck for good: chasing without getting closer for a while (behind a
     // wall, in a corner), or fallen through the floor, it comes in again at a spawn point
     if (relocate) {
-      if (!chasing) {
+      if (!chasing || rooted || slow) {
         st.best = dist
         st.progressAt = now
       } else if (dist < st.best - PROGRESS) {

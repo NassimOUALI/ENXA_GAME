@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
-import { describeEffect, FILIERE_LABELS, FILIERE_ORDER, RARITY_LABELS, UNLOCK_LABELS, UNLOCKED, useItems, type Item } from '../game/items'
+import { openBranchShops, useProgress } from '../game/progress'
+import { describeEffect, FILIERE_LABELS, FILIERE_ORDER, RARITY_LABELS, UNLOCK_LABELS, useItems, type Item } from '../game/items'
 import { usePlayer } from '../game/stats'
 import { useUi } from '../game/ui'
 import './panels.css'
@@ -19,7 +20,12 @@ export function Shop() {
   const dh = usePlayer((s) => s.dh)
   const bag = usePlayer((s) => s.bag)
   const equipped = usePlayer((s) => s.equipped)
+  const flags = useProgress((s) => s.flags)
+  const isOpen = (flag?: string | null) => !flag || flags.includes(flag)
   const shopId = panel?.kind === 'shop' ? panel.shop : null
+  // The Imprimerie also serves the filière shops whose teacher has been beaten, as tabs
+  const branchShops = openBranchShops(flags)
+  const tabs = shopId === 'shop_imprimerie' || branchShops.includes(shopId ?? '') ? ['shop_imprimerie', ...branchShops] : []
   const shop = data?.shops.find((s) => s.id === shopId)
   // Grouped by filière, cheapest first in each
   const items = useMemo(
@@ -54,8 +60,8 @@ export function Shop() {
 
   if (!shopId) return null
   if (!data || !shop) return <Backdrop onClose={close}>Chargement…</Backdrop>
-  const locked = !UNLOCKED.has(shop.unlock)
-  const itemLocked = !!item?.unlock && !UNLOCKED.has(item.unlock)
+  const locked = !isOpen(shop.unlock)
+  const itemLocked = !!item?.unlock && !isOpen(item.unlock)
   const owned = item ? (bag[item.id] ?? 0) + (Object.values(equipped).includes(item.id) ? 1 : 0) : 0
 
   const buy = () => {
@@ -70,6 +76,15 @@ export function Shop() {
           <div className="panel-title">{shop.name}</div>
           <div className="panel-dh">{dh} DH</div>
         </div>
+        {tabs.length > 1 && (
+          <div className="shop-tabs">
+            {tabs.map((id) => (
+              <button key={id} className={id === shopId ? 'on' : ''} onClick={() => useUi.getState().open({ kind: 'shop', shop: id })}>
+                {data.shops.find((x) => x.id === id)?.name ?? id}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="panel-quote">
           <b style={{ color: 'var(--label)', fontWeight: 600 }}>{shop.keeper}</b> {GREETINGS[shop.id] ?? ''}
         </div>
@@ -90,8 +105,8 @@ export function Shop() {
                 >
                   <span className="dot" style={{ background: data.rarities[i.rarity]?.color }} />
                   {i.name}
-                  <span className={`price${i.unlock && !UNLOCKED.has(i.unlock) ? ' locked' : ''}`}>
-                    {i.unlock && !UNLOCKED.has(i.unlock) ? 'Verrouillé' : `${i.price} DH`}
+                  <span className={`price${i.unlock && !isOpen(i.unlock) ? ' locked' : ''}`}>
+                    {i.unlock && !isOpen(i.unlock) ? 'Verrouillé' : `${i.price} DH`}
                   </span>
                 </button>
                 </Fragment>

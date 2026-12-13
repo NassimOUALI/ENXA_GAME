@@ -1,4 +1,5 @@
 import { Waves } from './game/Waves'
+import { CoinShots } from './game/CoinShots'
 import { KeyboardControls, Sky, Stats } from '@react-three/drei'
 import { Canvas, useThree } from '@react-three/fiber'
 import { Physics } from '@react-three/rapier'
@@ -66,6 +67,7 @@ export default function App() {
             <Player />
             {/* the waves follow the student from map to map */}
             <Waves />
+            <CoinShots />
             <CombatFx />
             <RemotePlayers />
             <Revive />

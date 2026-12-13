@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { create } from 'zustand'
 import { popup, sfx, shake } from './fx'
+import { damageTakenFactor, hasStatus, type EnemyFx } from './effects'
 import { sheltered } from './pause'
 import { stat, STRESS_PER_HIT, usePlayer } from './stats'
 
@@ -33,8 +34,14 @@ export const useCombat = create<CombatState>((set, get) => ({
   hurt: (damage, from, opts) => {
     // Nobody hurts a student who is in a menu (except in PvP), or who is already down
     if (sheltered() || get().down) return
-    // Defense (base + equipment + buffs) is taken off each hit; every hit adds stress
-    const taken = Math.max(1, Math.round(opts?.pierce ? damage : damage - stat('defense')))
+    // Invulnerable (an item): nothing gets through
+    if (hasStatus('invulnerable')) {
+      popup(playerHit.position, 'Bloqué', 'hit')
+      return
+    }
+    // Defense (base + equipment + buffs) is taken off each hit, then gear (damage_taken) and a
+    // shield change what is left; every hit adds stress
+    const taken = Math.max(1, Math.round((opts?.pierce ? damage : damage - stat('defense')) * damageTakenFactor()))
     set({ hp: Math.max(0, get().hp - taken), hurtAt: performance.now() / 1000 })
     sfx('hurt')
     shake(0.45)
@@ -52,8 +59,11 @@ export const playerHit = { position: new THREE.Vector3(), knock: new THREE.Vecto
 /** Something the player's strikes can hit. Enemies add themselves while alive. */
 export type Target = {
   position: THREE.Vector3
-  /** knock: push speed in m/s; heavy: the last hit of a combo; by: the co-op player who hit (none = us) */
-  hit: (damage: number, from: THREE.Vector3, knock: number, heavy: boolean, by?: string) => void
+  /**
+   * knock: push speed in m/s; heavy: the last hit of a combo; by: the co-op player who hit (none =
+   * us); fx: statuses the blow puts on it (stun, slow...); crit: a critical hit (shown bigger)
+   */
+  hit: (damage: number, from: THREE.Vector3, knock: number, heavy: boolean, by?: string, fx?: EnemyFx[], crit?: boolean) => void
 }
 export const targets = new Set<Target>()
 
@@ -62,14 +72,14 @@ const _to = new THREE.Vector3()
  * A melee strike from origin toward forward: hits every target within reach and in front
  * (anything in the front half). Returns how many were hit.
  */
-export function strike(origin: THREE.Vector3, forward: THREE.Vector3, damage: number, reach = 1.8, knock = 4, heavy = false, minDot = 0) {
+export function strike(origin: THREE.Vector3, forward: THREE.Vector3, damage: number, reach = 1.8, knock = 4, heavy = false, minDot = 0, fx?: EnemyFx[], crit?: boolean) {
   let count = 0
   for (const t of targets) {
     _to.subVectors(t.position, origin).setY(0)
     const d = _to.length()
     if (d > reach || Math.abs(t.position.y - origin.y) > 1.5) continue
     if (d > 0.5 && _to.divideScalar(d).dot(forward) < minDot) continue // front half by default; -1: all around
-    t.hit(damage, origin, knock, heavy)
+    t.hit(damage, origin, knock, heavy, undefined, fx, crit)
     count++
   }
   return count

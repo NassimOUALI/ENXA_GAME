@@ -148,16 +148,22 @@ function Effects() {
   }, [any])
   if (!any) return null
   const t = performance.now() / 1000
+  // name -> until, and whether it's bad news (Burnout, aggro)
   const rows = new Map<string, number>()
+  const bad = new Set<string>()
   for (const e of [...buffs, ...overTime]) {
     const name = byId[e.item]?.name ?? e.item
     rows.set(name, Math.max(rows.get(name) ?? 0, e.until))
   }
-  for (const s of statuses) rows.set(STATUS_LABELS[s.name] ?? s.name, s.until)
+  for (const s of statuses) {
+    const name = STATUS_LABELS[s.name] ?? s.name
+    rows.set(name, s.until)
+    if (s.name === 'burnout' || s.name === 'aggro_up') bad.add(name)
+  }
   return (
     <div style={{ marginTop: 8, display: 'flex', flexWrap: 'wrap', gap: 4 }}>
       {[...rows].map(([name, until]) => (
-        <span key={name} style={{ padding: '3px 9px', borderRadius: 999, background: 'var(--fill)', color: 'var(--green)', fontSize: 11, fontWeight: 600 }}>
+        <span key={name} style={{ padding: '3px 9px', borderRadius: 999, background: 'var(--fill)', color: bad.has(name) ? 'var(--red)' : 'var(--green)', fontSize: 11, fontWeight: 600 }}>
           {name} · {Math.max(0, Math.ceil(until - t))} s
         </span>
       ))}

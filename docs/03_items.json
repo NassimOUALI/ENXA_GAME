@@ -253,7 +253,7 @@
     },
 
     {
-      "id": "fin_calculator", "name": "HP-12C Financial Calculator", "branch": "finance", "category": "gadget", "rarity": "common",
+      "id": "fin_hp12c", "name": "HP-12C Financial Calculator", "branch": "finance", "category": "gadget", "rarity": "common",
       "price": 100, "shop": "shop_exchange", "stackable": false, "slot": "gadget",
       "description": "Computes NPV and the exact value of every enemy drop.",
       "effects": [ { "type": "passive", "stat": "dh_gain", "value": 15, "mode": "percent", "duration": -1, "target": "self" } ]
@@ -461,7 +461,7 @@
       ]
     },
     {
-      "id": "elec_soldering_iron", "name": "Soldering Iron", "branch": "electronics", "category": "consumable", "rarity": "uncommon",
+      "id": "elec_soldering_kit", "name": "Soldering Kit", "branch": "electronics", "category": "consumable", "rarity": "uncommon",
       "price": 70, "shop": "shop_electronics", "stackable": false, "slot": null, "durability": 5,
       "description": "Repairs broken equipment and fixes Pixel. 5 uses.",
       "effects": [ { "type": "utility", "action": "repair_equipment", "value": 50, "mode": "percent", "target": "self" } ]

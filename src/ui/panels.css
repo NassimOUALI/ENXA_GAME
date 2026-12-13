@@ -1066,3 +1066,34 @@
     grid-template-columns: 1fr;
   }
 }
+.dmg-crit {
+  font-size: 32px;
+  color: #ff9f0a;
+  text-shadow: 0 0 10px rgba(255, 159, 10, 0.7), 0 2px 4px rgba(0, 0, 0, 0.6);
+}
+.dmg-status {
+  font-size: 15px;
+  color: #bfe7ff;
+  font-weight: 700;
+}
+.shop-tabs {
+  display: flex;
+  gap: 6px;
+  margin: 2px 0 8px;
+  flex-wrap: wrap;
+}
+.shop-tabs button {
+  border: none;
+  border-radius: 999px;
+  padding: 5px 12px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--label);
+  background: rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+}
+.shop-tabs button.on {
+  background: #0a84ff;
+  color: #fff;
+}
