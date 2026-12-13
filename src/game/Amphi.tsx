@@ -5,18 +5,22 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { AdeRoom, type AdeLayout } from './AdeRoom'
 import { MAP_METERS_PER_PIXEL, mapPixelToWorld } from './constants'
 import { InteractDoor } from './InteractDoor'
-import { tileTexture, uvsInMeters } from './textures'
+import { perforatedTexture, terrazzoTexture, tileTexture, uvsInMeters } from './textures'
 import { TO_CAMPUS_FROM_AMPHI, useTravel } from './travel'
 
 // ---------------------------------------------------------------------------------------------
 // Inside the espace amphi, its own map (campus x/z, hall floor at y = 0), matching the building outside:
-// - glazed lobby on the courtyard (west) side, open onto the central hall under the dome
+// - glazed lobby on the courtyard (west) side. The entrance (where you arrive) is a vestibule: a pair
+//   of glass doors to the campus, one shared space, a pair of glass doors into the lobby
+// - round central hall: a ring of 10 tall grey columns carrying a white drum with a band of windows,
+//   a lower ceiling with round lights outside the ring, beige terrazzo with dark grey inlays
 // - 3 amphitheatres (north, big east, south). Students come in from the hall at the back, onto a
-//   landing at the top row (N and S: one centred door, E: two centred doors 40 cm apart); the rows
-//   step down to the stage and board at the wide outer end. Teachers have their own door on each
-//   side of the stage.
-// - north-east wing: a corridor from the hall to side doors onto the top landings of N and E
-// - south-east wing: the ADE room (club room), its door on the hall opens with E
+//   landing at the top row (N and S: one double door, E: two doors 40 cm apart up 6 curved steps);
+//   the rows step down to the stage and board at the wide outer end. Teachers have their own door
+//   on each side of the stage. Maroon sunburst doors with a red "Amphi" plate.
+// - north-east wing: an open corridor off the hall, the WC door at its end
+// - south-east wing: the ADE room (club room), its double door on the hall opens with E, a small
+//   closed door beside it
 // Petal sizes are the ones traced on the map for the outside (Amphitheatre.tsx).
 // ---------------------------------------------------------------------------------------------
 const PX = MAP_METERS_PER_PIXEL
@@ -31,10 +35,20 @@ const WING_H = 4.4
 const ROW = { depth: 0.95, rise: 0.17 } // one row of seats
 const LANDING = 2 // m of flat floor inside the student doors, before the first step down
 const STAGE_LEN = 6 // flat floor + platform at the bottom, in front of the board
-const DOOR = { w: 1.6, h: 2.3 } // amphitheatre double doors on the hall (both leaves; they open with E)
+const DOOR = { w: 1.8, h: 2.3 } // amphitheatre double doors on the hall (both leaves; they open with E)
 const WC_DOOR = { w: 1, h: 2.2 }
-const ADE_DOOR = { w: 1.1, h: 2.25 }
-const ENTRANCE = { w: 2.2, h: 2.6 } // glass entrance: open it with E to go back out
+const ADE_DOOR = { w: 1.8, h: 2.3 } // double
+const SMALL_DOOR = { w: 0.85, h: 2.2 } // closed, beside the ADE door
+const CORRIDOR = { w: 1.8, h: 2.6 } // open doorway onto the north-east corridor
+const ENTRANCE = { w: 2.4, h: 2.6 } // glass double doors, outer (to the campus) and inner (to the lobby)
+const VESTIBULE = { w: 3.2, depth: 2.6 }
+const RING_H = 4.6 // hall ceiling outside the column ring (same as the lobby)
+const DRUM_R = 4.6 // radius of the column ring and the drum it carries
+const COLUMNS = 10
+const STEP = { rise: 0.17, depth: 0.3, count: 6 } // curved steps up to amphi E
+const E_LIFT = STEP.rise * STEP.count // amphi E's doors and whole interior sit this high
+const LAND_R = 6.8 // the landing's curved front edge, from the hall centre
+const polar = (r: number, a: number): V => [Math.cos(a) * r, Math.sin(a) * r]
 
 type Petal = { name: string; angle: number; r0: number; r1: number; w0: number; w1: number; h0: number; h1: number }
 const PETALS: Petal[] = [
@@ -185,8 +199,15 @@ function buildLayout() {
   const desks: THREE.BufferGeometry[] = []
   const deskLegs: THREE.BufferGeometry[] = []
   const blockers: Box[] = [] // invisible collision boxes for props drawn separately
-  const rugs: { pos: [number, number, number]; rot: number; len: number; w: number }[] = []
-  const lecterns: { pos: [number, number, number]; rot: number }[] = []
+  const amphiCeilings: THREE.BufferGeometry[] = [] // perforated acoustic panels
+  const darkBits: Box[] = [] // black wall slits, speakers, projector rods
+  const projectors: Box[] = []
+  const rails: Box[] = []
+  const hallSteps: THREE.BufferGeometry[] = []
+  const ramps: THREE.BufferGeometry[] = [] // hidden: what you actually walk on over the curved steps
+  const plates: { pos: [number, number, number]; yaw: number; label: string }[] = []
+  const flags: { pos: [number, number, number]; rot: number }[] = []
+  const chairs: { pos: [number, number, number]; rot: number }[] = []
   const boards: { pos: [number, number, number]; rot: number; w: number }[] = []
   const hallDoors: DoorSpot[] = []
   const lightStrips: Box[] = [] // glowing ceiling strips
@@ -194,67 +215,96 @@ function buildLayout() {
 
   for (const g of Object.values(G)) {
     const { front, back, rows0, rowCount, rowsEnd, D, P, at, ceil, wi, yaw, axis } = g
+    const b = g.p.name === 'E' ? E_LIFT : 0 // E's whole interior sits up on the landing
+    const face = Math.atan2(-axis[0], -axis[1]) // looking back at the rows from the stage
     // Hall wall: student doors onto the top landing (E: two doors 40 cm apart)
     const fl = P(front, -1)
     const fr = P(front, 1)
     const half = len(fl, fr) / 2
     const ow = DOOR.w + 0.12 // opening = leaf + frame
     const doorAt = g.p.name === 'E' ? [half - 0.2 - ow / 2, half + 0.2 + ow / 2] : [half]
-    walls.push(...withOpenings(fl, fr, 0, ceil(front), ceil(front), doorAt.map((dist) => ({ dist, width: ow, bottom: 0, top: DOOR.h + 0.06 }))))
-    for (const dist of doorAt) hallDoors.push(doorSpot(fl, fr, dist))
+    walls.push(...withOpenings(fl, fr, 0, ceil(front) + b, ceil(front) + b, doorAt.map((dist) => ({ dist, width: ow, bottom: b, top: b + DOOR.h + 0.06 }))))
+    for (const dist of doorAt) {
+      const d = doorSpot(fl, fr, dist)
+      d.pos[1] = b
+      hallDoors.push(d)
+      // red "Amphi" plate beside the door (outside the pair for E)
+      const out = dist < half - 0.01 ? -1 : 1
+      const ps = doorSpot(fl, fr, dist + out * (ow / 2 + 0.4))
+      plates.push({ pos: [ps.pos[0], b + 1.55, ps.pos[2]], yaw: ps.yaw, label: g.p.name })
+    }
     // Light strips across the ceiling every 5 m, two soft lights over the rows, one over the stage
     for (let s = front + 3; s < back - 1; s += 5) {
       const c = at(s, 0)
-      lightStrips.push({ center: [c[0], ceil(s) - 0.05, c[1]], size: [0.35, 0.05, wi(s) * 2 - 2], yaw })
+      lightStrips.push({ center: [c[0], ceil(s) + b - 0.05, c[1]], size: [0.35, 0.05, wi(s) * 2 - 2], yaw })
     }
     for (const f of [0.35, 0.7]) {
       const s = front + (back - front) * f
       const c = at(s, 0)
-      lamps.push([c[0], ceil(s) - 1.5, c[1]])
+      lamps.push([c[0], ceil(s) + b - 1.5, c[1]])
     }
     const st = at(back - 4, 0)
-    lamps.push([st[0], -D + 4.5, st[1]])
-    // Back wall behind the stage, with the board
-    walls.push({ a: P(back, 1), b: P(back, -1), y0: -D, ha: ceil(back) + D, hb: ceil(back) + D })
+    lamps.push([st[0], -D + b + 4.5, st[1]])
+    // Projector hanging over the middle of the rows, aimed at the board
+    const pj = front + (back - front) * 0.45
+    const pc = at(pj, 0)
+    projectors.push({ center: [pc[0], ceil(pj) + b - 0.75, pc[1]], size: [0.45, 0.18, 0.4], yaw })
+    darkBits.push({ center: [pc[0], ceil(pj) + b - 0.35, pc[1]], size: [0.05, 0.7, 0.05], yaw })
+    // Back wall behind the stage, with the board (green strip under it), a flag and a chair
+    walls.push({ a: P(back, 1), b: P(back, -1), y0: -D + b, ha: ceil(back) + D, hb: ceil(back) + D })
     const bp = at(back - 0.16, 0)
-    boards.push({ pos: [bp[0], bp[1], -D + 0.3 + 1.7], rot: Math.atan2(-axis[0], -axis[1]), w: Math.min(8, wi(back) * 2 - 8) })
-    // Side walls: teachers' door by the stage on both sides, wing door onto the landing where there is one
+    boards.push({ pos: [bp[0], bp[1], -D + b + 0.3 + 1.7], rot: face, w: Math.min(8, wi(back) * 2 - 8) })
+    const fp = at(back - 0.9, wi(back) - 3)
+    flags.push({ pos: toWorld(fp, -D + b + 0.3), rot: face })
+    blockers.push({ center: [fp[0], -D + b + 1.3, fp[1]], size: [0.3, 2, 0.3], yaw })
+    const cp = at(back - 2.6, -2.2)
+    chairs.push({ pos: toWorld(cp, -D + b + 0.3), rot: face })
+    // Side walls: teachers' door by the stage on both sides, tall black slits, speakers near the stage
     for (const side of [-1, 1]) {
       const a = P(front, side)
-      const b = P(back, side)
+      const e = P(back, side)
+      const wy = yawOf(a, e)
       const distAt = (s: number) => len(a, P(s, side))
       const sT = rowsEnd + 1.4
-      const ops: Opening[] = [{ dist: distAt(sT), width: 1.2, bottom: -D, top: -D + 2.3 }]
+      const ops: Opening[] = [{ dist: distAt(sT), width: 1.2, bottom: -D + b, top: -D + b + 2.3 }]
       const t0 = P(sT - 0.6, side)
       const t1 = P(sT + 0.6, side)
       const tc = lerpV(t0, t1, 0.5)
-      doorLeaves.push({ center: [tc[0], -D + 1.15, tc[1]], size: [1.2, 2.3, 0.08], yaw: yawOf(t0, t1) })
-      walls.push(...withOpenings(a, b, -D, ceil(front) + D, ceil(back) + D, ops))
+      doorLeaves.push({ center: [tc[0], -D + b + 1.15, tc[1]], size: [1.2, 2.3, 0.08], yaw: wy })
+      walls.push(...withOpenings(a, e, -D + b, ceil(front) + D, ceil(back) + D, ops))
+      const floorAt = (s: number) => Math.max(-D, -Math.max(0, Math.round((s - rows0) / ROW.depth)) * ROW.rise)
+      for (let s = rows0 + 2; s < rowsEnd - 1; s += 4) {
+        const c = at(s, side * (wi(s) - 0.03))
+        const y0 = floorAt(s) + b + 1.3
+        const h = Math.min(3.6, ceil(s) + b - 0.6 - y0)
+        darkBits.push({ center: [c[0], y0 + h / 2, c[1]], size: [0.16, h, 0.04], yaw: wy })
+      }
+      const sp = at(rowsEnd + 0.6, side * (wi(rowsEnd + 0.6) - 0.3))
+      darkBits.push({ center: [sp[0], -D + b + 4.4, sp[1]], size: [0.4, 0.6, 0.35], yaw: wy })
     }
-    // Sloping ceiling
+    // Sloping ceiling: perforated acoustic panels
     const c = [P(front, -1), P(back, -1), P(back, 1), P(front, 1)]
     const cg = new THREE.BufferGeometry()
-    const ys = [ceil(front), ceil(back), ceil(back), ceil(front)]
+    const ys = [ceil(front), ceil(back), ceil(back), ceil(front)].map((y) => y + b)
     const v: number[] = []
     for (const i of [0, 1, 2, 0, 2, 3]) v.push(c[i][0], ys[i], c[i][1])
     cg.setAttribute('position', new THREE.Float32BufferAttribute(v, 3))
     cg.computeVertexNormals()
-    ceilings.push(cg)
+    amphiCeilings.push(cg)
 
     // Floor down at stage level, stage platform against the back wall
-    lowFloors.push(flat([P(rows0, -1), P(back, -1), P(back, 1), P(rows0, 1)], -D))
+    lowFloors.push(flat([P(rows0, -1), P(back, -1), P(back, 1), P(rows0, 1)], -D + b))
     const sc = at(back - 1.6, 0)
-    solids.push({ center: [sc[0], -D + 0.15, sc[1]], size: [3.2, 0.3, wi(back - 1.6) * 2 - 4.5], yaw })
+    solids.push({ center: [sc[0], -D + b + 0.15, sc[1]], size: [3.2, 0.3, wi(back - 1.6) * 2 - 4.5], yaw })
     // Top landing inside the student doors, full width
-    tiers.push(prism([P(front, -1), P(rows0, -1), P(rows0, 1), P(front, 1)], 0, D))
-    // Rows between the two aisles: stacked prisms, row j's top at -j * rise
+    tiers.push(prism([P(front, -1), P(rows0, -1), P(rows0, 1), P(front, 1)], b, D + b))
     // Rows in two blocks: an aisle down each side wall and a walkway down the middle
     const aisle = 1.3
     const MID = 1.2
     const edge = (s: number, side: number, outer: boolean) => at(s, side * (outer ? wi(s) - aisle : MID / 2))
     for (let j = 1; j < rowCount; j++) {
       const se = rows0 + j * ROW.depth
-      const y = -j * ROW.rise
+      const y = -j * ROW.rise + b
       const sd = se - 0.18 // desk top at the edge in front of the seats
       const ss = se - 0.62 // seats, facing the stage
       for (const side of [-1, 1]) {
@@ -281,21 +331,13 @@ function buildLayout() {
       const p0 = at(rows0, lat(rows0))
       const p1 = at(rowsEnd, lat(rowsEnd))
       const L = len(p0, p1)
-      solids.push({ center: [(p0[0] + p1[0]) / 2, -D / 2 - 0.12, (p0[1] + p1[1]) / 2], size: [Math.hypot(L, D), 0.24, w - 0.1], yaw: yawOf(p0, p1), pitch: Math.atan2(-D, L) })
+      solids.push({ center: [(p0[0] + p1[0]) / 2, -D / 2 - 0.12 + b, (p0[1] + p1[1]) / 2], size: [Math.hypot(L, D), 0.24, w - 0.1], yaw: yawOf(p0, p1), pitch: Math.atan2(-D, L) })
       for (let s = rows0, i = 1; s < rowsEnd; s += ROW.depth / 2, i++) {
         const top = -i * (ROW.rise / 2)
         const c = at(s + ROW.depth / 4, lat(s))
-        if (top + D > 0.01) aisleSteps.push(box({ center: [c[0], (top - D) / 2, c[1]], size: [ROW.depth / 2, top + D, w - 0.1], yaw }))
+        if (top + D > 0.01) aisleSteps.push(box({ center: [c[0], (top - D) / 2 + b, c[1]], size: [ROW.depth / 2, top + D, w - 0.1], yaw }))
       }
     }
-    // Red rug on the stage floor, wooden lectern on it facing the rows
-    const rugS0 = rowsEnd + 0.4
-    const rugS1 = back - 3.4
-    const rc = at((rugS0 + rugS1) / 2, 0)
-    rugs.push({ pos: toWorld(rc, -D + 0.012), rot: yaw, len: rugS1 - rugS0, w: Math.min(7.5, wi(rugS0) * 2 - 3) })
-    const lc = at(rowsEnd + 2.2, 1.6)
-    lecterns.push({ pos: toWorld(lc, -D), rot: Math.atan2(-axis[0], -axis[1]) })
-    blockers.push({ center: [lc[0], -D + 0.55, lc[1]], size: [0.5, 1.1, 0.6], yaw })
   }
 
   // ---- Central hall, lobby, wings -------------------------------------------------------------
@@ -308,50 +350,112 @@ function buildLayout() {
   const Es = E.P(E.front, 1)
   const Se = S.P(S.front, -1)
   const Sw = S.P(S.front, 1)
-  // Hall: open to the lobby on the west and to the north-east wing; the ADE room's door on the south-east
-  // North-east wing: the bathrooms, behind a closed door
-  walls.push(...withOpenings(Ne, En, 0, HUB_H, HUB_H, [{ dist: len(Ne, En) / 2, width: WC_DOOR.w, bottom: 0, top: WC_DOOR.h }]))
-  const wcMid = lerpV(Ne, En, 0.5)
-  doorLeaves.push({ center: [wcMid[0], WC_DOOR.h / 2, wcMid[1]], size: [WC_DOOR.w, WC_DOOR.h, 0.08], yaw: yawOf(Ne, En) })
-  const wcSign = doorSpot(Ne, En, len(Ne, En) / 2)
-  walls.push(...withOpenings(Es, Se, 0, HUB_H, HUB_H, [{ dist: len(Es, Se) / 2, width: ADE_DOOR.w + 0.12, bottom: 0, top: ADE_DOOR.h + 0.06 }]))
-  const adeMid = lerpV(Es, Se, 0.5)
-  let adeYaw = yawOf(Es, Se)
-  // the leaf swings toward local +z: make that point into the room (away from the hall centre)
-  if (Math.sin(adeYaw) * adeMid[0] + Math.cos(adeYaw) * adeMid[1] < 0) adeYaw += Math.PI
-  walls.push({ a: Sw, b: Nw, y0: LOBBY.h, ha: HUB_H - LOBBY.h, hb: HUB_H - LOBBY.h }) // bulkhead over the lobby
-  // Petal hall walls only reach their own ceiling: fill up to the hall ceiling above them
-  for (const g of [N, E, S]) {
-    const top = g.ceil(g.front)
-    if (top < HUB_H) walls.push({ a: g.P(g.front, -1), b: g.P(g.front, 1), y0: top, ha: HUB_H - top, hb: HUB_H - top })
+  // Hall: open to the lobby on the west and, through a doorway, to the north-east corridor
+  walls.push(...withOpenings(Ne, En, 0, RING_H, RING_H, [{ dist: len(Ne, En) / 2, width: CORRIDOR.w, bottom: 0, top: CORRIDOR.h }]))
+  // South-east: the ADE room's double door next to the steps, a small closed door beside it
+  const adeDist = 0.2 + (ADE_DOOR.w + 0.12) / 2
+  const smallDist = 0.2 + ADE_DOOR.w + 0.12 + 0.25 + (SMALL_DOOR.w + 0.12) / 2
+  walls.push(...withOpenings(Es, Se, 0, RING_H, RING_H, [
+    { dist: adeDist, width: ADE_DOOR.w + 0.12, bottom: 0, top: ADE_DOOR.h + 0.06 },
+    { dist: smallDist, width: SMALL_DOOR.w + 0.12, bottom: 0, top: SMALL_DOOR.h + 0.06 },
+  ]))
+  const adeDoor = doorSpot(Es, Se, adeDist)
+  const sm = lerpV(Es, Se, smallDist / len(Es, Se))
+  doorLeaves.push({ center: [sm[0], SMALL_DOOR.h / 2, sm[1]], size: [SMALL_DOOR.w, SMALL_DOOR.h, 0.08], yaw: yawOf(Es, Se) })
+
+  // Column ring and drum: a white band, a band of windows, a white band up to the top ceiling
+  const columns: V[] = Array.from({ length: COLUMNS }, (_, i) => polar(DRUM_R, deg(18) + (i * Math.PI * 2) / COLUMNS))
+  for (const c of columns) blockers.push({ center: [c[0], RING_H / 2, c[1]], size: [0.6, RING_H, 0.6], yaw: 0 })
+  const drum = arc(DRUM_R, 0, Math.PI * 2, deg(9))
+  for (let i = 0; i < drum.length - 1; i++) {
+    const a = drum[i]
+    const e = drum[i + 1]
+    walls.push({ a, b: e, y0: RING_H, ha: 1.7, hb: 1.7 }, { a, b: e, y0: 8, ha: HUB_H - 8, hb: HUB_H - 8 })
+    glassWalls.push({ a, b: e, y0: RING_H + 1.7, ha: 8 - RING_H - 1.7, hb: 8 - RING_H - 1.7 })
   }
-  ceilings.push(flat([Nw, Ne, En, Es, Se, Sw], HUB_H))
+  ceilings.push(flat([Nw, Ne, En, Es, Se, Sw], RING_H, [arc(DRUM_R, 0, Math.PI * 2, deg(9))]))
+  ceilings.push(flat(arc(DRUM_R, 0, Math.PI * 2, deg(9)), HUB_H))
+  // Round lights in the ring ceiling
+  const roundLights: V[] = Array.from({ length: 12 }, (_, i) => polar(7.2, (i * Math.PI * 2) / 12))
+
+  // Curved steps up to amphi E, between the corridor doorway and the ADE door, and its landing
+  const aN = angleOf(En)
+  const aS = angleOf(Es)
+  const rIn = LAND_R - (STEP.count - 1) * STEP.depth
+  const band = (r0: number, r1: number): V[] => [...arc(r1, aN, aS, deg(3)), ...arc(r0, aS, aN, deg(3))]
+  for (let k = 1; k < STEP.count; k++) hallSteps.push(prism(band(LAND_R - (STEP.count - k) * STEP.depth, LAND_R), k * STEP.rise, k * STEP.rise))
+  const landing: V[] = [...arc(LAND_R, aN, aS, deg(3)), Es, En]
+  hallSteps.push(prism(landing, E_LIFT, E_LIFT))
+  {
+    // walk on a smooth ramp over the steps (no step climbing in the controller)
+    const inner = arc(rIn - 0.15, aN, aS, deg(3))
+    const outer = arc(LAND_R, aN, aS, deg(3))
+    const v: number[] = []
+    for (let i = 0; i < inner.length - 1; i++) {
+      const q = [
+        [inner[i], 0],
+        [outer[i], E_LIFT],
+        [outer[i + 1], E_LIFT],
+        [inner[i + 1], 0],
+      ] as const
+      for (const j of [0, 1, 2, 0, 2, 3]) v.push(q[j][0][0], q[j][1], q[j][0][1])
+    }
+    const rg = new THREE.BufferGeometry()
+    rg.setAttribute('position', new THREE.Float32BufferAttribute(v, 3))
+    rg.computeVertexNormals()
+    ramps.push(rg, flat(landing, E_LIFT + 0.001))
+  }
+  // Steel railings along both ends of the steps and landing (also keep you from walking under them)
+  for (const [a, corner] of [[aN, En], [aS, Es]] as const) {
+    const p0 = polar(rIn, a)
+    const L = len(p0, corner)
+    const hAt = (t: number) => Math.min(E_LIFT, Math.max(0, (t * L) / (LAND_R - rIn)) * E_LIFT)
+    const ry = yawOf(p0, corner)
+    for (let t = 0; t <= 1.001; t += 1 / Math.max(2, Math.round(L / 0.9))) {
+      const q = lerpV(p0, corner, t)
+      rails.push({ center: [q[0], hAt(t) + 0.5, q[1]], size: [0.05, 1, 0.05], yaw: ry })
+    }
+    const steps = 8
+    for (let i = 0; i < steps; i++) {
+      const t0 = i / steps
+      const t1 = (i + 1) / steps
+      const q0 = lerpV(p0, corner, t0)
+      const q1 = lerpV(p0, corner, t1)
+      const y0 = hAt(t0) + 1
+      const y1 = hAt(t1) + 1
+      const l = len(q0, q1)
+      rails.push({ center: [(q0[0] + q1[0]) / 2, (y0 + y1) / 2, (q0[1] + q1[1]) / 2], size: [Math.hypot(l, y1 - y0) + 0.02, 0.05, 0.06], yaw: ry, pitch: Math.atan2(y1 - y0, l) })
+      // keeps you from walking under the steps; only as tall as the railing here, so the camera isn't squeezed
+      blockers.push({ center: [(q0[0] + q1[0]) / 2, y1 / 2, (q0[1] + q1[1]) / 2], size: [l, y1, 0.12], yaw: ry })
+    }
+  }
 
   // Lobby: between the north and south amphitheatres' west walls and the glass front
   const lobbyA = N.P(N.hitCircle(LOBBY.r), -1)
   const lobbyB = S.P(S.hitCircle(LOBBY.r), 1)
-  // From the north end round the west side (through 180 degrees) to the south end
+  // From the north end round the west side to the south end, with a gap due west for the vestibule
   const la0 = angleOf(lobbyA)
   let la1 = angleOf(lobbyB)
   while (la1 > la0) la1 -= Math.PI * 2
-  const lobbyArc = arc(LOBBY.r, la0, la1)
-  let entrance: DoorSpot = { pos: toWorld([-LOBBY.r, 0], 0), yaw: Math.PI / 2 }
-  // Glass front with the entrance door due west
-  for (let i = 0; i < lobbyArc.length - 1; i++) {
-    const a = lobbyArc[i]
-    const b = lobbyArc[i + 1]
-    const mid = angleOf(lerpV(a, b, 0.5))
-    const west = Math.abs(Math.abs(mid) - Math.PI) < deg(3)
-    if (west) {
-      glassWalls.push(...withOpenings(a, b, 0, LOBBY.h, LOBBY.h, [{ dist: len(a, b) / 2, width: ENTRANCE.w + 0.12, bottom: 0, top: ENTRANCE.h + 0.06 }]))
-      entrance = doorSpot(a, b, len(a, b) / 2)
-    }
-    else glassWalls.push({ a, b, y0: 0, ha: LOBBY.h, hb: LOBBY.h })
-  }
-  ceilings.push(flat([Nw, ...lobbyArc, Sw], LOBBY.h))
+  const h = Math.asin(VESTIBULE.w / 2 / LOBBY.r)
+  const lobbyN = arc(LOBBY.r, la0, -Math.PI + h)
+  const lobbyS = arc(LOBBY.r, -Math.PI - h, la1)
+  for (const part of [lobbyN, lobbyS]) for (let i = 0; i < part.length - 1; i++) glassWalls.push({ a: part[i], b: part[i + 1], y0: 0, ha: LOBBY.h, hb: LOBBY.h })
+  // Vestibule (where you arrive): outer glass doors to the campus, inner glass doors to the lobby
+  const O1 = lobbyN[lobbyN.length - 1]
+  const O2 = lobbyS[0]
+  const I1: V = [O1[0] + VESTIBULE.depth, O1[1]]
+  const I2: V = [O2[0] + VESTIBULE.depth, O2[1]]
+  const vOpen = [{ dist: VESTIBULE.w / 2, width: ENTRANCE.w + 0.12, bottom: 0, top: ENTRANCE.h + 0.06 }]
+  glassWalls.push(...withOpenings(O1, O2, 0, LOBBY.h, LOBBY.h, vOpen), ...withOpenings(I1, I2, 0, LOBBY.h, LOBBY.h, vOpen))
+  glassWalls.push({ a: O1, b: I1, y0: 0, ha: LOBBY.h, hb: LOBBY.h }, { a: O2, b: I2, y0: 0, ha: LOBBY.h, hb: LOBBY.h })
+  const entrance = doorSpot(O1, O2, VESTIBULE.w / 2)
+  const innerDoor = doorSpot(I1, I2, VESTIBULE.w / 2)
+  ceilings.push(flat([Nw, ...lobbyN, ...lobbyS, Sw], LOBBY.h))
 
   // Wings: between two amphitheatre walls and the curved outer wall
   const wingEnds: Record<string, number> = {}
+  const wingOuter: Record<string, V[]> = {}
   for (const w of WINGS) {
     const A = G[w.a]
     const B = G[w.b]
@@ -360,9 +464,19 @@ function buildLayout() {
     wingEnds[w.a + w.b] = Math.min(sa, sb)
     const [f, t] = sweep(A.P(sa, w.as), B.P(sb, w.bs))
     const outer = arc(w.r, f, t)
+    wingOuter[w.a + w.b] = outer
     for (let i = 0; i < outer.length - 1; i++) walls.push({ a: outer[i], b: outer[i + 1], y0: 0, ha: WING_H, hb: WING_H })
     ceilings.push(flat([A.P(A.front, w.as), ...outer, B.P(B.front, w.bs)], WING_H))
   }
+
+  // WC door against the far wall of the north-east corridor
+  const ne = wingOuter.NE
+  const wi0 = Math.floor((ne.length - 1) / 2)
+  const wcSign = doorSpot(ne[wi0], ne[wi0 + 1], len(ne[wi0], ne[wi0 + 1]) / 2)
+  const wcAt = lerpV(ne[wi0], ne[wi0 + 1], 0.5)
+  const wcIn: V = [wcAt[0] * (1 - 0.06 / len([0, 0], wcAt)), wcAt[1] * (1 - 0.06 / len([0, 0], wcAt))]
+  doorLeaves.push({ center: [wcIn[0], WC_DOOR.h / 2, wcIn[1]], size: [WC_DOOR.w, WC_DOOR.h, 0.08], yaw: yawOf(ne[wi0], ne[wi0 + 1]) })
+  wcSign.pos = toWorld([wcAt[0] * (1 - 0.12 / len([0, 0], wcAt)), wcAt[1] * (1 - 0.12 / len([0, 0], wcAt))], 0)
 
   // Hall-level floor: everything inside the building except the sunken amphitheatres
   const holes = [N, E, S].map((g) => [g.P(g.front, -1), g.P(g.back, -1), g.P(g.back, 1), g.P(g.front, 1)])
@@ -414,14 +528,24 @@ function buildLayout() {
     desks,
     deskLegs,
     blockers,
-    rugs,
-    lecterns,
+    amphiCeilings,
+    darkBits,
+    projectors,
+    rails,
+    hallSteps,
+    ramps,
+    plates,
+    flags,
+    chairs,
+    columns: columns.map((c) => toWorld(c, 0)),
+    roundLights: roundLights.map((c) => toWorld(c, RING_H - 0.02)),
     boards,
     ade,
-    adeDoor: { pos: toWorld(adeMid, 0), yaw: adeYaw },
+    adeDoor,
     hallDoors,
     wcSign,
     entrance,
+    innerDoor,
     lightStrips,
     lamps: lamps.map(([x, y, z]) => [x + CX, y, z + CZ] as [number, number, number]),
     deepest: Math.max(N.D, E.D, S.D),
@@ -448,11 +572,17 @@ export function Amphi() {
       g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2))
       return uvsInMeters(g)
     }
-    const floorTex = tileTexture({ meters: 1.2, tiles: 2, base: '#cfc8bb', grout: '#b8b0a2', variation: 0.05 })
+    const floorTex = terrazzoTexture()
     const wood = tileTexture({ meters: 0.9, tiles: 1, base: '#9a6a43', grout: '#7d5332', variation: 0.08 })
     const mats = {
       wall: new THREE.MeshStandardMaterial({ color: '#f2efe9', roughness: 0.9, emissive: '#fffaf2', emissiveIntensity: 0.08, side: THREE.DoubleSide }),
       ceiling: new THREE.MeshStandardMaterial({ color: '#f6f4ef', roughness: 1, emissive: '#ffffff', emissiveIntensity: 0.18, side: THREE.DoubleSide }),
+      acoustic: new THREE.MeshStandardMaterial({ map: perforatedTexture(), roughness: 1, emissive: '#ffffff', emissiveIntensity: 0.12, side: THREE.DoubleSide }),
+      column: new THREE.MeshStandardMaterial({ color: '#a9adb1', roughness: 0.6 }),
+      dark: new THREE.MeshStandardMaterial({ color: '#16171a', roughness: 0.7 }),
+      projector: new THREE.MeshStandardMaterial({ color: '#d9dcdf', roughness: 0.5 }),
+      rail: new THREE.MeshStandardMaterial({ color: '#9aa0a6', metalness: 0.7, roughness: 0.35 }),
+      hallStep: new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.6 }),
       // frosted: daylight comes through, the empty outside doesn't show
       glass: new THREE.MeshStandardMaterial({ color: '#e4eef2', roughness: 0.35, emissive: '#eef6fa', emissiveIntensity: 0.55, side: THREE.DoubleSide }),
       strip: new THREE.MeshBasicMaterial({ color: '#fffdf4' }),
@@ -461,9 +591,9 @@ export function Amphi() {
       step: new THREE.MeshStandardMaterial({ color: '#b9b2a6', roughness: 0.8 }),
       solid: new THREE.MeshStandardMaterial({ color: '#d7d1c6', roughness: 0.8 }),
       door: new THREE.MeshStandardMaterial({ color: '#6e1f22', roughness: 0.55 }),
-      desk: new THREE.MeshStandardMaterial({ color: '#d9b178', roughness: 0.55 }),
+      desk: new THREE.MeshStandardMaterial({ color: '#d6b27c', roughness: 0.55 }),
       deskLeg: new THREE.MeshStandardMaterial({ color: '#2c2e31', metalness: 0.4, roughness: 0.5 }),
-      seat: new THREE.MeshStandardMaterial({ color: '#d9a35a', roughness: 0.6 }),
+      seat: new THREE.MeshStandardMaterial({ color: '#c0612b', roughness: 0.6 }),
       board: new THREE.MeshStandardMaterial({ color: '#f9f9f7', roughness: 0.3 }),
       frame: new THREE.MeshStandardMaterial({ color: '#3a3f43', metalness: 0.5, roughness: 0.45 }),
     }
@@ -476,9 +606,16 @@ export function Amphi() {
       walls: merge(L.walls.map(quad)),
       glass: merge(L.glassWalls.map(quad)),
       ceilings: merge(L.ceilings),
+      acoustic: withUvs(merge(L.amphiCeilings)),
+      dark: merge(L.darkBits.map(box)),
+      projectors: merge(L.projectors.map(box)),
+      rails: merge(L.rails.map(box)),
+      hallSteps: withUvs(merge(L.hallSteps)),
+      ramps: merge(L.ramps),
+      roundLights: merge(L.roundLights.map((p) => new THREE.CircleGeometry(0.28, 20).rotateX(Math.PI / 2).translate(p[0] - CX, p[1], p[2] - CZ).toNonIndexed())),
       solids: merge(L.solids.map(box)),
       doors: merge(L.doorLeaves.map(box)),
-      strips: merge(L.lightStrips.map(box)),
+      strips: merge([...L.lightStrips.map(box)]),
       tiers,
       steps: merge(L.aisleSteps),
       desks: merge(L.desks),
@@ -530,11 +667,26 @@ export function Amphi() {
       {scene.doors && <mesh geometry={scene.doors} material={mats.door} />}
       {scene.desks && <mesh geometry={scene.desks} material={mats.desk} />}
       {scene.deskLegs && <mesh geometry={scene.deskLegs} material={mats.deskLeg} />}
-      {L.rugs.map((r, i) => (
-        <Rug key={i} {...r} />
+      {scene.acoustic && <mesh geometry={scene.acoustic} material={mats.acoustic} />}
+      {scene.dark && <mesh geometry={scene.dark} material={mats.dark} />}
+      {scene.projectors && <mesh geometry={scene.projectors} material={mats.projector} />}
+      {scene.rails && <mesh geometry={scene.rails} material={mats.rail} />}
+      {scene.hallSteps && <mesh geometry={scene.hallSteps} material={mats.hallStep} />}
+      {scene.roundLights && <mesh geometry={scene.roundLights} material={mats.strip} />}
+      {L.columns.map((c, i) => (
+        <mesh key={i} position={[c[0], RING_H / 2, c[2]]} material={mats.column}>
+          <cylinderGeometry args={[0.28, 0.28, RING_H, 20]} />
+        </mesh>
       ))}
-      {L.lecterns.map((l, i) => (
-        <Lectern key={i} {...l} />
+      <HallInlays />
+      {L.plates.map((p, i) => (
+        <AmphiPlate key={i} {...p} />
+      ))}
+      {L.flags.map((f, i) => (
+        <Flag key={i} {...f} />
+      ))}
+      {L.chairs.map((c, i) => (
+        <Chair key={i} {...c} />
       ))}
       <primitive object={seatMesh} />
       {/* Boards on the back walls, behind the stages */}
@@ -546,22 +698,28 @@ export function Amphi() {
           <mesh material={mats.board}>
             <planeGeometry args={[b.w, 1.3]} />
           </mesh>
+          {/* green strip along the bottom of the board */}
+          <mesh position={[0, -0.82, -0.01]}>
+            <boxGeometry args={[b.w + 0.12, 0.22, 0.04]} />
+            <meshStandardMaterial color="#1f6b45" roughness={0.6} />
+          </mesh>
         </group>
       ))}
       {/* Dome light over the hall */}
       <mesh position={[CX, HUB_H - 0.02, CZ]} rotation-x={Math.PI / 2}>
-        <circleGeometry args={[5.5, 40]} />
+        <circleGeometry args={[DRUM_R - 0.2, 40]} />
         <meshBasicMaterial color="#eef6fb" side={THREE.DoubleSide} />
       </mesh>
 
       <AdeRoom layout={L.ade} />
-      <InteractDoor position={L.adeDoor.pos} yaw={L.adeDoor.yaw} width={ADE_DOOR.w} height={ADE_DOOR.h} />
+      <InteractDoor position={L.adeDoor.pos} yaw={L.adeDoor.yaw} width={ADE_DOOR.w} height={ADE_DOOR.h} color="#6e1f22" frameColor="#3a3f43" double sunburst />
       {L.hallDoors.map((d, i) => (
-        <InteractDoor key={i} position={d.pos} yaw={d.yaw} width={DOOR.w} height={DOOR.h} color="#7a3b22" frameColor="#3a3f43" double />
+        <InteractDoor key={i} position={d.pos} yaw={d.yaw} width={DOOR.w} height={DOOR.h} color="#6e1f22" frameColor="#3a3f43" double sunburst />
       ))}
       <WcSign spot={L.wcSign} />
-      {/* Glass entrance: opening it takes you back out to the campus */}
-      <InteractDoor position={L.entrance.pos} yaw={L.entrance.yaw} width={ENTRANCE.w} height={ENTRANCE.h} glass frameColor="#3a3f43" onOpen={() => useTravel.getState().travel(TO_CAMPUS_FROM_AMPHI)} />
+      {/* Entrance vestibule: the outer glass doors take you back out to the campus, the inner ones open onto the lobby */}
+      <InteractDoor position={L.entrance.pos} yaw={L.entrance.yaw} width={ENTRANCE.w} height={ENTRANCE.h} glass double frameColor="#3a3f43" onOpen={() => useTravel.getState().travel(TO_CAMPUS_FROM_AMPHI)} />
+      <InteractDoor position={L.innerDoor.pos} yaw={L.innerDoor.yaw} width={ENTRANCE.w} height={ENTRANCE.h} glass double frameColor="#3a3f43" />
 
       <RigidBody type="fixed" colliders={false}>
         {/* safety net under the deepest stage */}
@@ -577,6 +735,7 @@ export function Amphi() {
       <RigidBody type="fixed" colliders="trimesh" includeInvisible>
         {scene.floors && <mesh geometry={scene.floors} visible={false} />}
         {scene.tiers && <mesh geometry={scene.tiers} visible={false} />}
+        {scene.ramps && <mesh geometry={scene.ramps} visible={false} />}
       </RigidBody>
 
     </>
@@ -610,93 +769,153 @@ function WcSign({ spot }: { spot: { pos: [number, number, number]; yaw: number }
   )
 }
 
-/** Red Moroccan-style rug: deep red field, cream border, a medallion in the middle */
-function rugTexture() {
-  // landscape: the long side runs across the stage
-  const c = document.createElement('canvas')
-  c.width = 1024
-  c.height = 400
-  const ctx = c.getContext('2d')!
-  ctx.fillStyle = '#efe6d4'
-  ctx.fillRect(0, 0, 1024, 400)
-  ctx.fillStyle = '#8c1d24'
-  ctx.fillRect(40, 40, 944, 320)
-  ctx.strokeStyle = '#efe6d4'
-  ctx.lineWidth = 5
-  ctx.strokeRect(58, 58, 908, 284)
-  ctx.fillStyle = '#efe6d4'
-  for (const [x, r] of [[512, 80], [250, 45], [774, 45]] as const) {
-    ctx.beginPath()
-    for (let k = 0; k < 16; k++) {
-      const a = (k / 16) * Math.PI * 2
-      const rr = k % 2 ? r * 0.65 : r
-      ctx.lineTo(x + Math.cos(a) * rr, 200 + Math.sin(a) * rr)
-    }
-    ctx.closePath()
-    ctx.fill()
-  }
-  ctx.fillStyle = '#8c1d24'
-  ctx.beginPath()
-  ctx.arc(512, 200, 24, 0, Math.PI * 2)
-  ctx.fill()
-  ctx.fillStyle = '#b8323a'
-  for (let x = 20; x < 1024; x += 40) {
-    ctx.fillRect(x, 12, 14, 14)
-    ctx.fillRect(x, 374, 14, 14)
-  }
-  const t = new THREE.CanvasTexture(c)
-  t.colorSpace = THREE.SRGBColorSpace
-  t.anisotropy = 4
-  return t
-}
-
-function Rug({ pos, rot, len, w }: { pos: [number, number, number]; rot: number; len: number; w: number }) {
-  const tex = useMemo(rugTexture, [])
-  // plane's height (v) runs along the petal axis
+/** Red plate beside each amphitheatre door (no portrait: the real plates honour real people) */
+function AmphiPlate({ pos, yaw, label }: { pos: [number, number, number]; yaw: number; label: string }) {
+  const tex = useMemo(() => {
+    const c = document.createElement('canvas')
+    c.width = 128
+    c.height = 160
+    const g = c.getContext('2d')!
+    g.fillStyle = '#b3202a'
+    g.fillRect(0, 0, 128, 160)
+    g.strokeStyle = '#f3d9a4'
+    g.lineWidth = 4
+    g.strokeRect(8, 8, 112, 144)
+    g.fillStyle = '#ffffff'
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    g.font = 'bold 26px sans-serif'
+    g.fillText('AMPHI', 64, 52)
+    g.font = 'bold 54px sans-serif'
+    g.fillText(label, 64, 108)
+    const t = new THREE.CanvasTexture(c)
+    t.colorSpace = THREE.SRGBColorSpace
+    return t
+  }, [label])
+  // doorSpot yaw points away from the hall: the plate faces the hall (-z side)
   return (
-    <mesh position={pos} rotation={[-Math.PI / 2, 0, rot + Math.PI / 2]}>
-      <planeGeometry args={[w, len]} />
-      <meshStandardMaterial map={tex} roughness={0.95} />
+    <mesh position={[pos[0] - Math.sin(yaw) * 0.03, pos[1], pos[2] - Math.cos(yaw) * 0.03]} rotation-y={yaw + Math.PI}>
+      <planeGeometry args={[0.32, 0.4]} />
+      <meshBasicMaterial map={tex} />
     </mesh>
   )
 }
 
-/** Light wooden lectern with a slanted top and an open shelf, facing the rows */
-function Lectern({ pos, rot }: { pos: [number, number, number]; rot: number }) {
-  const wood = <meshStandardMaterial color="#c99a5b" roughness={0.55} />
+/** Dark grey inlays in the hall's terrazzo: rings, panels between the columns, a star in the middle */
+function HallInlays() {
+  const tex = useMemo(() => {
+    const S = 1024
+    const R = 10 // metres from the centre to the edge of the canvas
+    const m = S / 2 / R
+    const c = document.createElement('canvas')
+    c.width = S
+    c.height = S
+    const g = c.getContext('2d')!
+    g.translate(S / 2, S / 2)
+    g.strokeStyle = '#55524d'
+    g.fillStyle = '#55524d'
+    const ring = (r: number, w: number) => {
+      g.lineWidth = w * m
+      g.beginPath()
+      g.arc(0, 0, r * m, 0, Math.PI * 2)
+      g.stroke()
+    }
+    ring(DRUM_R + 0.55, 0.14)
+    ring(DRUM_R - 0.55, 0.14)
+    ring(2.6, 0.1)
+    ring(1.0, 0.1)
+    // panels between the columns, just inside the ring
+    for (let i = 0; i < COLUMNS; i++) {
+      const a = deg(18) + ((i + 0.5) * Math.PI * 2) / COLUMNS
+      g.save()
+      g.rotate(a)
+      g.fillRect((DRUM_R - 0.35) * m, -0.45 * m, 0.7 * m, 0.9 * m)
+      g.restore()
+    }
+    // eight-point star of triangles in the middle
+    for (let i = 0; i < 8; i++) {
+      g.save()
+      g.rotate((i * Math.PI) / 4)
+      g.beginPath()
+      g.moveTo(1.0 * m, -0.32 * m)
+      g.lineTo(2.5 * m, 0)
+      g.lineTo(1.0 * m, 0.32 * m)
+      g.closePath()
+      g.fill()
+      g.restore()
+    }
+    const t = new THREE.CanvasTexture(c)
+    t.colorSpace = THREE.SRGBColorSpace
+    t.anisotropy = 4
+    return t
+  }, [])
+  return (
+    <mesh position={[CX, 0.004, CZ]} rotation-x={-Math.PI / 2}>
+      <planeGeometry args={[20, 20]} />
+      <meshStandardMaterial map={tex} transparent depthWrite={false} roughness={0.6} />
+    </mesh>
+  )
+}
+
+/** Moroccan flag on a pole, on the stage */
+function Flag({ pos, rot }: { pos: [number, number, number]; rot: number }) {
+  const tex = useMemo(() => {
+    const c = document.createElement('canvas')
+    c.width = 192
+    c.height = 128
+    const g = c.getContext('2d')!
+    g.fillStyle = '#c1272d'
+    g.fillRect(0, 0, 192, 128)
+    g.strokeStyle = '#006233'
+    g.lineWidth = 5
+    g.beginPath()
+    for (let k = 0; k <= 5; k++) {
+      const a = -Math.PI / 2 + (k * 4 * Math.PI) / 5
+      g.lineTo(96 + Math.cos(a) * 34, 66 + Math.sin(a) * 34)
+    }
+    g.stroke()
+    const t = new THREE.CanvasTexture(c)
+    t.colorSpace = THREE.SRGBColorSpace
+    return t
+  }, [])
   return (
     <group position={pos} rotation-y={rot}>
-      {/* sides and back (the speaker stands on the -z side) */}
-      {[-0.24, 0.24].map((x) => (
-        <mesh key={x} position={[x, 0.5, 0]}>
-          <boxGeometry args={[0.03, 1, 0.5]} />
-          {wood}
-        </mesh>
-      ))}
-      <mesh position={[0, 0.5, 0.235]}>
-        <boxGeometry args={[0.5, 1, 0.03]} />
-        {wood}
+      <mesh position={[0, 0.03, 0]}>
+        <cylinderGeometry args={[0.18, 0.2, 0.06, 16]} />
+        <meshStandardMaterial color="#2c2e31" metalness={0.5} roughness={0.4} />
+      </mesh>
+      <mesh position={[0, 1.2, 0]}>
+        <cylinderGeometry args={[0.02, 0.02, 2.4, 8]} />
+        <meshStandardMaterial color="#c9a227" metalness={0.7} roughness={0.3} />
+      </mesh>
+      <mesh position={[0.36, 1.85, 0]}>
+        <planeGeometry args={[0.7, 0.5]} />
+        <meshStandardMaterial map={tex} side={THREE.DoubleSide} roughness={0.8} />
+      </mesh>
+    </group>
+  )
+}
+
+/** The teacher's chair on the stage: black seat and back on a chrome stand */
+function Chair({ pos, rot }: { pos: [number, number, number]; rot: number }) {
+  const black = <meshStandardMaterial color="#1d1e21" roughness={0.6} />
+  return (
+    <group position={pos} rotation-y={rot}>
+      <mesh position={[0, 0.47, 0]}>
+        <boxGeometry args={[0.5, 0.08, 0.5]} />
+        {black}
+      </mesh>
+      <mesh position={[0, 0.85, -0.23]}>
+        <boxGeometry args={[0.48, 0.65, 0.06]} />
+        {black}
+      </mesh>
+      <mesh position={[0, 0.22, 0]}>
+        <cylinderGeometry args={[0.03, 0.03, 0.45, 8]} />
+        <meshStandardMaterial color="#b8bcc0" metalness={0.8} roughness={0.3} />
       </mesh>
       <mesh position={[0, 0.03, 0]}>
-        <boxGeometry args={[0.56, 0.06, 0.56]} />
-        {wood}
-      </mesh>
-      <mesh position={[0, 0.45, 0]}>
-        <boxGeometry args={[0.46, 0.02, 0.46]} />
-        {wood}
-      </mesh>
-      {/* slanted top with a lip, laptop on it */}
-      <mesh position={[0, 1.06, -0.02]} rotation-x={0.18}>
-        <boxGeometry args={[0.6, 0.04, 0.6]} />
-        {wood}
-      </mesh>
-      <mesh position={[0, 1.12, 0.02]} rotation-x={0.18}>
-        <boxGeometry args={[0.36, 0.02, 0.24]} />
-        <meshStandardMaterial color="#5b5f66" metalness={0.5} roughness={0.4} />
-      </mesh>
-      <mesh position={[0, 1.24, 0.13]} rotation-x={-0.25}>
-        <boxGeometry args={[0.36, 0.24, 0.01]} />
-        <meshStandardMaterial color="#1a2340" emissive="#2a4a8a" emissiveIntensity={0.6} />
+        <cylinderGeometry args={[0.28, 0.28, 0.04, 12]} />
+        <meshStandardMaterial color="#b8bcc0" metalness={0.8} roughness={0.3} />
       </mesh>
     </group>
   )
