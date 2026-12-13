@@ -1,3 +1,4 @@
+import { AMPHI_SIDE_DOORS } from './amphiPlan'
 import { create } from 'zustand'
 import { fToPx } from './buildingPlans'
 import { CURB_HEIGHT, mapPixelToWorld } from './constants'
@@ -82,6 +83,12 @@ const [amphiX, amphiZ] = mapPixelToWorld(616, 484)
 export const CAMPUS_AMPHI_MARKER: [number, number, number] = [amphiX - 19, CURB_HEIGHT + 0.75, amphiZ]
 export const TO_AMPHI: Destination = { map: 'amphi', title: 'Espace amphi', position: [amphiX - 13, 1, amphiZ], yaw: -Math.PI / 2 }
 export const TO_CAMPUS_FROM_AMPHI: Destination = { map: 'campus', title: 'Campus ENSA', position: [amphiX - 23, CURB_HEIGHT + 1, amphiZ], yaw: Math.PI / 2 }
+/** The teachers' doors by each amphitheatre's stage, usable from both sides (see amphiPlan.ts) */
+export const AMPHI_DOORS = AMPHI_SIDE_DOORS.map((d) => ({
+  ...d,
+  toAmphi: { map: 'amphi', title: d.title, ...d.arriveIn } as Destination,
+  toCampus: { map: 'campus', title: 'Campus ENSA', ...d.arriveOut } as Destination,
+}))
 
 // Doors of H, F and K: a marker outside each, a marker inside by the same door, and where you
 // arrive on each side (clear of the other marker). Inside, floor R is at y = 0 with campus x/z.

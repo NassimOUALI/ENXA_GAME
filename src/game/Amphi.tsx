@@ -5,10 +5,10 @@ import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { AdeRoom, type AdeLayout } from './AdeRoom'
-import { MAP_METERS_PER_PIXEL, mapPixelToWorld } from './constants'
+import { CX, CZ, deg, E_LIFT, ENTRANCE, ENTRANCE_OFF, GEOMS, type G, LOBBY_R, PX, ROW, SLIT, STEP, TEACHER_DOOR, type V, VESTIBULE } from './amphiPlan'
 import { InteractDoor } from './InteractDoor'
 import { perforatedTexture, terrazzoTexture, tileTexture, uvsInMeters } from './textures'
-import { TO_CAMPUS_FROM_AMPHI, useTravel } from './travel'
+import { AMPHI_DOORS, TO_CAMPUS_FROM_AMPHI, useTravel } from './travel'
 
 // ---------------------------------------------------------------------------------------------
 // Inside the espace amphi, its own map (campus x/z, hall floor at y = 0), matching the building outside:
@@ -25,69 +25,21 @@ import { TO_CAMPUS_FROM_AMPHI, useTravel } from './travel'
 //   closed door beside it
 // Petal sizes are the ones traced on the map for the outside (Amphitheatre.tsx).
 // ---------------------------------------------------------------------------------------------
-const PX = MAP_METERS_PER_PIXEL
-const [CX, CZ] = mapPixelToWorld(616, 484)
-const deg = (a: number) => (a * Math.PI) / 180
-type V = [number, number] // local x, z (from the centre of the hall)
 
-const INSET = 1.2 // thick structural walls: inside faces this far in from the outline traced outside
 const HUB_H = 9 // hall ceiling under the dome
-const LOBBY = { r: 66 * PX, h: 4.6 }
+const LOBBY = { r: LOBBY_R, h: 4.6 }
 const WING_H = 4.4
-const ROW = { depth: 0.95, rise: 0.17 } // one row of seats
-const LANDING = 2 // m of flat floor inside the student doors, before the first step down
-const STAGE_LEN = 6 // flat floor + platform at the bottom, in front of the board
 const DOOR = { w: 1.8, h: 2.3 } // amphitheatre double doors on the hall (both leaves; they open with E)
 const WC_DOOR = { w: 1, h: 2.2 }
 const ADE_DOOR = { w: 1.8, h: 2.3 } // double
 const SMALL_DOOR = { w: 0.85, h: 2.2 } // closed, beside the ADE door
 const CORRIDOR = { w: 1.8, h: 2.6 } // open doorway onto the north-east corridor
-const ENTRANCE = { w: 1.8, h: 2.6 } // one glass double door; two side by side on each layer
-const VESTIBULE = { w: 4.6, depth: 2.6 }
-const ENTRANCE_OFF = 0.15 + (ENTRANCE.w + 0.12) / 2 // each door's centre from the vestibule's middle
 const RING_H = 4.6 // hall ceiling outside the column ring (same as the lobby)
 const DRUM_R = 4.6 // radius of the column ring and the drum it carries
 const COLUMNS = 10
-const STEP = { rise: 0.17, depth: 0.3, count: 6 } // curved steps up to amphi E
-const E_LIFT = STEP.rise * STEP.count // amphi E's doors and whole interior sit this high
 const LAND_R = 6.8 // the landing's curved front edge, from the hall centre
 const polar = (r: number, a: number): V => [Math.cos(a) * r, Math.sin(a) * r]
 
-type Petal = { name: string; angle: number; r0: number; r1: number; w0: number; w1: number; h0: number; h1: number }
-const PETALS: Petal[] = [
-  { name: 'N', angle: -90, r0: 28, r1: 134, w0: 26, w1: 47.5, h0: 7.5, h1: 12 },
-  { name: 'E', angle: -2, r0: 28, r1: 174, w0: 28, w1: 70, h0: 8.5, h1: 14 },
-  { name: 'S', angle: 90, r0: 28, r1: 136, w0: 23, w1: 49, h0: 7.5, h1: 12 },
-]
-
-/** A petal's inside, in metres along its axis (s) and across it (side -1 / +1). */
-function geom(p: Petal) {
-  const a = deg(p.angle)
-  const axis: V = [Math.cos(a), Math.sin(a)]
-  const n: V = [-axis[1], axis[0]]
-  // inside half-width, linear in s: wi(s) = k s + m
-  const k = (p.w1 - p.w0) / (p.r1 - p.r0)
-  const m = (p.w0 - k * p.r0) * PX - INSET
-  const wi = (s: number) => k * s + m
-  const front = p.r0 * PX + 0.3
-  const back = p.r1 * PX - 1
-  const rows0 = front + LANDING
-  const rowCount = Math.max(2, Math.floor((back - STAGE_LEN - rows0) / ROW.depth) + 1)
-  const rowsEnd = rows0 + (rowCount - 1) * ROW.depth // stage floor from here on
-  const D = rowCount * ROW.rise // how far the stage floor is below the hall
-  const at = (s: number, lateral: number): V => [axis[0] * s + n[0] * lateral, axis[1] * s + n[1] * lateral]
-  const P = (s: number, side: number) => at(s, side * wi(s))
-  const ceil = (s: number) => p.h0 + ((p.h1 - p.h0) * (s - front)) / (back - front)
-  /** s where the inside wall on this side meets a circle of radius R around the hall centre */
-  const hitCircle = (R: number) => {
-    const A = 1 + k * k
-    const B = 2 * k * m
-    const C = m * m - R * R
-    return (-B + Math.sqrt(B * B - 4 * A * C)) / (2 * A)
-  }
-  return { p, axis, n, wi, front, back, rows0, rowCount, rowsEnd, D, at, P, ceil, hitCircle, yaw: Math.atan2(-axis[1], axis[0]) }
-}
-type G = ReturnType<typeof geom>
 
 const WINGS = [
   { a: 'N', as: 1, b: 'E', bs: -1, r: 100 * PX }, // north-east
@@ -189,7 +141,7 @@ function doorSpot(a: V, b: V, dist: number): DoorSpot {
 
 // ---- the whole interior, in one pass ------------------------------------------------------------
 function buildLayout() {
-  const G = Object.fromEntries(PETALS.map((p) => [p.name, geom(p)])) as Record<string, G>
+  const G = Object.fromEntries(GEOMS.map((g) => [g.p.name, g])) as Record<string, G>
   const walls: Wall[] = []
   const glassWalls: Wall[] = []
   const ceilings: THREE.BufferGeometry[] = []
@@ -218,7 +170,7 @@ function buildLayout() {
 
   for (const g of Object.values(G)) {
     const { front, back, rows0, rowCount, rowsEnd, D, P, at, ceil, wi, yaw, axis } = g
-    const b = g.p.name === 'E' ? E_LIFT : 0 // E's whole interior sits up on the landing
+    const b = g.lift // E's whole interior sits up on the landing
     const face = Math.atan2(-axis[0], -axis[1]) // looking back at the rows from the stage
     // Hall wall: student doors onto the top landing (E: two doors 40 cm apart)
     const fl = P(front, -1)
@@ -268,19 +220,15 @@ function buildLayout() {
       const e = P(back, side)
       const wy = yawOf(a, e)
       const distAt = (s: number) => len(a, P(s, side))
-      const sT = rowsEnd + 1.4
-      const ops: Opening[] = [{ dist: distAt(sT), width: 1.2, bottom: -D + b, top: -D + b + 2.3 }]
-      const t0 = P(sT - 0.6, side)
-      const t1 = P(sT + 0.6, side)
-      const tc = lerpV(t0, t1, 0.5)
-      doorLeaves.push({ center: [tc[0], -D + b + 1.15, tc[1]], size: [1.2, 2.3, 0.08], yaw: wy })
+      const sT = g.teacherS
+      const ops: Opening[] = [{ dist: distAt(sT), width: TEACHER_DOOR.w + 0.12, bottom: -D + b, top: -D + b + TEACHER_DOOR.h + 0.06 }]
       walls.push(...withOpenings(a, e, -D + b, ceil(front) + D, ceil(back) + D, ops))
       const floorAt = (s: number) => Math.max(-D, -Math.max(0, Math.round((s - rows0) / ROW.depth)) * ROW.rise)
-      for (let s = rows0 + 2; s < rowsEnd - 1; s += 4) {
+      for (const s of g.slits) {
         const c = at(s, side * (wi(s) - 0.03))
         const y0 = floorAt(s) + b + 1.3
         const h = Math.min(3.6, ceil(s) + b - 0.6 - y0)
-        darkBits.push({ center: [c[0], y0 + h / 2, c[1]], size: [0.16, h, 0.04], yaw: wy })
+        darkBits.push({ center: [c[0], y0 + h / 2, c[1]], size: [SLIT.w, h, 0.04], yaw: wy })
       }
       const sp = at(rowsEnd + 0.6, side * (wi(rowsEnd + 0.6) - 0.3))
       darkBits.push({ center: [sp[0], -D + b + 4.4, sp[1]], size: [0.4, 0.6, 0.35], yaw: wy })
@@ -762,6 +710,10 @@ export function Amphi() {
       {/* Entrance vestibule: the outer glass doors take you back out to the campus, the inner ones open onto the lobby */}
       {L.entrances.map((d, i) => (
         <InteractDoor key={`o${i}`} position={d.pos} yaw={d.yaw} width={ENTRANCE.w} height={ENTRANCE.h} glass double frameColor="#3a3f43" onOpen={() => useTravel.getState().travel(TO_CAMPUS_FROM_AMPHI)} />
+      ))}
+      {/* Teachers' doors by each stage: they lead out onto the campus, by the same door outside */}
+      {AMPHI_DOORS.map((d) => (
+        <InteractDoor key={d.id} position={d.inside.pos} yaw={d.inside.yaw} width={TEACHER_DOOR.w} height={TEACHER_DOOR.h} color="#6e1f22" frameColor="#3a3f43" onOpen={() => useTravel.getState().travel(d.toCampus)} />
       ))}
       {L.innerDoors.map((d, i) => (
         <InteractDoor key={`i${i}`} position={d.pos} yaw={d.yaw} width={ENTRANCE.w} height={ENTRANCE.h} glass double frameColor="#3a3f43" />
