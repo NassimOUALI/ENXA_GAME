@@ -32,7 +32,7 @@ const BURST = 100
 const ABUSE_LIMIT = 300
 
 /** Anyone may send these */
-const PLAYER_TYPES = new Set(['hello', 's', 'hit', 'pvp', 'kill', 'park'])
+const PLAYER_TYPES = new Set(['hello', 's', 'hit', 'pvp', 'kill'])
 /** Only the host may send these */
 const HOST_TYPES = new Set(['e', 'hurt', 'ko', 'alert', 'pvp-score', 'shot'])
 

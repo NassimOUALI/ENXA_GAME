@@ -1,12 +1,14 @@
 import { CuboidCollider, RigidBody } from '@react-three/rapier'
-import { useMemo } from 'react'
+import { useThree } from '@react-three/fiber'
+import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { AdeRoom, type AdeLayout } from './AdeRoom'
-import { MAP_METERS_PER_PIXEL, mapPixelToWorld } from './constants'
+import { CX, CZ, deg, E_LIFT, ENTRANCE, ENTRANCE_OFF, GEOMS, type G, LOBBY_R, PX, ROW, SLIT, STEP, TEACHER_DOOR, type V, VESTIBULE } from './amphiPlan'
 import { InteractDoor } from './InteractDoor'
 import { perforatedTexture, terrazzoTexture, tileTexture, uvsInMeters } from './textures'
-import { TO_CAMPUS_FROM_AMPHI, useTravel } from './travel'
+import { AMPHI_DOORS, TO_CAMPUS_FROM_AMPHI, useTravel } from './travel'
 
 // ---------------------------------------------------------------------------------------------
 // Inside the espace amphi, its own map (campus x/z, hall floor at y = 0), matching the building outside:
@@ -23,68 +25,21 @@ import { TO_CAMPUS_FROM_AMPHI, useTravel } from './travel'
 //   closed door beside it
 // Petal sizes are the ones traced on the map for the outside (Amphitheatre.tsx).
 // ---------------------------------------------------------------------------------------------
-const PX = MAP_METERS_PER_PIXEL
-const [CX, CZ] = mapPixelToWorld(616, 484)
-const deg = (a: number) => (a * Math.PI) / 180
-type V = [number, number] // local x, z (from the centre of the hall)
 
-const INSET = 1.2 // thick structural walls: inside faces this far in from the outline traced outside
 const HUB_H = 9 // hall ceiling under the dome
-const LOBBY = { r: 66 * PX, h: 4.6 }
+const LOBBY = { r: LOBBY_R, h: 4.6 }
 const WING_H = 4.4
-const ROW = { depth: 0.95, rise: 0.17 } // one row of seats
-const LANDING = 2 // m of flat floor inside the student doors, before the first step down
-const STAGE_LEN = 6 // flat floor + platform at the bottom, in front of the board
 const DOOR = { w: 1.8, h: 2.3 } // amphitheatre double doors on the hall (both leaves; they open with E)
 const WC_DOOR = { w: 1, h: 2.2 }
 const ADE_DOOR = { w: 1.8, h: 2.3 } // double
 const SMALL_DOOR = { w: 0.85, h: 2.2 } // closed, beside the ADE door
 const CORRIDOR = { w: 1.8, h: 2.6 } // open doorway onto the north-east corridor
-const ENTRANCE = { w: 2.4, h: 2.6 } // glass double doors, outer (to the campus) and inner (to the lobby)
-const VESTIBULE = { w: 3.2, depth: 2.6 }
 const RING_H = 4.6 // hall ceiling outside the column ring (same as the lobby)
 const DRUM_R = 4.6 // radius of the column ring and the drum it carries
 const COLUMNS = 10
-const STEP = { rise: 0.17, depth: 0.3, count: 6 } // curved steps up to amphi E
-const E_LIFT = STEP.rise * STEP.count // amphi E's doors and whole interior sit this high
 const LAND_R = 6.8 // the landing's curved front edge, from the hall centre
 const polar = (r: number, a: number): V => [Math.cos(a) * r, Math.sin(a) * r]
 
-type Petal = { name: string; angle: number; r0: number; r1: number; w0: number; w1: number; h0: number; h1: number }
-const PETALS: Petal[] = [
-  { name: 'N', angle: -90, r0: 28, r1: 134, w0: 26, w1: 47.5, h0: 7.5, h1: 12 },
-  { name: 'E', angle: -2, r0: 28, r1: 174, w0: 28, w1: 70, h0: 8.5, h1: 14 },
-  { name: 'S', angle: 90, r0: 28, r1: 136, w0: 23, w1: 49, h0: 7.5, h1: 12 },
-]
-
-/** A petal's inside, in metres along its axis (s) and across it (side -1 / +1). */
-function geom(p: Petal) {
-  const a = deg(p.angle)
-  const axis: V = [Math.cos(a), Math.sin(a)]
-  const n: V = [-axis[1], axis[0]]
-  // inside half-width, linear in s: wi(s) = k s + m
-  const k = (p.w1 - p.w0) / (p.r1 - p.r0)
-  const m = (p.w0 - k * p.r0) * PX - INSET
-  const wi = (s: number) => k * s + m
-  const front = p.r0 * PX + 0.3
-  const back = p.r1 * PX - 1
-  const rows0 = front + LANDING
-  const rowCount = Math.max(2, Math.floor((back - STAGE_LEN - rows0) / ROW.depth) + 1)
-  const rowsEnd = rows0 + (rowCount - 1) * ROW.depth // stage floor from here on
-  const D = rowCount * ROW.rise // how far the stage floor is below the hall
-  const at = (s: number, lateral: number): V => [axis[0] * s + n[0] * lateral, axis[1] * s + n[1] * lateral]
-  const P = (s: number, side: number) => at(s, side * wi(s))
-  const ceil = (s: number) => p.h0 + ((p.h1 - p.h0) * (s - front)) / (back - front)
-  /** s where the inside wall on this side meets a circle of radius R around the hall centre */
-  const hitCircle = (R: number) => {
-    const A = 1 + k * k
-    const B = 2 * k * m
-    const C = m * m - R * R
-    return (-B + Math.sqrt(B * B - 4 * A * C)) / (2 * A)
-  }
-  return { p, axis, n, wi, front, back, rows0, rowCount, rowsEnd, D, at, P, ceil, hitCircle, yaw: Math.atan2(-axis[1], axis[0]) }
-}
-type G = ReturnType<typeof geom>
 
 const WINGS = [
   { a: 'N', as: 1, b: 'E', bs: -1, r: 100 * PX }, // north-east
@@ -186,7 +141,7 @@ function doorSpot(a: V, b: V, dist: number): DoorSpot {
 
 // ---- the whole interior, in one pass ------------------------------------------------------------
 function buildLayout() {
-  const G = Object.fromEntries(PETALS.map((p) => [p.name, geom(p)])) as Record<string, G>
+  const G = Object.fromEntries(GEOMS.map((g) => [g.p.name, g])) as Record<string, G>
   const walls: Wall[] = []
   const glassWalls: Wall[] = []
   const ceilings: THREE.BufferGeometry[] = []
@@ -215,7 +170,7 @@ function buildLayout() {
 
   for (const g of Object.values(G)) {
     const { front, back, rows0, rowCount, rowsEnd, D, P, at, ceil, wi, yaw, axis } = g
-    const b = g.p.name === 'E' ? E_LIFT : 0 // E's whole interior sits up on the landing
+    const b = g.lift // E's whole interior sits up on the landing
     const face = Math.atan2(-axis[0], -axis[1]) // looking back at the rows from the stage
     // Hall wall: student doors onto the top landing (E: two doors 40 cm apart)
     const fl = P(front, -1)
@@ -265,19 +220,15 @@ function buildLayout() {
       const e = P(back, side)
       const wy = yawOf(a, e)
       const distAt = (s: number) => len(a, P(s, side))
-      const sT = rowsEnd + 1.4
-      const ops: Opening[] = [{ dist: distAt(sT), width: 1.2, bottom: -D + b, top: -D + b + 2.3 }]
-      const t0 = P(sT - 0.6, side)
-      const t1 = P(sT + 0.6, side)
-      const tc = lerpV(t0, t1, 0.5)
-      doorLeaves.push({ center: [tc[0], -D + b + 1.15, tc[1]], size: [1.2, 2.3, 0.08], yaw: wy })
+      const sT = g.teacherS
+      const ops: Opening[] = [{ dist: distAt(sT), width: TEACHER_DOOR.w + 0.12, bottom: -D + b, top: -D + b + TEACHER_DOOR.h + 0.06 }]
       walls.push(...withOpenings(a, e, -D + b, ceil(front) + D, ceil(back) + D, ops))
       const floorAt = (s: number) => Math.max(-D, -Math.max(0, Math.round((s - rows0) / ROW.depth)) * ROW.rise)
-      for (let s = rows0 + 2; s < rowsEnd - 1; s += 4) {
+      for (const s of g.slits) {
         const c = at(s, side * (wi(s) - 0.03))
         const y0 = floorAt(s) + b + 1.3
         const h = Math.min(3.6, ceil(s) + b - 0.6 - y0)
-        darkBits.push({ center: [c[0], y0 + h / 2, c[1]], size: [0.16, h, 0.04], yaw: wy })
+        darkBits.push({ center: [c[0], y0 + h / 2, c[1]], size: [SLIT.w, h, 0.04], yaw: wy })
       }
       const sp = at(rowsEnd + 0.6, side * (wi(rowsEnd + 0.6) - 0.3))
       darkBits.push({ center: [sp[0], -D + b + 4.4, sp[1]], size: [0.4, 0.6, 0.35], yaw: wy })
@@ -446,11 +397,12 @@ function buildLayout() {
   const O2 = lobbyS[0]
   const I1: V = [O1[0] + VESTIBULE.depth, O1[1]]
   const I2: V = [O2[0] + VESTIBULE.depth, O2[1]]
-  const vOpen = [{ dist: VESTIBULE.w / 2, width: ENTRANCE.w + 0.12, bottom: 0, top: ENTRANCE.h + 0.06 }]
+  const vDoors = [VESTIBULE.w / 2 - ENTRANCE_OFF, VESTIBULE.w / 2 + ENTRANCE_OFF]
+  const vOpen = vDoors.map((dist) => ({ dist, width: ENTRANCE.w + 0.12, bottom: 0, top: ENTRANCE.h + 0.06 }))
   glassWalls.push(...withOpenings(O1, O2, 0, LOBBY.h, LOBBY.h, vOpen), ...withOpenings(I1, I2, 0, LOBBY.h, LOBBY.h, vOpen))
   glassWalls.push({ a: O1, b: I1, y0: 0, ha: LOBBY.h, hb: LOBBY.h }, { a: O2, b: I2, y0: 0, ha: LOBBY.h, hb: LOBBY.h })
-  const entrance = doorSpot(O1, O2, VESTIBULE.w / 2)
-  const innerDoor = doorSpot(I1, I2, VESTIBULE.w / 2)
+  const entrances = vDoors.map((d) => doorSpot(O1, O2, d))
+  const innerDoors = vDoors.map((d) => doorSpot(I1, I2, d))
   ceilings.push(flat([Nw, ...lobbyN, ...lobbyS, Sw], LOBBY.h))
 
   // Wings: between two amphitheatre walls and the curved outer wall
@@ -477,6 +429,11 @@ function buildLayout() {
   const wcIn: V = [wcAt[0] * (1 - 0.06 / len([0, 0], wcAt)), wcAt[1] * (1 - 0.06 / len([0, 0], wcAt))]
   doorLeaves.push({ center: [wcIn[0], WC_DOOR.h / 2, wcIn[1]], size: [WC_DOOR.w, WC_DOOR.h, 0.08], yaw: yawOf(ne[wi0], ne[wi0 + 1]) })
   wcSign.pos = toWorld([wcAt[0] * (1 - 0.12 / len([0, 0], wcAt)), wcAt[1] * (1 - 0.12 / len([0, 0], wcAt))], 0)
+
+  // Black skirting boards along the walls that stand on a floor
+  const skirting: Box[] = walls
+    .filter((w) => w.y0 < 1.1 && Math.min(w.ha, w.hb) > 1.8 && len(w.a, w.b) > 0.05)
+    .map((w) => ({ center: [(w.a[0] + w.b[0]) / 2, w.y0 + 0.06, (w.a[1] + w.b[1]) / 2], size: [len(w.a, w.b), 0.12, 0.04], yaw: yawOf(w.a, w.b) }))
 
   // Hall-level floor: everything inside the building except the sunken amphitheatres
   const holes = [N, E, S].map((g) => [g.P(g.front, -1), g.P(g.back, -1), g.P(g.back, 1), g.P(g.front, 1)])
@@ -512,6 +469,7 @@ function buildLayout() {
     lowTable: { pos: toWorld(center, 0), yaw: mid },
     lights: [toWorld([Math.cos(mid) * 13, Math.sin(mid) * 13], WING_H - 0.03), toWorld([Math.cos(mid) * 21, Math.sin(mid) * 21], WING_H - 0.03)],
   }
+  blockers.push({ center: [0, 0.4, 0], size: [0.9, 0.8, 0.9], yaw: 0 }) // the palm's pot
   lamps.push([0, HUB_H - 2, 0], [-LOBBY.r * 0.6, LOBBY.h - 1, 0], [Math.cos(mid) * 17, WING_H - 1, Math.sin(mid) * 17])
 
   return {
@@ -544,8 +502,9 @@ function buildLayout() {
     adeDoor,
     hallDoors,
     wcSign,
-    entrance,
-    innerDoor,
+    entrances,
+    innerDoors,
+    skirting,
     lightStrips,
     lamps: lamps.map(([x, y, z]) => [x + CX, y, z + CZ] as [number, number, number]),
     deepest: Math.max(N.D, E.D, S.D),
@@ -582,11 +541,12 @@ export function Amphi() {
       dark: new THREE.MeshStandardMaterial({ color: '#16171a', roughness: 0.7 }),
       projector: new THREE.MeshStandardMaterial({ color: '#d9dcdf', roughness: 0.5 }),
       rail: new THREE.MeshStandardMaterial({ color: '#9aa0a6', metalness: 0.7, roughness: 0.35 }),
-      hallStep: new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.6 }),
+      hallStep: new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.35 }),
+      skirting: new THREE.MeshStandardMaterial({ color: '#1b1c1e', roughness: 0.5 }),
       // frosted: daylight comes through, the empty outside doesn't show
       glass: new THREE.MeshStandardMaterial({ color: '#e4eef2', roughness: 0.35, emissive: '#eef6fa', emissiveIntensity: 0.55, side: THREE.DoubleSide }),
       strip: new THREE.MeshBasicMaterial({ color: '#fffdf4' }),
-      floor: new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.6, side: THREE.DoubleSide }),
+      floor: new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.3, side: THREE.DoubleSide }), // polished terrazzo
       tier: new THREE.MeshStandardMaterial({ map: wood, roughness: 0.75 }),
       step: new THREE.MeshStandardMaterial({ color: '#b9b2a6', roughness: 0.8 }),
       solid: new THREE.MeshStandardMaterial({ color: '#d7d1c6', roughness: 0.8 }),
@@ -610,6 +570,7 @@ export function Amphi() {
       dark: merge(L.darkBits.map(box)),
       projectors: merge(L.projectors.map(box)),
       rails: merge(L.rails.map(box)),
+      skirting: merge(L.skirting.map(box)),
       hallSteps: withUvs(merge(L.hallSteps)),
       ramps: merge(L.ramps),
       roundLights: merge(L.roundLights.map((p) => new THREE.CircleGeometry(0.28, 20).rotateX(Math.PI / 2).translate(p[0] - CX, p[1], p[2] - CZ).toNonIndexed())),
@@ -624,6 +585,23 @@ export function Amphi() {
     }
   }, [])
   const { L, mats } = scene
+
+  // Soft reflections (polished floor, steel, glass) from a room map generated here: nothing to download
+  const gl = useThree((st) => st.gl)
+  const root = useThree((st) => st.scene)
+  useEffect(() => {
+    const pmrem = new THREE.PMREMGenerator(gl)
+    const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
+    const before = { env: root.environment, k: root.environmentIntensity }
+    root.environment = env
+    root.environmentIntensity = 0.35
+    return () => {
+      root.environment = before.env
+      root.environmentIntensity = before.k
+      env.dispose()
+      pmrem.dispose()
+    }
+  }, [gl, root])
 
   const seatGeo = useMemo(() => {
     const cushion = new THREE.BoxGeometry(0.48, 0.08, 0.44).translate(0, 0.44, 0)
@@ -648,8 +626,8 @@ export function Amphi() {
       <color attach="background" args={['#dfe8ef']} />
       {/* No shadows: soft sky light, two directional lights so walls facing different ways get
           different shades, and a few warm room lights under the ceiling strips */}
-      <ambientLight intensity={0.35} />
-      <hemisphereLight args={['#fffaf0', '#b8ad9c', 1.05]} />
+      <ambientLight intensity={0.2} />
+      <hemisphereLight args={['#fffaf0', '#a89c8a', 0.9]} />
       <directionalLight position={[CX + 30, 60, CZ + 20]} intensity={0.9} />
       <directionalLight position={[CX - 40, 25, CZ - 30]} intensity={0.4} color="#e8eefc" />
       {L.lamps.map((p, i) => (
@@ -671,12 +649,24 @@ export function Amphi() {
       {scene.dark && <mesh geometry={scene.dark} material={mats.dark} />}
       {scene.projectors && <mesh geometry={scene.projectors} material={mats.projector} />}
       {scene.rails && <mesh geometry={scene.rails} material={mats.rail} />}
+      {scene.skirting && <mesh geometry={scene.skirting} material={mats.skirting} />}
+      <LightPools spots={L.roundLights} />
+      <Palm />
       {scene.hallSteps && <mesh geometry={scene.hallSteps} material={mats.hallStep} />}
       {scene.roundLights && <mesh geometry={scene.roundLights} material={mats.strip} />}
       {L.columns.map((c, i) => (
-        <mesh key={i} position={[c[0], RING_H / 2, c[2]]} material={mats.column}>
-          <cylinderGeometry args={[0.28, 0.28, RING_H, 20]} />
-        </mesh>
+        <group key={i} position={[c[0], 0, c[2]]}>
+          <mesh position-y={RING_H / 2} material={mats.column}>
+            <cylinderGeometry args={[0.28, 0.28, RING_H, 20]} />
+          </mesh>
+          {/* base and top ring */}
+          <mesh position-y={0.07} material={mats.column}>
+            <cylinderGeometry args={[0.38, 0.4, 0.14, 20]} />
+          </mesh>
+          <mesh position-y={RING_H - 0.09} material={mats.column}>
+            <cylinderGeometry args={[0.38, 0.3, 0.18, 20]} />
+          </mesh>
+        </group>
       ))}
       <HallInlays />
       {L.plates.map((p, i) => (
@@ -718,8 +708,16 @@ export function Amphi() {
       ))}
       <WcSign spot={L.wcSign} />
       {/* Entrance vestibule: the outer glass doors take you back out to the campus, the inner ones open onto the lobby */}
-      <InteractDoor position={L.entrance.pos} yaw={L.entrance.yaw} width={ENTRANCE.w} height={ENTRANCE.h} glass double frameColor="#3a3f43" onOpen={() => useTravel.getState().travel(TO_CAMPUS_FROM_AMPHI)} />
-      <InteractDoor position={L.innerDoor.pos} yaw={L.innerDoor.yaw} width={ENTRANCE.w} height={ENTRANCE.h} glass double frameColor="#3a3f43" />
+      {L.entrances.map((d, i) => (
+        <InteractDoor key={`o${i}`} position={d.pos} yaw={d.yaw} width={ENTRANCE.w} height={ENTRANCE.h} glass double frameColor="#3a3f43" onOpen={() => useTravel.getState().travel(TO_CAMPUS_FROM_AMPHI)} />
+      ))}
+      {/* Teachers' doors by each stage: they lead out onto the campus, by the same door outside */}
+      {AMPHI_DOORS.map((d) => (
+        <InteractDoor key={d.id} position={d.inside.pos} yaw={d.inside.yaw} width={TEACHER_DOOR.w} height={TEACHER_DOOR.h} color="#6e1f22" frameColor="#3a3f43" onOpen={() => useTravel.getState().travel(d.toCampus)} />
+      ))}
+      {L.innerDoors.map((d, i) => (
+        <InteractDoor key={`i${i}`} position={d.pos} yaw={d.yaw} width={ENTRANCE.w} height={ENTRANCE.h} glass double frameColor="#3a3f43" />
+      ))}
 
       <RigidBody type="fixed" colliders={false}>
         {/* safety net under the deepest stage */}
@@ -917,6 +915,62 @@ function Chair({ pos, rot }: { pos: [number, number, number]; rot: number }) {
         <cylinderGeometry args={[0.28, 0.28, 0.04, 12]} />
         <meshStandardMaterial color="#b8bcc0" metalness={0.8} roughness={0.3} />
       </mesh>
+    </group>
+  )
+}
+
+/** Soft pools of light on the floor under the round ceiling lights (additive, no real lights: cheap) */
+function LightPools({ spots }: { spots: [number, number, number][] }) {
+  const { geo, tex } = useMemo(() => {
+    const c = document.createElement('canvas')
+    c.width = c.height = 128
+    const g = c.getContext('2d')!
+    const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64)
+    grad.addColorStop(0, 'rgba(255,240,210,0.28)')
+    grad.addColorStop(0.5, 'rgba(255,240,210,0.1)')
+    grad.addColorStop(1, 'rgba(255,240,210,0)')
+    g.fillStyle = grad
+    g.fillRect(0, 0, 128, 128)
+    const tex = new THREE.CanvasTexture(c)
+    const parts = [
+      ...spots.map(([x, , z]) => new THREE.PlaneGeometry(3.4, 3.4).rotateX(-Math.PI / 2).translate(x, 0.006, z)),
+      new THREE.PlaneGeometry(9, 9).rotateX(-Math.PI / 2).translate(CX, 0.005, CZ), // daylight from the drum
+    ]
+    return { geo: mergeGeometries(parts)!, tex }
+  }, [spots])
+  return (
+    <mesh geometry={geo} renderOrder={1}>
+      <meshBasicMaterial map={tex} transparent blending={THREE.AdditiveBlending} depthWrite={false} />
+    </mesh>
+  )
+}
+
+/** Potted palm in the middle of the hall */
+function Palm() {
+  const leaves = useMemo(() => Array.from({ length: 9 }, (_, i) => ({ a: (i / 9) * Math.PI * 2, tilt: 0.55 + (i % 3) * 0.18 })), [])
+  const green = <meshStandardMaterial color="#3f7a3a" roughness={0.7} side={THREE.DoubleSide} />
+  return (
+    <group position={[CX, 0, CZ]}>
+      <mesh position-y={0.4}>
+        <cylinderGeometry args={[0.45, 0.35, 0.8, 24]} />
+        <meshStandardMaterial color="#f1eee8" roughness={0.4} />
+      </mesh>
+      <mesh position-y={0.79}>
+        <cylinderGeometry args={[0.42, 0.42, 0.02, 24]} />
+        <meshStandardMaterial color="#4a3826" roughness={1} />
+      </mesh>
+      <mesh position-y={1.5}>
+        <cylinderGeometry args={[0.07, 0.1, 1.5, 10]} />
+        <meshStandardMaterial color="#7a5a3a" roughness={0.9} />
+      </mesh>
+      {leaves.map((l, i) => (
+        <group key={i} position-y={2.2} rotation-y={l.a}>
+          <mesh position={[0.55, -0.12, 0]} rotation-z={-l.tilt}>
+            <boxGeometry args={[1.2, 0.02, 0.28]} />
+            {green}
+          </mesh>
+        </group>
+      ))}
     </group>
   )
 }

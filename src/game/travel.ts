@@ -1,3 +1,4 @@
+import { AMPHI_SIDE_DOORS } from './amphiPlan'
 import { create } from 'zustand'
 import { fToPx } from './buildingPlans'
 import { CURB_HEIGHT, mapPixelToWorld } from './constants'
@@ -82,6 +83,12 @@ const [amphiX, amphiZ] = mapPixelToWorld(616, 484)
 export const CAMPUS_AMPHI_MARKER: [number, number, number] = [amphiX - 19, CURB_HEIGHT + 0.75, amphiZ]
 export const TO_AMPHI: Destination = { map: 'amphi', title: 'Espace amphi', position: [amphiX - 13, 1, amphiZ], yaw: -Math.PI / 2 }
 export const TO_CAMPUS_FROM_AMPHI: Destination = { map: 'campus', title: 'Campus ENSA', position: [amphiX - 23, CURB_HEIGHT + 1, amphiZ], yaw: Math.PI / 2 }
+/** The teachers' doors by each amphitheatre's stage, usable from both sides (see amphiPlan.ts) */
+export const AMPHI_DOORS = AMPHI_SIDE_DOORS.map((d) => ({
+  ...d,
+  toAmphi: { map: 'amphi', title: d.title, ...d.arriveIn } as Destination,
+  toCampus: { map: 'campus', title: 'Campus ENSA', ...d.arriveOut } as Destination,
+}))
 
 // Doors of H, F and K: a marker outside each, a marker inside by the same door, and where you
 // arrive on each side (clear of the other marker). Inside, floor R is at y = 0 with campus x/z.
@@ -104,6 +111,14 @@ export const BUILDING_DOORS: BuildingDoor[] = [
   buildingDoor('F', 'Bâtiment F', fToPx(116, 0), CURB_HEIGHT, fToPx(128, 1.5), (-3 * Math.PI) / 4, fToPx(102, 0), fToPx(88, 0), Math.PI / 4),
   buildingDoor('K-south', 'Bâtiment K', [540.5, 227], CURB_HEIGHT, [540.5, 237], Math.PI, [540.5, 214], [553, 212], Math.PI / 2),
 ]
+
+// Dev only: ?at=amphi | library | H | F | K starts the game inside that building (for checking models)
+if (import.meta.env.DEV) {
+  const at = new URLSearchParams(location.search).get('at')?.toLowerCase()
+  const door = (id: string) => BUILDING_DOORS.find((d) => d.id === id)?.toBuilding
+  const start = at === 'amphi' ? TO_AMPHI : at === 'library' ? TO_LIBRARY : at === 'h' ? door('H-west') : at === 'f' ? door('F') : at === 'k' ? door('K-south') : undefined
+  if (start) useTravel.setState({ map: start.map, title: start.title, arrival: { ...start, id: 1 } })
+}
 
 // Dev only: inspect travel state from the browser console (window.__travel.getState())
 if (import.meta.env.DEV) (window as unknown as { __travel: typeof useTravel }).__travel = useTravel

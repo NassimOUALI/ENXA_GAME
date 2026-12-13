@@ -1,8 +1,12 @@
 import { RigidBody } from '@react-three/rapier'
 import { useMemo } from 'react'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import * as THREE from 'three'
 import { CURB_HEIGHT, MAP_METERS_PER_PIXEL, mapPixelToWorld } from './constants'
+import { ENTRANCE, ENTRANCE_OFF, GEOMS, LOBBY_R, PETALS, SLIT, TEACHER_DOOR } from './amphiPlan'
+import { InteractDoor } from './InteractDoor'
 import { facadeTexture, panelWallTexture, sideUVsByHeight } from './textures'
+import { AMPHI_DOORS, TO_AMPHI, useTravel } from './travel'
 
 // ---------------------------------------------------------------------------------------------
 // Amphitheatre building, traced on ENSA_MAP.png around a round central hall (pixel 616,484):
@@ -19,13 +23,7 @@ const HUB_RADIUS = 29 * PX
 const PODIUM = 0.75 // entrance terrace height (5 steps of 15 cm)
 const STEP_DEPTH = 0.45
 
-type Petal = { angle: number; r0: number; r1: number; w0: number; w1: number; h0: number; h1: number }
-// r = distance from the centre, w = half-width, h = roof height at each end (seats rise outward)
-const PETALS: Petal[] = [
-  { angle: -90, r0: 28, r1: 134, w0: 26, w1: 47.5, h0: 7.5, h1: 12 },
-  { angle: -2, r0: 28, r1: 174, w0: 28, w1: 70, h0: 8.5, h1: 14 },
-  { angle: 90, r0: 28, r1: 136, w0: 23, w1: 49, h0: 7.5, h1: 12 },
-]
+type Petal = (typeof PETALS)[number] // the three amphitheatres: sizes shared with the inside (amphiPlan.ts)
 
 type Wing = { a0: number; a1: number; r1: number; height: number; glass?: boolean }
 const WINGS: Wing[] = [
@@ -86,6 +84,7 @@ function useParts() {
       column: std(COLORS.column, { roughness: 0.6 }),
       step: std(COLORS.step),
       dome: std(COLORS.dome, { metalness: 0.5, roughness: 0.2 }),
+      darkGlass: std('#26303a', { metalness: 0.4, roughness: 0.15, emissive: '#0d1520', emissiveIntensity: 0.4 }),
       glass: new THREE.MeshStandardMaterial({ map: facadeTexture('glass', 3, 4.6), roughness: 0.3 }),
       wing: new THREE.MeshStandardMaterial({ map: facadeTexture('louvers', 3, 4.2), roughness: 0.85 }),
     }
@@ -128,6 +127,8 @@ function useParts() {
       innerBeam,
       slats,
       columns,
+      slits: slitWindows(),
+      drumBand: new THREE.CylinderGeometry(HUB_RADIUS + 0.04, HUB_RADIUS + 0.04, 1.7, 48, 1, true),
     }
   }, [])
 }
@@ -136,7 +137,19 @@ export function Amphitheatre() {
   const p = useParts()
   const { m } = p
   return (
+    <>
+    {/* Doors that work, matching the inside: the two glass entrance doors (into the vestibule), and
+        the teachers' doors by each stage */}
+    {[-1, 1].map((k) => (
+      <InteractDoor key={k} position={[CENTER[0] - LOBBY_R - 0.05, CURB_HEIGHT + PODIUM, CENTER[1] + k * ENTRANCE_OFF]} yaw={-Math.PI / 2} width={ENTRANCE.w} height={ENTRANCE.h} glass double frameColor="#3a3f43" onOpen={() => useTravel.getState().travel(TO_AMPHI)} />
+    ))}
+    {AMPHI_DOORS.map((d) => (
+      <InteractDoor key={d.id} position={d.outside.pos} yaw={d.outside.yaw} width={TEACHER_DOOR.w} height={TEACHER_DOOR.h} color="#6e1f22" frameColor="#3a3f43" onOpen={() => useTravel.getState().travel(d.toAmphi)} />
+    ))}
     <group position={[CENTER[0], CURB_HEIGHT, CENTER[1]]}>
+      {/* Tall narrow windows along the amphitheatres (the dark slits inside) and the band of windows round the drum */}
+      <mesh geometry={p.slits} material={m.darkGlass} />
+      <mesh geometry={p.drumBand} position-y={6.3 + 0.85} material={m.darkGlass} />
       <RigidBody type="fixed" colliders="trimesh">
         {p.petals.map((pt, i) => (
           <mesh key={`p${i}`} geometry={pt.body} material={[m.white, m.panels]} castShadow receiveShadow />
@@ -183,5 +196,21 @@ export function Amphitheatre() {
         ))}
       </RigidBody>
     </group>
+    </>
   )
+}
+
+/** Window slits on the outside of the amphitheatres' side walls, where the slits are inside */
+function slitWindows() {
+  const parts: THREE.BufferGeometry[] = []
+  for (const g of GEOMS) {
+    for (const side of [-1, 1]) {
+      const out = [g.n[0] * side, g.n[1] * side]
+      for (const s of g.slits) {
+        const [x, z] = g.at(s, side * (g.wo(s) + 0.03))
+        parts.push(new THREE.PlaneGeometry(SLIT.w, 3.6).rotateY(Math.atan2(out[0], out[1])).translate(x, 1 + 1.8, z))
+      }
+    }
+  }
+  return mergeGeometries(parts)!
 }

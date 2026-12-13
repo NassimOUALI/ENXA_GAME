@@ -3,7 +3,6 @@ import { useFrame } from '@react-three/fiber'
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { playerPosition } from './Player'
-import { ride } from './riding'
 import { useUi } from './ui'
 import '../ui/panels.css'
 
@@ -38,7 +37,7 @@ export function Interact({ position, label, onUse, reach = 1.8, height = 2, disa
   useFrame(() => {
     _p.set(...position)
     const d = _p.distanceTo(playerPosition)
-    const isNear = !disabled && !ride.v && d < reach + 0.9 && Math.abs(playerPosition.y - position[1] - 0.9) < 1.6
+    const isNear = !disabled && d < reach + 0.9 && Math.abs(playerPosition.y - position[1] - 0.9) < 1.6
     if (isNear !== nearRef.current) {
       nearRef.current = isNear
       setNear(isNear)
