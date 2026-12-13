@@ -730,39 +730,6 @@
   animation: pop-in 0.25s cubic-bezier(0.2, 0.9, 0.3, 1.2);
 }
 
-/* Riding a vehicle: speed at the bottom centre */
-.ride-badge {
-  position: fixed;
-  left: 50%;
-  bottom: 20px;
-  transform: translateX(-50%);
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  padding: 8px 18px;
-  border-radius: 999px;
-  pointer-events: none;
-}
-.ride-speed {
-  font-size: 26px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-  min-width: 2ch;
-  text-align: right;
-}
-.ride-unit {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--label-2);
-}
-.ride-name {
-  margin-left: 8px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--label-2);
-}
-
 /* Boss health, top centre */
 .boss-bars {
   position: fixed;

@@ -6,7 +6,6 @@ import { Character } from './character/Character'
 import { REMOTE_LOOKS, type CharacterAction, type CharacterId } from './character/characters'
 import { weaponModel } from './character/weapons'
 import { targets, type Target } from './combat'
-import { vehicleById } from './fleet'
 import { hitStop, popup, sfx, shake } from './fx'
 import { isPvp, remotes, send, useNet } from './net'
 import { pvpDamage, shielded } from './pvp'
@@ -29,7 +28,6 @@ export function RemotePlayers() {
 
 function RemotePlayer({ id, name, look }: { id: string; name: string; look: CharacterId }) {
   const group = useRef<THREE.Group>(null)
-  const walker = useRef<THREE.Group>(null)
   const action = useRef<CharacterAction>('idle')
   const actionId = useRef(0)
   const weapon = useRef<string | null>(null)
@@ -91,8 +89,6 @@ function RemotePlayer({ id, name, look }: { id: string; name: string; look: Char
     target.position.set(p.x, p.y, p.z)
     // Blinks while protected after a respawn
     if (r.shielded) g.visible = Math.floor(performance.now() / 120) % 2 === 0
-    // On a vehicle, the vehicle draws them on its seat
-    if (walker.current) walker.current.visible = !(r.vehicle && r.map === 'campus' && vehicleById.has(r.vehicle))
     action.current = r.action
     actionId.current = r.actionId
     if (weapon.current !== r.weapon) {
@@ -113,9 +109,7 @@ function RemotePlayer({ id, name, look }: { id: string; name: string; look: Char
 
   return (
     <group ref={group} visible={false}>
-      <group ref={walker}>
-        <Character id={look} action={action} actionId={actionId} held={heldHolder} flashAt={flashAt} />
-      </group>
+      <Character id={look} action={action} actionId={actionId} held={heldHolder} flashAt={flashAt} />
       <Html position={[0, 2.15, 0]} center zIndexRange={[4, 0]}>
         <div className="name-tag">{name}</div>
       </Html>
