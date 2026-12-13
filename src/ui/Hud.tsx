@@ -5,7 +5,7 @@ import { STATUS_LABELS, useItems } from '../game/items'
 import { ENERGY, STRESS, usePlayer } from '../game/stats'
 import { IS_TOUCH } from '../game/touch'
 import { useUi } from '../game/ui'
-import { useWaves } from '../game/Waves'
+import { startWave, useWaves } from '../game/Waves'
 import { useNet } from '../game/net'
 import { nameOf, usePvp, WIN_KILLS } from '../game/pvp'
 import { liveBosses, type BossInfo } from '../game/projectiles'
@@ -179,21 +179,22 @@ function BossBars() {
   )
 }
 
-/** Wave number and enemies left (or the countdown to the next wave), top right */
+/** Wave number and enemies left, or the button that starts the next wave, top right */
 function WaveBadge() {
-  const { wave, phase, nextAt, left } = useWaves()
-  const [, tick] = useState(0)
-  useEffect(() => {
-    if (phase !== 'waiting') return
-    const id = setInterval(() => tick((n) => n + 1), 250)
-    return () => clearInterval(id)
-  }, [phase])
-  if (!nextAt && phase === 'waiting') return null
-  const secs = Math.max(0, Math.ceil(nextAt - performance.now() / 1000))
+  const { wave, phase, left } = useWaves()
+  const canStart = useNet((s) => s.status !== 'online' || s.id === s.host)
   return (
     <div className="glass wave-badge">
       <div className="wave-title">Vague {wave}</div>
-      <div className="wave-sub">{phase === 'fighting' ? `${left} ennemi${left > 1 ? 's' : ''} restant${left > 1 ? 's' : ''}` : `commence dans ${secs} s`}</div>
+      {phase === 'fighting' ? (
+        <div className="wave-sub">{`${left} ennemi${left > 1 ? 's' : ''} restant${left > 1 ? 's' : ''}`}</div>
+      ) : canStart ? (
+        <button className="wave-start" onClick={startWave}>
+          Lancer <kbd>Entrée</kbd>
+        </button>
+      ) : (
+        <div className="wave-sub">en attente de l'hôte</div>
+      )}
     </div>
   )
 }

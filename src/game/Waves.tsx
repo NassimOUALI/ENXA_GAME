@@ -2,6 +2,8 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { useEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
+import { AMPHI_SPAWNS } from './amphiPlan'
+import { fToPx } from './buildingPlans'
 import { CURB_HEIGHT, mapPixelToWorld, SPAWN_POINTS } from './constants'
 import { BOSSES, Enemy, enemyScale, ENEMY_TYPES, waveBuff, type EnemyKind, type EnemyType } from './Enemy'
 import { sfx } from './fx'
@@ -11,14 +13,14 @@ import { GhostEnemy, ghosts } from './GhostEnemy'
 import { useMenu } from './menu'
 import { Projectiles } from './projectiles'
 import { action, fromHost, num, onNet, online, send, useNet } from './net'
+import { type MapId, useTravel } from './travel'
 
 // ---------------------------------------------------------------------------------------------
 // Fighting in waves: a wave of Graded comes at the student from round the courtyard; when the
-// last one is down, a DH bonus and a short break, then the next, bigger and tougher wave.
+// last one is down, a DH bonus, and the next, bigger and tougher wave starts when the student
+// says so (the button on the wave badge, or Entrée). The waves follow the student everywhere:
+// go into a building and the enemies still standing come in after you.
 // ---------------------------------------------------------------------------------------------
-
-const FIRST_DELAY = 8 // s after arriving on campus
-const BREAK = 10 // s between waves
 const MIN_SPAWN_DISTANCE = 12 // m: enemies never appear right next to the student
 const MAX_ALIVE = 9 // at most this many on the field at once; the rest join as others fall
 
@@ -65,19 +67,48 @@ export const useWaves = create<WaveState>(() => ({ wave: 1, phase: 'waiting', ne
 type Spawned = { key: number; kind: EnemyKind; spawn: [number, number, number] }
 let spawnKey = 0
 
-function pickSpawn(kind: EnemyKind): [number, number, number] {
-  const far = SPAWN_POINTS.map((px) => mapPixelToWorld(...px)).filter(([x, z]) => Math.hypot(x - playerPosition.x, z - playerPosition.z) > MIN_SPAWN_DISTANCE)
-  // the nearer half of the far-enough points, so they arrive quickly
-  far.sort((a, b) => Math.hypot(a[0] - playerPosition.x, a[1] - playerPosition.z) - Math.hypot(b[0] - playerPosition.x, b[1] - playerPosition.z))
-  // a teacher comes in at the nearest point far enough away, so the fight starts soon and in view
-  const pool = (ENEMY_TYPES[kind] as EnemyType).boss ? far.filter(([x, z]) => Math.hypot(x - playerPosition.x, z - playerPosition.z) > 18).slice(0, 1) : []
-  if (!pool.length) pool.push(...far.slice(0, Math.max(3, Math.ceil(far.length / 2))))
-  const [x, z] = pool[Math.floor(Math.random() * pool.length)] ?? mapPixelToWorld(...SPAWN_POINTS[0])
-  return [x + (Math.random() - 0.5) * 3, CURB_HEIGHT + 1.1 * enemyScale(kind), z + (Math.random() - 0.5) * 3]
+/** Open floor where enemies can come in, on each map: x, floor height, z */
+const px = (p: [number, number], y: number): [number, number, number] => {
+  const [x, z] = mapPixelToWorld(p[0], p[1])
+  return [x, y, z]
+}
+const SPAWNS: Record<MapId, [number, number, number][]> = {
+  campus: SPAWN_POINTS.map((p) => px(p, CURB_HEIGHT)),
+  // the library's room is 30 x 20 m round its centre: the open ends and the aisles along the long walls
+  library: [[-14, 0, 0], [-14, 0, -9], [-14, 0, 9], [-2, 0, -9.2], [-2, 0, 9.2], [8, 0, -9], [8, 0, 9]],
+  amphi: AMPHI_SPAWNS,
+  // ground floors of H (atrium), F (atrium corners, clear of the stairs) and K (the hall)
+  buildings: [px([190, 410], 0), px([255, 440], 0), px(fToPx(14, 24), 0), px(fToPx(-14, -24), 0), px([410, 165], 0), px([490, 240], 0)],
 }
 
+function pickSpawn(kind: EnemyKind): [number, number, number] {
+  const points = SPAWNS[useTravel.getState().map]
+  const dist = (p: [number, number, number]) => Math.hypot(p[0] - playerPosition.x, p[2] - playerPosition.z)
+  let far = points.filter((p) => dist(p) > MIN_SPAWN_DISTANCE)
+  // small rooms: if nothing is far enough, the farthest point there is
+  if (!far.length) far = [...points].sort((a, b) => dist(b) - dist(a)).slice(0, 1)
+  // the nearer half of the far-enough points, so they arrive quickly
+  far.sort((a, b) => dist(a) - dist(b))
+  // a teacher comes in at the nearest point far enough away, so the fight starts soon and in view
+  const pool = (ENEMY_TYPES[kind] as EnemyType).boss ? far.filter((p) => dist(p) > 18).slice(0, 1) : []
+  if (!pool.length) pool.push(...far.slice(0, Math.max(3, Math.ceil(far.length / 2))))
+  const [x, y, z] = pool[Math.floor(Math.random() * pool.length)] ?? points[0]
+  return [x + (Math.random() - 0.5) * 3, y + 1.1 * enemyScale(kind), z + (Math.random() - 0.5) * 3]
+}
+
+/** Start the next wave now (host or solo; nothing happens during a wave or on a client) */
+export function startWave() {
+  const w = useWaves.getState()
+  if (w.phase !== 'waiting' || useMenu.getState().open) return
+  const net = useNet.getState()
+  if (net.status === 'online' && net.id !== net.host) return
+  useWaves.setState({ nextAt: performance.now() / 1000 })
+}
+/** Maps in the order the co-op wave message carries them */
+const MAP_IDS: MapId[] = ['campus', 'library', 'buildings', 'amphi']
+
 /**
- * Runs the waves on the campus. Leaving the campus and coming back starts again at wave 1.
+ * Runs the waves, on whatever map the student is on (mounted once, above the maps).
  * Co-op: only the host runs them (none in PvP rooms); the others see the host's enemies as ghosts (GhostEnemy).
  */
 export function Waves() {
@@ -97,8 +128,15 @@ function HostWaves() {
     // A new host taking over keeps the wave number; the wave starts again shortly
     const w = useWaves.getState()
     const takeover = online() && w.wave > 1
-    useWaves.setState({ wave: takeover ? w.wave : 1, phase: 'waiting', nextAt: performance.now() / 1000 + (takeover ? 5 : FIRST_DELAY), left: 0 })
+    useWaves.setState({ wave: takeover ? w.wave : 1, phase: 'waiting', nextAt: Infinity, left: 0 })
+    // Entrée starts the next wave (not while typing in a field, or with a panel open)
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== 'Enter' || e.repeat || (e.target as HTMLElement)?.tagName === 'INPUT') return
+      startWave()
+    }
+    window.addEventListener('keydown', onKey)
     return () => {
+      window.removeEventListener('keydown', onKey)
       useWaves.setState({ phase: 'waiting', left: 0 })
       hostEnemies.clear()
     }
@@ -108,24 +146,48 @@ function HostWaves() {
   const gone = (key: number) => {
     setAlive((list) => list.filter((e) => e.key !== key))
     hostEnemies.delete(key)
-    const w = useWaves.getState()
-    const left = w.left - 1
+    const left = useWaves.getState().left - 1
     useWaves.setState({ left })
-    if (left <= 0) {
+    if (left <= 0) waveDone()
+  }
+  function waveDone() {
+    const w = useWaves.getState()
+    {
       const bonus = 15 * w.wave
-      announce(`Vague ${w.wave} terminée`, `+${bonus} DH · la vague ${w.wave + 1} arrive dans ${BREAK} s`, '🏆', 3.5, bonus, `Vague ${w.wave} terminée`)
-      useWaves.setState({ wave: w.wave + 1, phase: 'waiting', nextAt: performance.now() / 1000 + BREAK })
+      announce(`Vague ${w.wave} terminée`, `+${bonus} DH · Entrée pour lancer la vague ${w.wave + 1}`, '🏆', 3.5, bonus, `Vague ${w.wave} terminée`)
+      useWaves.setState({ wave: w.wave + 1, phase: 'waiting', nextAt: Infinity })
     }
   }
+
+  // Into a building (or back out): the enemies still standing leave the old map and come in after
+  // the student on the new one, the ones already down stay down
+  const map = useTravel((t) => t.map)
+  const lastMap = useRef(map)
+  useEffect(() => {
+    if (lastMap.current === map) return
+    lastMap.current = map
+    let down = 0
+    const following: EnemyKind[] = []
+    for (const e of alive) {
+      if ((hostEnemies.get(e.key)?.hp ?? 1) <= 0) down++
+      else following.push(e.kind)
+    }
+    queue.current = [...following, ...queue.current]
+    hostEnemies.clear()
+    setAlive([])
+    if (down) {
+      const left = useWaves.getState().left - down
+      useWaves.setState({ left })
+      if (left <= 0 && !queue.current.length) waveDone()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map])
 
   useFrame(() => {
     const w = useWaves.getState()
     const now = performance.now() / 1000
     // Nothing starts while the start menu is up
-    if (useMenu.getState().open) {
-      if (w.phase === 'waiting' && w.nextAt - now < FIRST_DELAY - 0.25) useWaves.setState({ nextAt: now + FIRST_DELAY })
-      return
-    }
+    if (useMenu.getState().open) return
     if (w.phase === 'waiting' && now >= w.nextAt) {
       const roster = waveRoster(w.wave)
       queue.current = roster
@@ -138,8 +200,8 @@ function HostWaves() {
       else announce(`Vague ${w.wave}`, `${roster.length} ennemis · jusqu'au niveau ${ENEMY_TYPES[strongest].level}${tougher}`, '⚔️', 2.5)
       sfx('windup')
     }
-    // Bring enemies in while there is room on the field
-    if (w.phase === 'fighting' && queue.current.length && alive.length < MAX_ALIVE) {
+    // Bring enemies in while there is room on the field (not while the next map is loading)
+    if (w.phase === 'fighting' && queue.current.length && alive.length < MAX_ALIVE && useTravel.getState().phase === 'idle') {
       const kind = queue.current.shift()!
       setAlive((list) => [...list, { key: ++spawnKey, kind, spawn: pickSpawn(kind) }])
     }
@@ -149,7 +211,7 @@ function HostWaves() {
       const r2 = (v: number) => Math.round(v * 100) / 100
       const e = [...hostEnemies].map(([k, m]) => [k, m.kind, r2(m.x), r2(m.y), r2(m.z), r2(m.yaw), m.action, Math.round(m.hp), r2(m.flashAt), m.max])
       const fresh = useWaves.getState()
-      send({ t: 'e', e, w: [fresh.wave, fresh.phase, r2(Math.max(0, fresh.nextAt - now)), fresh.left] })
+      send({ t: 'e', e, w: [fresh.wave, fresh.phase, 0, fresh.left, MAP_IDS.indexOf(useTravel.getState().map)] })
     }
   })
 
@@ -169,18 +231,21 @@ function HostWaves() {
 function ClientWaves() {
   const [keys, setKeys] = useState<number[]>([])
   useEffect(() => {
-    useWaves.setState({ phase: 'waiting', nextAt: performance.now() / 1000 + FIRST_DELAY, left: 0 })
+    useWaves.setState({ phase: 'waiting', nextAt: Infinity, left: 0 })
     const off = onNet((msg) => {
       // Only the host's enemies, and only what makes sense: known kinds, numbers in range
       if (msg.t !== 'e' || !fromHost(msg) || !Array.isArray(msg.w) || !Array.isArray(msg.e)) return
-      const [wave, phase, inS, left] = msg.w as unknown[]
+      const [wave, phase, , left, mapIndex] = msg.w as unknown[]
       const w = num(wave, 1, 10000)
       if (w === null || (phase !== 'waiting' && phase !== 'fighting')) return
       waveSeen.wave = w
-      useWaves.setState({ wave: Math.floor(w), phase, nextAt: performance.now() / 1000 + (num(inS, 0, 60) ?? 0), left: Math.floor(num(left, 0, 1000) ?? 0) })
+      useWaves.setState({ wave: Math.floor(w), phase, nextAt: Infinity, left: Math.floor(num(left, 0, 1000) ?? 0) })
+      // the host's enemies are on the host's map: none to show when this student is elsewhere
+      const hostMap = MAP_IDS[Math.floor(num(mapIndex, 0, MAP_IDS.length - 1) ?? 0)]
+      const rows = hostMap === useTravel.getState().map ? (msg.e as unknown[]).slice(0, 40) : []
       const seen = new Set<number>()
       let changed = false
-      for (const row of (msg.e as unknown[]).slice(0, 40)) {
+      for (const row of rows) {
         if (!Array.isArray(row)) continue
         const [k, kind, x, y, z, yaw, act, hp, flashAt, maxHp] = row as unknown[]
         if (typeof kind !== 'string' || !Object.hasOwn(ENEMY_TYPES, kind)) continue

@@ -1,3 +1,4 @@
+import { Waves } from './game/Waves'
 import { KeyboardControls, Sky, Stats } from '@react-three/drei'
 import { Canvas, useThree } from '@react-three/fiber'
 import { Physics } from '@react-three/rapier'
@@ -59,6 +60,8 @@ export default function App() {
           <Physics debug={debug}>
             <Suspense fallback={null}>{map === 'campus' ? <Campus /> : map === 'library' ? <Library /> : map === 'amphi' ? <Amphi /> : <Buildings />}</Suspense>
             <Player />
+            {/* the waves follow the student from map to map */}
+            <Waves />
             <CombatFx />
             <RemotePlayers />
           </Physics>
