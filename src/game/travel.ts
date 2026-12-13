@@ -105,5 +105,13 @@ export const BUILDING_DOORS: BuildingDoor[] = [
   buildingDoor('K-south', 'Bâtiment K', [540.5, 227], CURB_HEIGHT, [540.5, 237], Math.PI, [540.5, 214], [553, 212], Math.PI / 2),
 ]
 
+// Dev only: ?at=amphi | library | H | F | K starts the game inside that building (for checking models)
+if (import.meta.env.DEV) {
+  const at = new URLSearchParams(location.search).get('at')?.toLowerCase()
+  const door = (id: string) => BUILDING_DOORS.find((d) => d.id === id)?.toBuilding
+  const start = at === 'amphi' ? TO_AMPHI : at === 'library' ? TO_LIBRARY : at === 'h' ? door('H-west') : at === 'f' ? door('F') : at === 'k' ? door('K-south') : undefined
+  if (start) useTravel.setState({ map: start.map, title: start.title, arrival: { ...start, id: 1 } })
+}
+
 // Dev only: inspect travel state from the browser console (window.__travel.getState())
 if (import.meta.env.DEV) (window as unknown as { __travel: typeof useTravel }).__travel = useTravel

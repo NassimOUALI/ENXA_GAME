@@ -3,8 +3,8 @@ import { create } from 'zustand'
 // The start menu: shown when the game opens, before anything moves. Solo or co-op.
 
 const params = new URLSearchParams(location.search)
-/** Dev test URLs (?spawn, ?top, ?play) go straight into the game */
-const SKIP = import.meta.env.DEV && (params.has('spawn') || params.has('top') || params.has('play'))
+/** Dev test URLs (?spawn, ?top, ?play, ?at) go straight into the game */
+const SKIP = import.meta.env.DEV && (params.has('spawn') || params.has('top') || params.has('play') || params.has('at'))
 
 export const NAME_MAX = 16
 const NAME_KEY = 'ensa.name'

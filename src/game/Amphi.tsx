@@ -1,6 +1,8 @@
 import { CuboidCollider, RigidBody } from '@react-three/rapier'
-import { useMemo } from 'react'
+import { useThree } from '@react-three/fiber'
+import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { AdeRoom, type AdeLayout } from './AdeRoom'
 import { MAP_METERS_PER_PIXEL, mapPixelToWorld } from './constants'
@@ -40,8 +42,9 @@ const WC_DOOR = { w: 1, h: 2.2 }
 const ADE_DOOR = { w: 1.8, h: 2.3 } // double
 const SMALL_DOOR = { w: 0.85, h: 2.2 } // closed, beside the ADE door
 const CORRIDOR = { w: 1.8, h: 2.6 } // open doorway onto the north-east corridor
-const ENTRANCE = { w: 2.4, h: 2.6 } // glass double doors, outer (to the campus) and inner (to the lobby)
-const VESTIBULE = { w: 3.2, depth: 2.6 }
+const ENTRANCE = { w: 1.8, h: 2.6 } // one glass double door; two side by side on each layer
+const VESTIBULE = { w: 4.6, depth: 2.6 }
+const ENTRANCE_OFF = 0.15 + (ENTRANCE.w + 0.12) / 2 // each door's centre from the vestibule's middle
 const RING_H = 4.6 // hall ceiling outside the column ring (same as the lobby)
 const DRUM_R = 4.6 // radius of the column ring and the drum it carries
 const COLUMNS = 10
@@ -446,11 +449,12 @@ function buildLayout() {
   const O2 = lobbyS[0]
   const I1: V = [O1[0] + VESTIBULE.depth, O1[1]]
   const I2: V = [O2[0] + VESTIBULE.depth, O2[1]]
-  const vOpen = [{ dist: VESTIBULE.w / 2, width: ENTRANCE.w + 0.12, bottom: 0, top: ENTRANCE.h + 0.06 }]
+  const vDoors = [VESTIBULE.w / 2 - ENTRANCE_OFF, VESTIBULE.w / 2 + ENTRANCE_OFF]
+  const vOpen = vDoors.map((dist) => ({ dist, width: ENTRANCE.w + 0.12, bottom: 0, top: ENTRANCE.h + 0.06 }))
   glassWalls.push(...withOpenings(O1, O2, 0, LOBBY.h, LOBBY.h, vOpen), ...withOpenings(I1, I2, 0, LOBBY.h, LOBBY.h, vOpen))
   glassWalls.push({ a: O1, b: I1, y0: 0, ha: LOBBY.h, hb: LOBBY.h }, { a: O2, b: I2, y0: 0, ha: LOBBY.h, hb: LOBBY.h })
-  const entrance = doorSpot(O1, O2, VESTIBULE.w / 2)
-  const innerDoor = doorSpot(I1, I2, VESTIBULE.w / 2)
+  const entrances = vDoors.map((d) => doorSpot(O1, O2, d))
+  const innerDoors = vDoors.map((d) => doorSpot(I1, I2, d))
   ceilings.push(flat([Nw, ...lobbyN, ...lobbyS, Sw], LOBBY.h))
 
   // Wings: between two amphitheatre walls and the curved outer wall
@@ -477,6 +481,11 @@ function buildLayout() {
   const wcIn: V = [wcAt[0] * (1 - 0.06 / len([0, 0], wcAt)), wcAt[1] * (1 - 0.06 / len([0, 0], wcAt))]
   doorLeaves.push({ center: [wcIn[0], WC_DOOR.h / 2, wcIn[1]], size: [WC_DOOR.w, WC_DOOR.h, 0.08], yaw: yawOf(ne[wi0], ne[wi0 + 1]) })
   wcSign.pos = toWorld([wcAt[0] * (1 - 0.12 / len([0, 0], wcAt)), wcAt[1] * (1 - 0.12 / len([0, 0], wcAt))], 0)
+
+  // Black skirting boards along the walls that stand on a floor
+  const skirting: Box[] = walls
+    .filter((w) => w.y0 < 1.1 && Math.min(w.ha, w.hb) > 1.8 && len(w.a, w.b) > 0.05)
+    .map((w) => ({ center: [(w.a[0] + w.b[0]) / 2, w.y0 + 0.06, (w.a[1] + w.b[1]) / 2], size: [len(w.a, w.b), 0.12, 0.04], yaw: yawOf(w.a, w.b) }))
 
   // Hall-level floor: everything inside the building except the sunken amphitheatres
   const holes = [N, E, S].map((g) => [g.P(g.front, -1), g.P(g.back, -1), g.P(g.back, 1), g.P(g.front, 1)])
@@ -512,6 +521,7 @@ function buildLayout() {
     lowTable: { pos: toWorld(center, 0), yaw: mid },
     lights: [toWorld([Math.cos(mid) * 13, Math.sin(mid) * 13], WING_H - 0.03), toWorld([Math.cos(mid) * 21, Math.sin(mid) * 21], WING_H - 0.03)],
   }
+  blockers.push({ center: [0, 0.4, 0], size: [0.9, 0.8, 0.9], yaw: 0 }) // the palm's pot
   lamps.push([0, HUB_H - 2, 0], [-LOBBY.r * 0.6, LOBBY.h - 1, 0], [Math.cos(mid) * 17, WING_H - 1, Math.sin(mid) * 17])
 
   return {
@@ -544,8 +554,9 @@ function buildLayout() {
     adeDoor,
     hallDoors,
     wcSign,
-    entrance,
-    innerDoor,
+    entrances,
+    innerDoors,
+    skirting,
     lightStrips,
     lamps: lamps.map(([x, y, z]) => [x + CX, y, z + CZ] as [number, number, number]),
     deepest: Math.max(N.D, E.D, S.D),
@@ -582,11 +593,12 @@ export function Amphi() {
       dark: new THREE.MeshStandardMaterial({ color: '#16171a', roughness: 0.7 }),
       projector: new THREE.MeshStandardMaterial({ color: '#d9dcdf', roughness: 0.5 }),
       rail: new THREE.MeshStandardMaterial({ color: '#9aa0a6', metalness: 0.7, roughness: 0.35 }),
-      hallStep: new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.6 }),
+      hallStep: new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.35 }),
+      skirting: new THREE.MeshStandardMaterial({ color: '#1b1c1e', roughness: 0.5 }),
       // frosted: daylight comes through, the empty outside doesn't show
       glass: new THREE.MeshStandardMaterial({ color: '#e4eef2', roughness: 0.35, emissive: '#eef6fa', emissiveIntensity: 0.55, side: THREE.DoubleSide }),
       strip: new THREE.MeshBasicMaterial({ color: '#fffdf4' }),
-      floor: new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.6, side: THREE.DoubleSide }),
+      floor: new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.3, side: THREE.DoubleSide }), // polished terrazzo
       tier: new THREE.MeshStandardMaterial({ map: wood, roughness: 0.75 }),
       step: new THREE.MeshStandardMaterial({ color: '#b9b2a6', roughness: 0.8 }),
       solid: new THREE.MeshStandardMaterial({ color: '#d7d1c6', roughness: 0.8 }),
@@ -610,6 +622,7 @@ export function Amphi() {
       dark: merge(L.darkBits.map(box)),
       projectors: merge(L.projectors.map(box)),
       rails: merge(L.rails.map(box)),
+      skirting: merge(L.skirting.map(box)),
       hallSteps: withUvs(merge(L.hallSteps)),
       ramps: merge(L.ramps),
       roundLights: merge(L.roundLights.map((p) => new THREE.CircleGeometry(0.28, 20).rotateX(Math.PI / 2).translate(p[0] - CX, p[1], p[2] - CZ).toNonIndexed())),
@@ -624,6 +637,23 @@ export function Amphi() {
     }
   }, [])
   const { L, mats } = scene
+
+  // Soft reflections (polished floor, steel, glass) from a room map generated here: nothing to download
+  const gl = useThree((st) => st.gl)
+  const root = useThree((st) => st.scene)
+  useEffect(() => {
+    const pmrem = new THREE.PMREMGenerator(gl)
+    const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
+    const before = { env: root.environment, k: root.environmentIntensity }
+    root.environment = env
+    root.environmentIntensity = 0.35
+    return () => {
+      root.environment = before.env
+      root.environmentIntensity = before.k
+      env.dispose()
+      pmrem.dispose()
+    }
+  }, [gl, root])
 
   const seatGeo = useMemo(() => {
     const cushion = new THREE.BoxGeometry(0.48, 0.08, 0.44).translate(0, 0.44, 0)
@@ -648,8 +678,8 @@ export function Amphi() {
       <color attach="background" args={['#dfe8ef']} />
       {/* No shadows: soft sky light, two directional lights so walls facing different ways get
           different shades, and a few warm room lights under the ceiling strips */}
-      <ambientLight intensity={0.35} />
-      <hemisphereLight args={['#fffaf0', '#b8ad9c', 1.05]} />
+      <ambientLight intensity={0.2} />
+      <hemisphereLight args={['#fffaf0', '#a89c8a', 0.9]} />
       <directionalLight position={[CX + 30, 60, CZ + 20]} intensity={0.9} />
       <directionalLight position={[CX - 40, 25, CZ - 30]} intensity={0.4} color="#e8eefc" />
       {L.lamps.map((p, i) => (
@@ -671,12 +701,24 @@ export function Amphi() {
       {scene.dark && <mesh geometry={scene.dark} material={mats.dark} />}
       {scene.projectors && <mesh geometry={scene.projectors} material={mats.projector} />}
       {scene.rails && <mesh geometry={scene.rails} material={mats.rail} />}
+      {scene.skirting && <mesh geometry={scene.skirting} material={mats.skirting} />}
+      <LightPools spots={L.roundLights} />
+      <Palm />
       {scene.hallSteps && <mesh geometry={scene.hallSteps} material={mats.hallStep} />}
       {scene.roundLights && <mesh geometry={scene.roundLights} material={mats.strip} />}
       {L.columns.map((c, i) => (
-        <mesh key={i} position={[c[0], RING_H / 2, c[2]]} material={mats.column}>
-          <cylinderGeometry args={[0.28, 0.28, RING_H, 20]} />
-        </mesh>
+        <group key={i} position={[c[0], 0, c[2]]}>
+          <mesh position-y={RING_H / 2} material={mats.column}>
+            <cylinderGeometry args={[0.28, 0.28, RING_H, 20]} />
+          </mesh>
+          {/* base and top ring */}
+          <mesh position-y={0.07} material={mats.column}>
+            <cylinderGeometry args={[0.38, 0.4, 0.14, 20]} />
+          </mesh>
+          <mesh position-y={RING_H - 0.09} material={mats.column}>
+            <cylinderGeometry args={[0.38, 0.3, 0.18, 20]} />
+          </mesh>
+        </group>
       ))}
       <HallInlays />
       {L.plates.map((p, i) => (
@@ -718,8 +760,12 @@ export function Amphi() {
       ))}
       <WcSign spot={L.wcSign} />
       {/* Entrance vestibule: the outer glass doors take you back out to the campus, the inner ones open onto the lobby */}
-      <InteractDoor position={L.entrance.pos} yaw={L.entrance.yaw} width={ENTRANCE.w} height={ENTRANCE.h} glass double frameColor="#3a3f43" onOpen={() => useTravel.getState().travel(TO_CAMPUS_FROM_AMPHI)} />
-      <InteractDoor position={L.innerDoor.pos} yaw={L.innerDoor.yaw} width={ENTRANCE.w} height={ENTRANCE.h} glass double frameColor="#3a3f43" />
+      {L.entrances.map((d, i) => (
+        <InteractDoor key={`o${i}`} position={d.pos} yaw={d.yaw} width={ENTRANCE.w} height={ENTRANCE.h} glass double frameColor="#3a3f43" onOpen={() => useTravel.getState().travel(TO_CAMPUS_FROM_AMPHI)} />
+      ))}
+      {L.innerDoors.map((d, i) => (
+        <InteractDoor key={`i${i}`} position={d.pos} yaw={d.yaw} width={ENTRANCE.w} height={ENTRANCE.h} glass double frameColor="#3a3f43" />
+      ))}
 
       <RigidBody type="fixed" colliders={false}>
         {/* safety net under the deepest stage */}
@@ -917,6 +963,62 @@ function Chair({ pos, rot }: { pos: [number, number, number]; rot: number }) {
         <cylinderGeometry args={[0.28, 0.28, 0.04, 12]} />
         <meshStandardMaterial color="#b8bcc0" metalness={0.8} roughness={0.3} />
       </mesh>
+    </group>
+  )
+}
+
+/** Soft pools of light on the floor under the round ceiling lights (additive, no real lights: cheap) */
+function LightPools({ spots }: { spots: [number, number, number][] }) {
+  const { geo, tex } = useMemo(() => {
+    const c = document.createElement('canvas')
+    c.width = c.height = 128
+    const g = c.getContext('2d')!
+    const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64)
+    grad.addColorStop(0, 'rgba(255,240,210,0.28)')
+    grad.addColorStop(0.5, 'rgba(255,240,210,0.1)')
+    grad.addColorStop(1, 'rgba(255,240,210,0)')
+    g.fillStyle = grad
+    g.fillRect(0, 0, 128, 128)
+    const tex = new THREE.CanvasTexture(c)
+    const parts = [
+      ...spots.map(([x, , z]) => new THREE.PlaneGeometry(3.4, 3.4).rotateX(-Math.PI / 2).translate(x, 0.006, z)),
+      new THREE.PlaneGeometry(9, 9).rotateX(-Math.PI / 2).translate(CX, 0.005, CZ), // daylight from the drum
+    ]
+    return { geo: mergeGeometries(parts)!, tex }
+  }, [spots])
+  return (
+    <mesh geometry={geo} renderOrder={1}>
+      <meshBasicMaterial map={tex} transparent blending={THREE.AdditiveBlending} depthWrite={false} />
+    </mesh>
+  )
+}
+
+/** Potted palm in the middle of the hall */
+function Palm() {
+  const leaves = useMemo(() => Array.from({ length: 9 }, (_, i) => ({ a: (i / 9) * Math.PI * 2, tilt: 0.55 + (i % 3) * 0.18 })), [])
+  const green = <meshStandardMaterial color="#3f7a3a" roughness={0.7} side={THREE.DoubleSide} />
+  return (
+    <group position={[CX, 0, CZ]}>
+      <mesh position-y={0.4}>
+        <cylinderGeometry args={[0.45, 0.35, 0.8, 24]} />
+        <meshStandardMaterial color="#f1eee8" roughness={0.4} />
+      </mesh>
+      <mesh position-y={0.79}>
+        <cylinderGeometry args={[0.42, 0.42, 0.02, 24]} />
+        <meshStandardMaterial color="#4a3826" roughness={1} />
+      </mesh>
+      <mesh position-y={1.5}>
+        <cylinderGeometry args={[0.07, 0.1, 1.5, 10]} />
+        <meshStandardMaterial color="#7a5a3a" roughness={0.9} />
+      </mesh>
+      {leaves.map((l, i) => (
+        <group key={i} position-y={2.2} rotation-y={l.a}>
+          <mesh position={[0.55, -0.12, 0]} rotation-z={-l.tilt}>
+            <boxGeometry args={[1.2, 0.02, 0.28]} />
+            {green}
+          </mesh>
+        </group>
+      ))}
     </group>
   )
 }
