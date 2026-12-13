@@ -60,9 +60,10 @@ export const ENEMY_TYPES = {
 /** The three bosses, in the order they first come (waves 5, 10, 15) */
 export const BOSSES: EnemyKind[] = ['boss-info', 'boss-meca', 'boss-gestion']
 
-/** Every enemy past wave 5 gets stronger: +8% health and attack per wave (wave 10: x1.4, wave 20: x2.2) */
+/** Every enemy past wave 5 gets stronger: +5% health and attack per wave, at most x2.5 (wave 10: x1.25, wave 20: x1.75, wave 35 on: x2.5) */
+export const MAX_WAVE_BUFF = 2.5
 export function waveBuff(wave: number) {
-  return 1 + 0.08 * Math.max(0, wave - 5)
+  return Math.min(MAX_WAVE_BUFF, 1 + 0.05 * Math.max(0, wave - 5))
 }
 /** How much bigger than a student this enemy is (bosses: ~1.46) */
 export function enemyScale(kind: EnemyKind) {

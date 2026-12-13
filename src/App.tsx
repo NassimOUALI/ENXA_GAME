@@ -23,6 +23,7 @@ import { RoomBadge } from './ui/Menu'
 import { Shop } from './ui/Shop'
 import { TouchControls } from './ui/TouchControls'
 import { PauseMenu, RunResults } from './ui/RunMenus'
+import { PerkPicker } from './ui/PerkPicker'
 import { Revive } from './game/Revive'
 import { EnemyArrows, EnemyTracker } from './game/EnemyArrows'
 
@@ -80,6 +81,7 @@ export default function App() {
       <Inventory />
       <TouchControls />
       <EnemyArrows />
+      <PerkPicker />
       <PauseMenu />
       <RunResults />
       <LoadingScreen />

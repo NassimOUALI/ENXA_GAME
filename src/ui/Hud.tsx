@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { useCombat } from '../game/combat'
 import { useComputer } from '../game/computer'
 import { STATUS_LABELS, useItems } from '../game/items'
-import { ENERGY, STRESS, usePlayer } from '../game/stats'
+import { energyMax, STRESS, usePlayer } from '../game/stats'
+import { usePerks } from '../game/perks'
 import { IS_TOUCH } from '../game/touch'
 import { useUi } from '../game/ui'
 import { startWave, useWaves } from '../game/Waves'
@@ -19,6 +20,9 @@ export function Hud() {
   const maxHp = useCombat((s) => s.maxHp)
   const hurtAt = useCombat((s) => s.hurtAt)
   const energy = usePlayer((s) => s.energy)
+  // redraw when a perk changes the maximum
+  usePerks((s) => s.taken.length)
+  usePlayer((s) => s.equipped)
   const stress = usePlayer((s) => s.stress)
   const dh = usePlayer((s) => s.dh)
   const panel = useUi((s) => s.panel)
@@ -49,7 +53,7 @@ export function Hud() {
         style={{ position: 'fixed', left: 16, top: 16, width: 230, padding: '12px 14px 10px', borderRadius: 20, pointerEvents: 'none' }}
       >
         <Bar label="Santé" value={`${Math.round(hp)}`} ratio={hp / maxHp} color={hp > maxHp * 0.3 ? 'var(--green)' : 'var(--red)'} />
-        <Bar label="Énergie" value={`${Math.round(energy)}`} ratio={energy / ENERGY.max} color="var(--yellow)" />
+        <Bar label="Énergie" value={`${Math.round(energy)}`} ratio={energy / energyMax()} color="var(--yellow)" />
         <Bar label="Stress" value={`${Math.round(stress)}`} ratio={stress / STRESS.max} color={stress > 70 ? 'var(--red)' : 'var(--purple)'} />
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginTop: 4 }}>
           <span style={{ fontSize: 22, fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--yellow)', fontVariantNumeric: 'tabular-nums' }}>{dh}</span>
@@ -58,7 +62,8 @@ export function Hud() {
         <Effects />
       </div>
       <Toasts />
-      <BigAlert />
+      {/* not over the perk choice (which says the wave is over itself) */}
+      {panel?.kind !== 'perks' && <BigAlert />}
       {!panel && <DownBanner />}
       {!panel && !atComputer && <QuickSlots />}
       {!panel && !atComputer && (pvp ? <PvpScore /> : <WaveBadge />)}

@@ -1,7 +1,8 @@
 import { create } from 'zustand'
 import { useCombat } from './combat'
 import { saveBestWave, bestWave, useMenu } from './menu'
-import { ENERGY, usePlayer } from './stats'
+import { clearPerks } from './perks'
+import { energyMax, stat, usePlayer } from './stats'
 import { useUi } from './ui'
 
 // A run: from the first wave until everyone is knocked out (or the student goes back to the start
@@ -68,9 +69,12 @@ export function endRun(id: number, wave: number, { show = true, team = false } =
   const record = saveBestWave(wave)
   const results: Results | null = show ? { wave, kos: r.kos, dh: r.dh, seconds: now() - r.startedAt, best: Math.max(before, wave), record, team } : null
   useRun.setState({ id, kos: 0, dh: 0, startedAt: now(), results, respawn: r.respawn + 1, revive: { progress: 0, by: null } })
-  const c = useCombat.getState()
-  useCombat.setState({ hp: c.maxHp, down: false })
-  usePlayer.setState({ energy: ENERGY.max, stress: 0, buffs: [], overTime: [], statuses: [] })
+  // this run's perks go: back to the health and energy the gear gives
+  clearPerks()
+  usePlayer.setState({ buffs: [], overTime: [], statuses: [] })
+  const maxHp = Math.max(1, Math.round(stat('hp')))
+  useCombat.setState({ maxHp, hp: maxHp, down: false })
+  usePlayer.setState({ energy: energyMax(), stress: 0 })
   if (show) useUi.getState().open({ kind: 'results' })
 }
 

@@ -26,7 +26,7 @@ function quitToMenu(record: boolean) {
 }
 
 /** Back to the game, catching the mouse again (the click on the button allows it) */
-function resume() {
+export function resume() {
   useUi.getState().close()
   if (IS_TOUCH) return
   const canvas = document.querySelector('canvas')

@@ -184,7 +184,7 @@ function receive(msg: NetMessage) {
       r.actionId = clampNum(msg.i, 0, 1e9, 0)
       r.map = typeof msg.m === 'string' && MAPS.has(msg.m) ? (msg.m as MapId) : 'campus'
       r.weapon = typeof msg.w === 'string' && msg.w.length <= 64 ? msg.w : null
-      r.hp = clampNum(msg.h, 0, 100, r.hp)
+      r.hp = clampNum(msg.h, 0, 999, r.hp) // gear and perks raise max health above 100
       r.shielded = msg.sh === 1
       r.reviving = typeof msg.rv === 'string' && msg.rv.length <= 64 ? msg.rv : null
       break

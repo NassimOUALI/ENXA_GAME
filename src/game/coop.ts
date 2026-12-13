@@ -56,7 +56,7 @@ export function announce(title: string, text: string, icon: string, seconds: num
 }
 
 // Limits for what other games may claim (the real game never goes past these)
-const MAX_ENEMY_HIT = 120 // strongest blow: a boss at wave 30 (32 x 3)
+const MAX_ENEMY_HIT = 120 // strongest blow: a boss at the top wave buff is ~80 (32 x 2.5); some margin
 const MAX_PLAYER_HIT = 300 // strongest weapon on the heaviest combo hit: ~280
 const MAX_KNOCK = 15
 const MAX_KO_DH = 1500 // biggest K.O. drop: a boss late on (capped at 1500)

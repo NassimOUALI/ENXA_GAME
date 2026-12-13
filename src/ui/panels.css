@@ -998,3 +998,71 @@
   from { opacity: 0.65; }
   to { opacity: 1; }
 }
+
+/* Perk choice after each wave (PerkPicker.tsx) */
+.perk-pick {
+  width: min(760px, 94vw);
+  text-align: center;
+  font-family: var(--font);
+  color: var(--label);
+  animation: pop-in 0.25s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+.perk-title {
+  margin: 6px 0 6px;
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.5);
+}
+.perk-pick .menu-sub {
+  color: var(--label);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
+}
+.perk-cards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+  margin-top: 18px;
+}
+.perk-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 22px 14px 18px;
+  border: 1px solid var(--glass-border);
+  border-radius: 20px;
+  color: var(--label);
+  font: 14px var(--font);
+  cursor: pointer;
+  transition: transform 0.12s, border-color 0.12s;
+}
+.perk-card:hover {
+  transform: translateY(-4px);
+  border-color: #e0262f;
+}
+.perk-card b {
+  font-size: 17px;
+}
+.perk-card span {
+  color: var(--label-2);
+}
+.perk-card .perk-icon {
+  font-size: 34px;
+}
+.perk-card kbd {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: var(--fill);
+  font: 600 12px var(--font);
+  color: var(--label-2);
+}
+@media (max-width: 640px) {
+  .perk-cards {
+    grid-template-columns: 1fr;
+  }
+}

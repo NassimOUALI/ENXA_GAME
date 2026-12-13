@@ -2,12 +2,13 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { useCombat } from './combat'
 import { useItems, type Effect, type Item, type Slot, type StatId } from './items'
+import { perkBonus } from './perks'
 
 // The student's wallet, energy, stress, bag and equipment, and the effects of what they eat or wear.
 // Health stays in combat.ts (useCombat); everything here is saved in the browser between visits.
 
 const START_DH = 50
-const ENERGY_MAX = 100
+const ENERGY_MAX = 100 // before the item data loads
 const STRESS_MAX = 100
 const BAG_SLOTS = 12 // stacks the bag holds before any backpack
 const SPRINT_COST = 14 // energy per second while sprinting
@@ -72,10 +73,16 @@ type PlayerState = {
 const now = () => performance.now() / 1000
 let toastId = 0
 
-/** Base value of a stat from the item data, plus what is equipped and active buffs. */
+/** Base values while the item data is still loading */
+const FALLBACK_BASE: Partial<Record<StatId, number>> = { speed: 5, hp: 100, energy: 100, attack: 10, defense: 5 }
+
+/**
+ * Base value of a stat from the item data, plus what is equipped, active buffs and this run's
+ * perks. For hp and energy this is the maximum (passive "hp" on gear raises max health).
+ */
 export function stat(id: StatId): number {
   const data = useItems.getState().data
-  const base = data?.student_stats[id]?.base ?? (id === 'speed' ? 5 : 0)
+  const base = (data?.student_stats[id]?.base ?? FALLBACK_BASE[id] ?? 0) + perkBonus(id)
   const s = usePlayer.getState()
   let flat = 0
   let percent = 0
@@ -127,7 +134,7 @@ export const usePlayer = create<PlayerState>()(
             if (e.stat === 'hp') {
               const c = useCombat.getState()
               useCombat.setState({ hp: Math.min(c.maxHp, Math.max(0, c.hp + e.value)) })
-            } else if (e.stat === 'energy') set({ energy: clamp(get().energy + e.value, 0, ENERGY_MAX) })
+            } else if (e.stat === 'energy') set({ energy: clamp(get().energy + e.value, 0, energyMax()) })
             else if (e.stat === 'stress') set({ stress: clamp(get().stress + e.value, 0, STRESS_MAX) })
             else if (e.stat === 'dh') get().earnDH(e.value)
             break
@@ -224,18 +231,24 @@ export const usePlayer = create<PlayerState>()(
         tick: (dt, sprinting) => {
           const s = get()
           const t = now()
-          let energy = s.energy
+          const maxEnergy = energyMax()
+          // Never above the maximum (it drops when a perk or a piece of gear goes)
+          let energy = Math.min(s.energy, maxEnergy)
+          // Max health follows gear and perks: what is gained is added to health too
+          const c = useCombat.getState()
+          const maxHp = Math.max(1, Math.round(stat('hp')))
+          if (maxHp !== c.maxHp) useCombat.setState({ maxHp, hp: c.down ? c.hp : clamp(c.hp + Math.max(0, maxHp - c.maxHp), 0, maxHp) })
           if (sprinting) {
             energy = Math.max(0, energy - SPRINT_COST * dt)
             spentAt = t
             if (energy === 0) exhausted = true
-          } else if (t - spentAt >= REGEN_DELAY) energy = Math.min(ENERGY_MAX, energy + ENERGY_REGEN * dt)
+          } else if (t - spentAt >= REGEN_DELAY) energy = Math.min(maxEnergy, energy + ENERGY_REGEN * dt)
           if (exhausted && energy >= SPRINT_AGAIN_AT) exhausted = false
           let stress = clamp(s.stress - STRESS_DECAY * dt, 0, STRESS_MAX)
           let hpGain = 0
           for (const o of s.overTime) {
             const step = o.perSecond * dt
-            if (o.stat === 'energy') energy = clamp(energy + step, 0, ENERGY_MAX)
+            if (o.stat === 'energy') energy = clamp(energy + step, 0, maxEnergy)
             else if (o.stat === 'stress') stress = clamp(stress + step, 0, STRESS_MAX)
             else if (o.stat === 'hp') hpGain += step
           }
@@ -273,7 +286,8 @@ function clamp(v: number, lo: number, hi: number) {
   return Math.min(hi, Math.max(lo, v))
 }
 
-export const ENERGY = { max: ENERGY_MAX }
+/** Most energy the student can have: 100, plus gear and perks */
+export const energyMax = () => Math.max(1, Math.round(stat('energy')))
 export const STRESS = { max: STRESS_MAX }
 
 if (import.meta.env.DEV) (window as unknown as { __playerState: unknown }).__playerState = usePlayer

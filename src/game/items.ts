@@ -158,7 +158,8 @@ export function describeEffect(e: Effect): string {
     case 'buff':
       return `${amount} ${label}${time}`
     case 'passive':
-      return e.stat ? `${amount} ${label} (équipé)` : (e.description ?? 'Passif')
+      // on gear, health and energy are the maximum
+      return e.stat ? `${amount} ${e.stat === 'hp' || e.stat === 'energy' ? `${label} max` : label} (équipé)` : (e.description ?? 'Passif')
     case 'status':
       return `${STATUS_LABELS[e.status ?? ''] ?? e.status ?? 'Statut'}${time}`
     case 'on_hit': {
