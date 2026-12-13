@@ -17,12 +17,13 @@ type Props = {
   reach?: number // how close the player must be (m)
   glass?: boolean // frosted glass leaf
   double?: boolean // two leaves meeting in the middle
+  sunburst?: boolean // wooden leaves with rays fanning out from the meeting edge (espace amphi)
   onOpen?: () => void // called when the player opens it (e.g. leave the map)
 }
 
 const _local = new THREE.Vector3()
 
-export function InteractDoor({ position, yaw, width = 1.1, height = 2.25, color = '#6e1f22', frameColor = '#5a1a1c', reach = 2.2, glass = false, double = false, onOpen }: Props) {
+export function InteractDoor({ position, yaw, width = 1.1, height = 2.25, color = '#6e1f22', frameColor = '#5a1a1c', reach = 2.2, glass = false, double = false, sunburst = false, onOpen }: Props) {
   const onOpenRef = useRef(onOpen)
   onOpenRef.current = onOpen
   const [open, setOpen] = useState(false)
@@ -76,11 +77,11 @@ export function InteractDoor({ position, yaw, width = 1.1, height = 2.25, color 
       </mesh>
       {/* Leaf on a hinge at the left jamb (and a mirrored one at the right jamb for a double door) */}
       <group ref={hinge} position={[-width / 2, 0, 0]}>
-        <Leaf w={double ? width / 2 : width} height={height} glass={glass} color={color} dir={1} />
+        <Leaf w={double ? width / 2 : width} height={height} glass={glass} color={color} dir={1} sunburst={sunburst} />
       </group>
       {double && (
         <group ref={hinge2} position={[width / 2, 0, 0]}>
-          <Leaf w={width / 2} height={height} glass={glass} color={color} dir={-1} />
+          <Leaf w={width / 2} height={height} glass={glass} color={color} dir={-1} sunburst={sunburst} />
         </group>
       )}
       {!open && (
@@ -101,12 +102,18 @@ export function InteractDoor({ position, yaw, width = 1.1, height = 2.25, color 
 }
 
 /** One door leaf hanging from its hinge at x = 0, extending toward dir (+1 right, -1 left) */
-function Leaf({ w, height, glass, color, dir }: { w: number; height: number; glass: boolean; color: string; dir: number }) {
+function Leaf({ w, height, glass, color, dir, sunburst }: { w: number; height: number; glass: boolean; color: string; dir: number; sunburst: boolean }) {
   return (
     <>
       <mesh position={[(dir * w) / 2, height / 2, 0]}>
         <boxGeometry args={[w - 0.02, height - 0.02, 0.05]} />
-        {glass ? <meshStandardMaterial color="#e4eef2" roughness={0.35} emissive="#eef6fa" emissiveIntensity={0.55} /> : <meshStandardMaterial color={color} roughness={0.55} />}
+        {glass ? (
+          <meshStandardMaterial color="#e4eef2" roughness={0.35} emissive="#eef6fa" emissiveIntensity={0.55} />
+        ) : sunburst ? (
+          <meshStandardMaterial map={sunburstTexture(color, dir)} roughness={0.55} />
+        ) : (
+          <meshStandardMaterial color={color} roughness={0.55} />
+        )}
       </mesh>
       {[1, -1].map((side) => (
         <mesh key={side} position={[dir * (w - 0.12), 1.02, side * 0.05]}>
@@ -116,4 +123,41 @@ function Leaf({ w, height, glass, color, dir }: { w: number; height: number; gla
       ))}
     </>
   )
+}
+
+/** Maroon wood with grooves fanning out from the leaf's free edge, like the espace amphi doors (cached) */
+const sunbursts = new Map<string, THREE.Texture>()
+function sunburstTexture(color: string, dir: number) {
+  const key = `${color}${dir}`
+  const cached = sunbursts.get(key)
+  if (cached) return cached
+  const c = document.createElement('canvas')
+  c.width = 128
+  c.height = 256
+  const g = c.getContext('2d')!
+  g.fillStyle = color
+  g.fillRect(0, 0, 128, 256)
+  g.strokeStyle = 'rgba(0,0,0,0.35)'
+  g.lineWidth = 3
+  // panel border
+  g.strokeRect(10, 12, 108, 232)
+  // rays from the free edge (where two leaves meet), a little above the middle
+  const ox = dir > 0 ? 118 : 10
+  const oy = 128
+  for (let i = 0; i <= 6; i++) {
+    const a = -Math.PI / 2 + (i / 6) * (Math.PI / 2) * (dir > 0 ? -1 : 1)
+    g.beginPath()
+    g.moveTo(ox, oy)
+    g.lineTo(ox + Math.cos(a) * 240, oy + Math.sin(a) * 240)
+    g.stroke()
+  }
+  g.beginPath()
+  g.arc(ox, oy, 22, dir > 0 ? Math.PI : -Math.PI / 2, dir > 0 ? Math.PI * 1.5 : 0)
+  g.stroke()
+  // lower panel
+  g.strokeRect(22, 150, 84, 82)
+  const t = new THREE.CanvasTexture(c)
+  t.colorSpace = THREE.SRGBColorSpace
+  sunbursts.set(key, t)
+  return t
 }

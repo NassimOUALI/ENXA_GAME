@@ -246,3 +246,51 @@ export function panelWallTexture() {
     ctx.fillRect(0, 0, size, 2)
   })
 }
+
+/** Beige terrazzo: small dark and light stone chips in a warm cement (espace amphi hall). */
+export function terrazzoTexture() {
+  return canvasTexture(1.5, (ctx, size) => {
+    ctx.fillStyle = '#dccfb6'
+    ctx.fillRect(0, 0, size, size)
+    const chips = ['#8d8578', '#b9ad97', '#efe6d3', '#6f6a62', '#c9a98a']
+    for (let i = 0; i < size * 3; i++) {
+      ctx.fillStyle = chips[i % chips.length]
+      ctx.globalAlpha = 0.35 + Math.random() * 0.4
+      const r = 0.6 + Math.random() * 1.8
+      ctx.beginPath()
+      ctx.arc(Math.random() * size, Math.random() * size, r, 0, Math.PI * 2)
+      ctx.fill()
+    }
+    ctx.globalAlpha = 1
+  })
+}
+
+/** Perforated acoustic ceiling panels with a square vent grille now and then (amphitheatres). */
+export function perforatedTexture() {
+  return canvasTexture(4.8, (ctx, size) => {
+    ctx.fillStyle = '#ebe9e4'
+    ctx.fillRect(0, 0, size, size)
+    const pitch = size / 160 // a hole every 3 cm
+    ctx.fillStyle = 'rgba(60,60,60,0.28)'
+    for (let x = pitch / 2; x < size; x += pitch) for (let y = pitch / 2; y < size; y += pitch) ctx.fillRect(x, y, pitch * 0.35, pitch * 0.35)
+    // panel joints every 1.2 m
+    ctx.strokeStyle = 'rgba(0,0,0,0.18)'
+    ctx.lineWidth = 2
+    for (let k = 0; k <= 4; k++) {
+      ctx.beginPath()
+      ctx.moveTo((k * size) / 4, 0)
+      ctx.lineTo((k * size) / 4, size)
+      ctx.moveTo(0, (k * size) / 4)
+      ctx.lineTo(size, (k * size) / 4)
+      ctx.stroke()
+    }
+    // one square vent grille per 4.8 m tile
+    const v = size / 10
+    const x0 = size * 0.45
+    const y0 = size * 0.45
+    ctx.fillStyle = '#c9c7c1'
+    ctx.fillRect(x0, y0, v, v)
+    ctx.fillStyle = '#55575a'
+    for (let k = 1; k < 8; k++) ctx.fillRect(x0 + (k * v) / 8 - 1, y0 + 4, 2, v - 8)
+  }, 1024)
+}
