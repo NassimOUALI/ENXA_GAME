@@ -1,4 +1,5 @@
 import { useFrame } from '@react-three/fiber'
+import { worldPaused } from './pause'
 import { useRapier } from '@react-three/rapier'
 import { useMemo, useRef } from 'react'
 import * as THREE from 'three'
@@ -223,6 +224,8 @@ export function Projectiles() {
   }
 
   useFrame((_, delta) => {
+    // Solo with a menu open: what's in the air waits too
+    if (worldPaused()) return
     const dt = Math.min(delta, 0.05)
     const now = performance.now() / 1000
     const here = useTravel.getState().map === 'campus'

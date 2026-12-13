@@ -790,3 +790,50 @@
 @media (max-width: 700px) {
   .boss-bars { top: 116px; width: 80vw; }
 }
+
+/* Quick slots: food and drinks on keys 1-4, bottom centre */
+.quick-slots {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  gap: 8px;
+  pointer-events: auto;
+}
+.quick-slot {
+  position: relative;
+  width: 92px;
+  padding: 16px 8px 8px;
+  border: 0;
+  border-radius: 14px;
+  text-align: center;
+  cursor: pointer;
+  color: var(--label);
+}
+.quick-slot:active { transform: scale(0.96); }
+.quick-slot.cooling { opacity: 0.5; }
+.quick-key {
+  position: absolute;
+  left: 7px;
+  top: 5px;
+  font: 700 11px var(--font);
+  color: var(--label-2);
+}
+.quick-name {
+  display: block;
+  font: 600 12px/1.2 var(--font);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.quick-count {
+  display: block;
+  margin-top: 3px;
+  font: 600 11px var(--font);
+  color: var(--label-2);
+  font-variant-numeric: tabular-nums;
+}
+@media (pointer: coarse) {
+  .quick-slots { right: auto; left: 50%; transform: translateX(-50%); }
+  .quick-slot { width: 70px; }
+}

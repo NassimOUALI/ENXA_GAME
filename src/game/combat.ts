@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { create } from 'zustand'
 import { popup, sfx, shake } from './fx'
+import { sheltered } from './pause'
 import { stat, STRESS_PER_HIT, usePlayer } from './stats'
 
 // Player stats used in fights (base values from student_stats in docs/03_items.json)
@@ -24,6 +25,8 @@ export const useCombat = create<CombatState>((set, get) => ({
   maxHp: PLAYER_STATS.hp,
   hurtAt: -Infinity,
   hurt: (damage, from, opts) => {
+    // Nobody hurts a student who is in a menu (except in PvP)
+    if (sheltered()) return
     // Defense (base + equipment + buffs) is taken off each hit; every hit adds stress
     const taken = Math.max(1, Math.round(opts?.pierce ? damage : damage - stat('defense')))
     set({ hp: Math.max(0, get().hp - taken), hurtAt: performance.now() / 1000 })

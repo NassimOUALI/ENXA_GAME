@@ -9,6 +9,7 @@ import { startWave, useWaves } from '../game/Waves'
 import { useNet } from '../game/net'
 import { nameOf, usePvp, WIN_KILLS } from '../game/pvp'
 import { liveBosses, type BossInfo } from '../game/projectiles'
+import { QuickSlots } from './QuickSlots'
 import './panels.css'
 
 export function Hud() {
@@ -57,6 +58,7 @@ export function Hud() {
       </div>
       <Toasts />
       <BigAlert />
+      {!panel && !atComputer && <QuickSlots />}
       {!panel && !atComputer && (pvp ? <PvpScore /> : <WaveBadge />)}
       {!pvp && !panel && !atComputer && <BossBars />}
       {pvp && <KillFeed />}
@@ -89,7 +91,7 @@ export function Hud() {
           <br />
           <Keys k="ZQSD / WASD" t="marcher" /> <Keys k="Maj" t="courir" /> <Keys k="Espace" t="sauter" /> <Keys k="Clic gauche" t="frapper" />
           <br />
-          <Keys k="E" t="utiliser" /> <Keys k="Tab" t="sac" /> <Keys k="Molette" t="zoom" />
+          <Keys k="E" t="utiliser" /> <Keys k="Tab" t="sac" /> <Keys k="1–4" t="manger" /> <Keys k="Molette" t="zoom" />
         </div>
       )}
     </>

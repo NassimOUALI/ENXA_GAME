@@ -8,6 +8,7 @@ import { targets, type Target } from './combat'
 import { enemyHitHandlers, hostEnemies, hurtPlayer, nearestFoe } from './coop'
 import { online, send } from './net'
 import { hitStop, isFrozen, popup, sfx, shake } from './fx'
+import { worldPaused } from './pause'
 import { PLAYER } from './constants'
 import { usePlayer } from './stats'
 import { reportBoss, throwShot, type ShotKind } from './projectiles'
@@ -177,8 +178,8 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1 }: EnemyProps) {
     target.position.set(t.x, t.y, t.z)
     const v = rb.linvel()
 
-    // Hit-stop: hold still for the frozen moment
-    if (isFrozen()) {
+    // Hit-stop, or a menu open in solo: hold still
+    if (isFrozen() || worldPaused()) {
       rb.setLinvel({ x: 0, y: v.y, z: 0 }, true)
       return
     }
