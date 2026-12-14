@@ -32,6 +32,8 @@ export function Revive() {
   const [near, setNear] = useState<{ id: string; at: [number, number, number] } | null>(null)
   const nearId = useRef<string | null>(null)
   const helped = useRef(0)
+  // Real time between frames: the 3 s must be 3 s even on a slow machine (frame time is capped)
+  const lastAt = useRef(performance.now())
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
@@ -60,8 +62,11 @@ export function Revive() {
     }
   }, [])
 
-  useFrame((_, delta) => {
-    const dt = Math.min(delta, 0.1)
+  useFrame(() => {
+    const t = performance.now()
+    // up to half a second a frame (longer: the tab was in the background)
+    const dt = Math.min((t - lastAt.current) / 1000, 0.5)
+    lastAt.current = t
     const coop = online() && !isPvp()
     const map = useTravel.getState().map
     const meDown = useCombat.getState().down

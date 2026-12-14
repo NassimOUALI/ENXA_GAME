@@ -138,6 +138,9 @@ function HostWaves() {
   const sentAt = useRef(0)
   /** When every student was first seen down (null: someone is standing) */
   const allDownAt = useRef<number | null>(null)
+  // The wave as it was when this game became the host (read once: the setup below may run twice)
+  const [atStart] = useState(() => ({ ...useWaves.getState(), online: online() }))
+  const tookOver = useRef(false)
 
   // A run ended (here, or by going back to the menu): clear the field, back to wave 1
   useEffect(
@@ -155,10 +158,16 @@ function HostWaves() {
   )
 
   useEffect(() => {
-    // A new host taking over keeps the wave number; the wave starts again shortly
-    const w = useWaves.getState()
-    const takeover = online() && w.wave > 1
-    useWaves.setState({ wave: takeover ? w.wave : 1, phase: 'waiting', nextAt: Infinity, left: 0 })
+    // A new host taking over (the host left) keeps the wave going: same number, and the enemies
+    // that were still to beat come back in (the old host's copies went with them)
+    const w = atStart
+    const takeover = w.online && (w.wave > 1 || w.phase === 'fighting')
+    if (takeover && w.phase === 'fighting' && w.left > 0) {
+      queue.current = waveRoster(w.wave).slice(-w.left)
+      useWaves.setState({ wave: w.wave, phase: 'fighting', nextAt: Infinity, left: queue.current.length })
+      if (!tookOver.current) announce("L'hôte est parti", `Tu prends le relais · la vague ${w.wave} continue`, '🔁', 3)
+      tookOver.current = true
+    } else useWaves.setState({ wave: takeover ? w.wave : 1, phase: 'waiting', nextAt: Infinity, left: 0 })
     // Entrée starts the next wave (not while typing in a field, or with a panel open)
     const onKey = (e: KeyboardEvent) => {
       if (e.code !== 'Enter' || e.repeat || (e.target as HTMLElement)?.tagName === 'INPUT') return
