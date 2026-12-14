@@ -56,8 +56,8 @@ export function Menu() {
   return (
     <div className="menu">
       <div className="menu-card glass">
-        <div className="menu-kicker">ENSA AGADIR</div>
-        <h1 className="menu-title">L'École Corrompue</h1>
+        <h1 className="menu-title">ENXA GAME</h1>
+        <div className="menu-kicker">THE FIGHT FOR AGADIR</div>
         {bestWave() > 0 && <div className="menu-best">Meilleure vague : {bestWave()}</div>}
 
         <label className="menu-label" htmlFor="menu-name">

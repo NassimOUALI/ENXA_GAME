@@ -81,10 +81,12 @@ export function EnemyArrows() {
   useEffect(() => {
     let raf = 0
     const draw = () => {
+      // the world (and the tracker with it) stops while a menu is open: hide what it last saw
+      const hidden = inMenu()
       for (let i = 0; i < SHOW_AT; i++) {
         const el = els.current[i]
         if (!el) continue
-        const m = markers[i]
+        const m = hidden ? undefined : markers[i]
         el.style.display = m ? 'flex' : 'none'
         if (!m) continue
         el.style.transform = `translate(${m.x}px, ${m.y}px) translate(-50%, -50%)`
