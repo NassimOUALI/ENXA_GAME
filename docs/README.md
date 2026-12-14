@@ -1,4 +1,4 @@
-# ENSA Agadir: *The Last Semester* (Game Design Kit)
+# ENXA GAME: *The Fight for Agadir* (Game Design Kit)
 
 | File | What it is |
 |---|---|

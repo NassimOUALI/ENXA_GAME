@@ -1,4 +1,4 @@
-# ENSA AGADIR — *The Last Semester*
+# ENXA GAME — *The Fight for Agadir*
 
 *Working title. All characters are fictional. Any resemblance to real staff of ENSA Agadir is unintended.*
 

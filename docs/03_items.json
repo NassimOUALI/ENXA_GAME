@@ -1,6 +1,6 @@
 {
   "meta": {
-    "game": "ENSA Agadir - The Last Semester",
+    "game": "ENXA GAME",
     "version": "0.1.0",
     "currency": "DH",
     "notes": "Durations are in seconds. 'mode' = flat | percent. 'target' = self | enemy | area. Duration 0 = instant. Duration -1 = permanent while equipped/owned."
