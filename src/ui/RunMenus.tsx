@@ -66,7 +66,7 @@ export function PauseMenu() {
   return (
     <div className="panel-backdrop" data-touch-ui>
       <div className="menu-card glass run-card">
-        <div className="menu-kicker">ENSA AGADIR</div>
+        <div className="menu-kicker">ENXA GAME</div>
         <h1 className="menu-title">{multi ? 'Menu' : 'Pause'}</h1>
         {multi && <div className="menu-sub">La partie continue pour les autres. Personne ne peut te toucher ici.</div>}
 

@@ -295,7 +295,6 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: Enemy
     const attacker = !!def.boss || aggro || mayAttack(id, foe.id ?? '', dist, now, punching)
     let vx = 0
     let vz = 0
-    let chasing = false
 
     if (staggered) {
       // Knocked back a little, slowing down
@@ -357,15 +356,18 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: Enemy
       _to.divideScalar(dist || 1)
       vx = _to.x * speed
       vz = _to.z * speed
-      chasing = true
     }
     if (rooted && !staggered) vx = vz = 0
     rb.setLinvel({ x: vx, y: v.y, z: vz }, true)
 
-    // Wave enemies never get stuck for good: chasing without getting closer for a while (behind a
-    // wall, in a corner), or fallen through the floor, it comes in again at a spawn point
+    // Wave enemies never get stuck for good: not getting closer for a while (behind a wall, in a
+    // corner, on a roof), or fallen through the floor, it comes in again at a spawn point
     if (relocate) {
-      if (!chasing || rooted || slow) {
+      // Not stuck: already round the student, held back by a status, or below a student who is
+      // upstairs (they'll come down). Stranded on a roof or a floor above counts as stuck too.
+      const near = sameLevel && dist < CIRCLE + 1.5
+      const below = t.y < foePos.y - 1.5
+      if (near || below || held || rooted || slow) {
         st.best = dist
         st.progressAt = now
       } else if (dist < st.best - PROGRESS) {

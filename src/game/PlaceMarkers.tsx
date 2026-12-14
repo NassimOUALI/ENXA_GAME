@@ -67,9 +67,11 @@ export function PlaceMarkers() {
   useEffect(() => {
     let raf = 0
     const draw = () => {
+      // the tracker stops with the world while a menu is open: hide what it last saw
+      const hidden = inMenu() || useMenu.getState().open
       PLACES.forEach((_, i) => {
         const el = els.current[i]
-        const m = markers[i]
+        const m = hidden ? null : markers[i]
         if (!el) return
         el.style.display = m ? 'flex' : 'none'
         if (!m) return
