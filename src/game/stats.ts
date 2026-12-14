@@ -6,6 +6,7 @@ import { useUi } from './ui'
 import { isUnlocked } from './progress'
 import { useItems, type Effect, type Item, type Slot, type StatId } from './items'
 import { perkBonus } from './perks'
+import { track } from './telemetry'
 
 // The student's wallet, energy, stress, bag and equipment, and the effects of what they eat or wear.
 // Health stays in combat.ts (useCombat); everything here is saved in the browser between visits.
@@ -216,6 +217,7 @@ export const usePlayer = create<PlayerState>()(
           if (bagUsed(bag) > bagCapacity()) return 'Ton sac est plein'
           set({ dh: s.dh - item.price, bag })
           get().toast(`${item.name} acheté · -${item.price} DH`, '#64d2ff')
+          track('buy', { item: item.id, shop: item.shop, price: item.price })
           return null
         },
         use: (id) => {

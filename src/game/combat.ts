@@ -20,9 +20,10 @@ type CombatState = {
   down: boolean
   /**
    * from: where the blow came from (pushes the student away from it).
-   * knock: push speed in m/s (4.5 by default); pierce: ignore defense (PvP hits are already balanced)
+   * knock: push speed in m/s (4.5 by default); pierce: ignore defense (PvP hits are already balanced);
+   * by: what hit (enemy kind, boss, 'pvp'), for the stats when it knocks the student out
    */
-  hurt: (damage: number, from?: THREE.Vector3, opts?: { knock?: number; pierce?: boolean }) => void
+  hurt: (damage: number, from?: THREE.Vector3, opts?: { knock?: number; pierce?: boolean; by?: string }) => void
   reset: () => void
 }
 
@@ -43,6 +44,7 @@ export const useCombat = create<CombatState>((set, get) => ({
     // shield change what is left; every hit adds stress
     const taken = Math.max(1, Math.round((opts?.pierce ? damage : damage - stat('defense')) * damageTakenFactor()))
     set({ hp: Math.max(0, get().hp - taken), hurtAt: performance.now() / 1000 })
+    lastBlow.by = opts?.by ?? 'unknown'
     sfx('hurt')
     shake(0.45)
     popup(playerHit.position, `-${taken}`, 'hurt')
@@ -52,6 +54,9 @@ export const useCombat = create<CombatState>((set, get) => ({
   },
   reset: () => set({ hp: get().maxHp, down: false }),
 }))
+
+/** What hit the student last (see `hurt`'s `by`) */
+export const lastBlow = { by: '' }
 
 /** The student's side of a hit: where they are (set by Player) and the push they get (read by Player) */
 export const playerHit = { position: new THREE.Vector3(), knock: new THREE.Vector3() }

@@ -3,6 +3,7 @@ import { create } from 'zustand'
 import type { CharacterAction } from './character/characters'
 import type { MapId } from './travel'
 import { useProfile } from './profile'
+import { track } from './telemetry'
 import { DEFAULT_MODE, isModeId, MODES, type GameMode, type ModeId } from '../../shared/modes'
 import { LOOKS, PROTOCOL, REFUSALS, type Refusal, type RoomCheck, type RoomInfo, type RoomState, type Visibility } from '../../shared/protocol'
 
@@ -126,17 +127,18 @@ export function makeRoomCode() {
 }
 
 // ---- Rooms: creating and joining are different things (party/index.ts) ----
-const HTTP = `${location.protocol === 'https:' || !/^(localhost|127\.|192\.168\.|10\.)/.test(HOST) ? 'https' : 'http'}://${HOST}`
+/** The server's web address (the lobby, the stats) */
+export const SERVER_HTTP = `${location.protocol === 'https:' || !/^(localhost|127\.|192\.168\.|10\.)/.test(HOST) ? 'https' : 'http'}://${HOST}`
 /** The open public rooms, for the menu (throws when the server can't be reached) */
 export async function listRooms(): Promise<RoomInfo[]> {
-  const r = await fetch(`${HTTP}/lobby/rooms`, { cache: 'no-store' })
+  const r = await fetch(`${SERVER_HTTP}/lobby/rooms`, { cache: 'no-store' })
   if (!r.ok) throw new Error(`lobby ${r.status}`)
   const body = (await r.json()) as { rooms?: RoomInfo[] }
   return Array.isArray(body.rooms) ? body.rooms : []
 }
 /** Is there a room with this code, and can we get in? (the socket's answer stays the last word) */
 export async function checkRoom(code: string): Promise<RoomCheck> {
-  const r = await fetch(`${HTTP}/lobby/rooms/${code.toLowerCase()}`, { cache: 'no-store' })
+  const r = await fetch(`${SERVER_HTTP}/lobby/rooms/${code.toLowerCase()}`, { cache: 'no-store' })
   if (!r.ok) throw new Error(`lobby ${r.status}`)
   return (await r.json()) as RoomCheck
 }
@@ -203,6 +205,7 @@ function refused(why: Refusal) {
     return
   }
   if (net.room) sessionStorage.removeItem(seatKey(net.room))
+  track('room_join_failed', { why })
   useNet.setState({ ...OFF, status: 'refused', refused: why, room: net.room })
 }
 

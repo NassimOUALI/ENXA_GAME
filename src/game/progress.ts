@@ -1,7 +1,9 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { send } from './net'
+import { track } from './telemetry'
 import { useUi } from './ui'
+import { useWaves } from './Waves'
 
 // Story flags reached (saved in the browser): the prologue from the start, and one more for each
 // boss beaten, which opens that branch's shop and its weapons at the Imprimerie.
@@ -36,6 +38,7 @@ export const isUnlocked = (flag: string | undefined | null) => !flag || useProgr
 export function bossBeaten(kind: string) {
   const b = BOSS_UNLOCKS[kind]
   if (!b) return
+  track('boss_beaten', { boss: kind, wave: useWaves.getState().wave })
   if (useProgress.getState().unlock(b.flag)) useUi.getState().showAlert('Filière débloquée', b.text, '🔓', 5)
   send({ t: 'alert', title: 'Filière débloquée', text: b.text, icon: '🔓', s: 5, bonus: 0, reason: '', u: b.flag })
 }

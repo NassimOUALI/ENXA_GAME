@@ -1,8 +1,9 @@
 import { create } from 'zustand'
-import { useCombat } from './combat'
+import { lastBlow, useCombat } from './combat'
 import { saveBestWave, bestWave, useMenu } from './menu'
 import { clearPerks } from './perks'
 import { energyMax, stat, usePlayer } from './stats'
+import { track } from './telemetry'
 import { useUi } from './ui'
 
 // A run: from the first wave until everyone is knocked out (or the student goes back to the start
@@ -65,6 +66,10 @@ useMenu.subscribe((s, prev) => {
  */
 export function endRun(id: number, wave: number, { show = true, team = false } = {}) {
   const r = useRun.getState()
+  // a student lying K.O. lost the run; standing up means it was left (back to the menu)
+  const cause = useCombat.getState().down || useCombat.getState().hp <= 0 ? lastBlow.by || 'unknown' : 'quit'
+  track('run_end', { wave, kos: r.kos, dh: r.dh, secs: Math.round(now() - r.startedAt), team, cause })
+  if (show) track('run_start', { team })
   const before = bestWave()
   const record = saveBestWave(wave)
   const results: Results | null = show ? { wave, kos: r.kos, dh: r.dh, seconds: now() - r.startedAt, best: Math.max(before, wave), record, team } : null
