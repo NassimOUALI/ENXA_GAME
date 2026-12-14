@@ -9,6 +9,7 @@ import { lookColour, PLAYER_LOOKS } from '../game/character/characters'
 import { Icon, Portrait, type IconName } from './menu/icons'
 import { CreateRoom, JoinByCode, REFUSAL_TEXT, RoomList, UNREACHABLE, WaitingRoom } from './menu/Multiplayer'
 import { SettingsFields } from './SettingsFields'
+import { CloseButton } from './CloseButton'
 import './panels.css'
 import './menu/startMenu.css'
 
@@ -294,7 +295,7 @@ function Home({ onPlay, onMulti, go }: { onPlay: () => void; onMulti: () => void
   )
 }
 
-/** A screen under the main buttons: a title, a back button, Échap goes back */
+/** A screen under the main buttons: the × and a title; × or Échap goes back */
 function Sub({ title, onBack, children }: { title: string; onBack: () => void; children: ReactNode }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.code === 'Escape' && onBack()
@@ -303,9 +304,10 @@ function Sub({ title, onBack, children }: { title: string; onBack: () => void; c
   }, [onBack])
   return (
     <div className="sm-sub">
-      <button className="sm-back" onClick={onBack}>
-        <Icon name="back" size={18} /> {title}
-      </button>
+      <div className="sm-sub-head">
+        <CloseButton label="Retour" onClose={onBack} />
+        <h1>{title}</h1>
+      </div>
       {children}
     </div>
   )

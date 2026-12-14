@@ -15,20 +15,6 @@
 }
 .pc-screen button { font: inherit; cursor: pointer; }
 
-.pc-leave {
-  position: fixed;
-  left: 18px;
-  bottom: 18px;
-  z-index: 21;
-  padding: 8px 14px;
-  border: 0;
-  border-radius: 6px;
-  background: rgba(20, 20, 20, 0.75);
-  color: #fff;
-  font: 14px 'Segoe UI', Arial, sans-serif;
-  cursor: pointer;
-}
-
 /* Off and booting */
 .pc-off, .pc-boot {
   position: absolute;

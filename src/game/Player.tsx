@@ -191,6 +191,7 @@ export function Player() {
     document.addEventListener('mousemove', onMove)
     canvas.addEventListener('wheel', onWheel, { passive: true })
     // The mouse let go (Échap, or switching window) with nothing else open: the pause menu
+    // (windows.ts keeps that same Échap from closing it again)
     const onLockChange = () => {
       if (!document.pointerLockElement && !inMenu() && !TOP_VIEW) useUi.getState().open({ kind: 'pause' })
     }

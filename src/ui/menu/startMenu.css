@@ -93,20 +93,24 @@
   display: grid;
   gap: 12px;
 }
-.sm-back {
-  display: inline-flex;
+.sm-sub-head {
+  position: relative;
+  display: flex;
   align-items: center;
-  gap: 6px;
-  justify-self: start;
-  padding: 6px 12px 6px 6px;
-  border: none;
-  border-radius: 8px;
-  background: rgba(0, 0, 0, 0.35);
-  color: #fff;
-  font: 800 17px var(--font);
+  min-height: 44px;
+  padding-left: 56px;
+}
+.sm-sub-head .x-close {
+  top: 0;
+  left: 0;
+}
+.sm-sub-head h1 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 800;
   letter-spacing: 0.02em;
   text-transform: uppercase;
-  cursor: pointer;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
 }
 .sm-panel {
   display: grid;

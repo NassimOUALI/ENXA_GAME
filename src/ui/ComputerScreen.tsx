@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { useComputer } from '../game/computer'
+import { closeWindow } from '../game/windows'
+import { CloseButton } from './CloseButton'
 import './computer.css'
 
 // What the library laptop shows once the camera has zoomed in. Laid out at a fixed resolution and
@@ -11,17 +13,7 @@ const NETWORK_ERROR = "Campus Connect isn't working"
 export function ComputerScreen() {
   const active = useComputer((s) => s.active)
   const rect = useComputer((s) => s.rect)
-  const close = useComputer((s) => s.close)
 
-  useEffect(() => {
-    if (!active) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.code === 'Escape') close()
-    }
-    // Capture phase, so Esc still works while the terminal has the keyboard
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [active, close])
 
   if (!active || !rect) return null
   return (
@@ -29,9 +21,8 @@ export function ComputerScreen() {
       <div className="pc-screen" style={{ left: rect.left, top: rect.top, width: RES.w, height: RES.h, transform: `scale(${rect.width / RES.w}, ${rect.height / RES.h})` }}>
         <Os />
       </div>
-      <button className="pc-leave" onClick={close}>
-        Échap · Quitter l'ordinateur
-      </button>
+      {/* next to the screen's top left corner (inside it when there's no room) */}
+      <CloseButton fixed label="Quitter l'ordinateur" onClose={closeWindow} style={{ left: rect.left >= 64 ? rect.left - 56 : rect.left + 8, top: Math.max(8, rect.top) }} />
     </>
   )
 }

@@ -1,15 +1,15 @@
-import { useEffect } from 'react'
 import { useCombat } from '../game/combat'
 import { saveBestWave, useMenu } from '../game/menu'
 import { disconnect, online, useNet, useRules } from '../game/net'
 import { endRun, useRun } from '../game/run'
 import { SettingsFields } from './SettingsFields'
-import { IS_TOUCH } from '../game/touch'
 import { useUi } from '../game/ui'
 import { waveReached } from '../game/Waves'
+import { captureMouse } from '../game/windows'
+import { CloseButton } from './CloseButton'
 import './panels.css'
 
-// The pause menu (Échap), the results of a run, and the "K.O." banner while down.
+// The pause menu (P), the results of a run, and the "K.O." banner while down.
 
 /** Ends the run without results and goes back to the start menu (leaving the room in multiplayer) */
 function quitToMenu(record: boolean) {
@@ -25,46 +25,21 @@ function quitToMenu(record: boolean) {
   useMenu.setState({ open: true, mode: null })
 }
 
-/** Back to the game, catching the mouse again (the click on the button allows it) */
+/** Back to the game, catching the mouse again (or asking for a click when the browser says no) */
 export function resume() {
   useUi.getState().close()
-  if (IS_TOUCH) return
-  const canvas = document.querySelector('canvas')
-  try {
-    const r = canvas?.requestPointerLock() as unknown as Promise<void> | undefined
-    r?.catch?.(() => {})
-  } catch {
-    // the browser may refuse right after Échap: a click on the game catches it then
-  }
+  captureMouse()
 }
-
-let pausedAt = 0
-// When the pause menu opened (straight away, not after React draws it)
-useUi.subscribe((s, prev) => {
-  if (s.panel?.kind === 'pause' && prev.panel?.kind !== 'pause') pausedAt = performance.now()
-})
 
 export function PauseMenu() {
   const open = useUi((s) => s.panel?.kind === 'pause')
   const multi = useNet((s) => s.status !== 'off')
 
-  // Échap opens the pause menu when the mouse is already free (phone, or after a panel), and closes it
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.code !== 'Escape' || e.repeat) return
-      const ui = useUi.getState()
-      if (ui.panel?.kind === 'pause') {
-        // the same Échap that let the mouse go (and opened this) must not close it again
-        if (performance.now() - pausedAt > 300) resume()
-      } else if (!ui.panel && !useMenu.getState().open && !document.pointerLockElement) ui.open({ kind: 'pause' })
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
   if (!open) return null
   return (
     <div className="panel-backdrop" data-touch-ui>
-      <div className="menu-card glass run-card">
+      <div className="menu-card glass run-card with-close">
+        <CloseButton label="Reprendre" onClose={resume} />
         <div className="menu-kicker">ENXA GAME</div>
         <h1 className="menu-title">{multi ? 'Menu' : 'Pause'}</h1>
         {multi && <div className="menu-sub">La partie continue pour les autres. Personne ne peut te toucher ici.</div>}

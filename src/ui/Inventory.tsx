@@ -4,6 +4,8 @@ import { bagCapacity, bagUsed, usePlayer } from '../game/stats'
 import { useUi } from '../game/ui'
 import { Backdrop } from './Shop'
 import './panels.css'
+import { closeWindow } from '../game/windows'
+import { CloseButton } from './CloseButton'
 import { WeaponPreview } from './WeaponPreview'
 
 const SLOT_LABELS: Record<Slot, string> = {
@@ -19,7 +21,7 @@ const SLOT_LABELS: Record<Slot, string> = {
 /** The bag (Tab): what you carry on the left, the chosen item's details and Use / Equip on the right. */
 export function Inventory() {
   const open = useUi((s) => s.panel?.kind === 'inventory')
-  const close = useUi((s) => s.close)
+  const close = closeWindow
   const data = useItems((s) => s.data)
   const byId = useItems((s) => s.byId)
   const dh = usePlayer((s) => s.dh)
@@ -31,14 +33,6 @@ export function Inventory() {
   useEffect(() => {
     if (!open) return
     setMsg(null)
-    const onKey = (e: KeyboardEvent) => {
-      if (e.code === 'Escape') {
-        e.preventDefault()
-        close()
-      }
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
   }, [open, close])
 
   if (!open) return null
@@ -54,6 +48,7 @@ export function Inventory() {
   return (
     <Backdrop onClose={close}>
       <div className="panel" onClick={(e) => e.stopPropagation()}>
+        <CloseButton onClose={close} />
         <div className="panel-head">
           <div className="panel-title">Sac</div>
           <span className="panel-sub">
@@ -119,12 +114,6 @@ export function Inventory() {
               </div>
             )
           })}
-        </div>
-        <div className="panel-foot">
-          <span>Tab · Fermer le sac</span>
-          <button className="panel-close" onClick={close}>
-            Échap · Fermer
-          </button>
         </div>
       </div>
     </Backdrop>

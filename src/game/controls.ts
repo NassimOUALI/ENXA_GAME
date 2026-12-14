@@ -32,5 +32,6 @@ export const CONTROLS_HELP: ControlHelp[] = [
   { label: 'Interagir (portes, boutiques, relever)', keys: ['E'], touch: 'Bouton E' },
   { label: 'Sac', keys: ['Tab'], touch: 'Bouton Sac' },
   { label: 'Objets rapides', keys: ['1', '2', '3', '4'], touch: 'Cases en bas' },
-  { label: 'Pause / menu', keys: ['Échap'], touch: 'Bouton II' },
+  { label: 'Pause / menu', keys: ['P'], touch: 'Bouton II' },
+  { label: 'Fermer une fenêtre', keys: ['Échap'], touch: 'Bouton ×' },
 ]
