@@ -1,6 +1,6 @@
 import { useComputer } from './computer'
 import { useMenu } from './menu'
-import { useNet } from './net'
+import { rules, useNet } from './net'
 import { useUi } from './ui'
 
 // When a menu is open (shop, bag, a computer, the start menu) the student can't move or fight.
@@ -12,8 +12,5 @@ export const inMenu = () => !!useUi.getState().panel || useComputer.getState().a
 /** Solo with a menu open: enemies and projectiles hold still */
 export const worldPaused = () => useNet.getState().status !== 'online' && inMenu()
 
-/** A student in a menu can't be hurt, except in PvP */
-export const sheltered = () => {
-  const net = useNet.getState()
-  return inMenu() && !(net.status === 'online' && net.mode === 'pvp')
-}
+/** A student in a menu can't be hurt, when the mode allows it (not in PvP) */
+export const sheltered = () => inMenu() && rules().menusShelter

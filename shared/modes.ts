@@ -1,0 +1,72 @@
+// The game modes, shared by the game (src/) and the server (party/). Adding a mode means adding one
+// entry here: the menu builds its cards and filters from this list, the server takes its checks from
+// it, and the game reads only the rules below, never the mode's id.
+
+export type ModeRules = {
+  /** Enemies come in waves (the host's game runs them) */
+  waves: boolean
+  /** Players can hit each other (the server checks each hit) */
+  pvpHits: boolean
+  /** A downed player can be revived by a teammate */
+  revive: boolean
+  /** Pick a perk after each wave */
+  perks: boolean
+  /** A student with a menu open can't be hurt */
+  menusShelter: boolean
+  /** 'down': you stay down until revived or the run ends; 'instant': straight back up elsewhere */
+  respawn: 'down' | 'instant'
+}
+
+export type GameMode = ModeRules & {
+  id: string
+  /** Shown in the menu (French) */
+  label: string
+  blurb: string
+  minPlayers: number
+  maxPlayers: number
+  /** May people join after the game has started? If not, the room has a waiting room and a Lancer button */
+  joinMidGame: boolean
+}
+
+export const MODES = {
+  coop: {
+    id: 'coop',
+    label: 'Coop',
+    blurb: 'Ensemble contre les vagues de « Graded ». Relevez-vous les uns les autres.',
+    minPlayers: 1,
+    maxPlayers: 4,
+    joinMidGame: true,
+    waves: true,
+    pvpHits: false,
+    revive: true,
+    perks: true,
+    menusShelter: true,
+    respawn: 'down',
+  },
+  pvp: {
+    id: 'pvp',
+    label: 'PvP',
+    blurb: 'Chacun pour soi : le premier à 10 K.O. gagne. Pas de vagues.',
+    minPlayers: 2,
+    maxPlayers: 4,
+    joinMidGame: false,
+    waves: false,
+    pvpHits: true,
+    revive: false,
+    perks: false,
+    menusShelter: false,
+    respawn: 'instant',
+  },
+} satisfies Record<string, GameMode>
+
+export type ModeId = keyof typeof MODES
+export const MODE_LIST: GameMode[] = Object.values(MODES)
+/** Solo is co-op with one player and no server */
+export const DEFAULT_MODE: ModeId = 'coop'
+
+export function isModeId(v: unknown): v is ModeId {
+  return typeof v === 'string' && Object.prototype.hasOwnProperty.call(MODES, v)
+}
+export function modeOf(id: unknown): GameMode | null {
+  return isModeId(id) ? MODES[id] : null
+}

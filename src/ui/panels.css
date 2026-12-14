@@ -1183,3 +1183,6 @@
 .menu-title + .menu-kicker {
   margin: -18px 0 24px;
 }
+.room-vis {
+  margin-top: 6px;
+}

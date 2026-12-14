@@ -9,13 +9,14 @@ import { BOSSES, Enemy, enemyScale, ENEMY_TYPES, waveBuff, type EnemyKind, type 
 import { sfx } from './fx'
 import { playerPosition } from './Player'
 import { announce, hostEnemies, waveSeen } from './coop'
+import { MAP_ORDER } from '../../shared/protocol'
 import { GhostEnemy, ghosts } from './GhostEnemy'
 import { useMenu } from './menu'
 import { clearShots, Projectiles } from './projectiles'
 import { inMenu } from './pause'
 import { endRun, useRun } from './run'
 import { useCombat } from './combat'
-import { action, fromHost, num, onNet, online, remotes, send, useNet } from './net'
+import { action, fromHost, num, onNet, online, remotes, send, useNet, useRules } from './net'
 import { type MapId, useTravel } from './travel'
 
 // ---------------------------------------------------------------------------------------------
@@ -118,7 +119,7 @@ export function startWave() {
   useWaves.setState({ nextAt: performance.now() / 1000 })
 }
 /** Maps in the order the co-op wave message carries them */
-const MAP_IDS: MapId[] = ['campus', 'library', 'buildings', 'amphi']
+const MAP_IDS: readonly MapId[] = MAP_ORDER
 
 /**
  * Runs the waves, on whatever map the student is on (mounted once, above the maps).
@@ -126,9 +127,9 @@ const MAP_IDS: MapId[] = ['campus', 'library', 'buildings', 'amphi']
  */
 export function Waves() {
   const amHost = useNet((s) => s.status === 'off' || (s.status === 'online' && s.id === s.host))
-  // PvP rooms: the students fight each other, no waves
-  const pvp = useNet((s) => s.status === 'online' && s.mode === 'pvp')
-  if (pvp) return null
+  // Modes without waves (PvP): the students fight each other
+  const waves = useRules().waves
+  if (!waves) return null
   return amHost ? <HostWaves /> : <ClientWaves />
 }
 

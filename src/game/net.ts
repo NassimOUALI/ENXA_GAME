@@ -2,6 +2,9 @@ import PartySocket from 'partysocket'
 import { create } from 'zustand'
 import type { CharacterAction } from './character/characters'
 import type { MapId } from './travel'
+import { useProfile } from './profile'
+import { DEFAULT_MODE, isModeId, MODES, type GameMode, type ModeId } from '../../shared/modes'
+import { LOOKS, PROTOCOL, REFUSALS, type Refusal, type RoomCheck, type RoomInfo, type RoomState, type Visibility } from '../../shared/protocol'
 
 // Co-op networking (2-4 players) through the relay in party/index.ts (PartyServer on Cloudflare).
 // The host (the first player in the room) runs the enemies and the waves; everyone sends their own
@@ -9,14 +12,14 @@ import type { MapId } from './travel'
 // Kept free of three.js and the game code: the start menu uses it before the game has loaded.
 
 const HOST = import.meta.env.VITE_PARTYKIT_HOST || `${location.hostname}:8787`
+/** The most players any mode allows (each mode has its own limit in shared/modes.ts) */
 export const MAX_PLAYERS = 4
-/** Shirt colours for the other players (yours is always green) */
-export const LOOKS = 3
 
 export type Profile = { name: string; look: number }
-export type NetStatus = 'off' | 'connecting' | 'online' | 'full' | 'closed'
-/** coop: players against the waves; pvp: players against each other (no waves) */
-export type RoomMode = 'coop' | 'pvp'
+/** refused: the server said no (why in `refused`): no such room, full, started, outdated game */
+export type NetStatus = 'off' | 'connecting' | 'online' | 'refused'
+/** A game mode's id (shared/modes.ts) */
+export type RoomMode = ModeId
 
 type NetState = {
   status: NetStatus
@@ -27,10 +30,23 @@ type NetState = {
   mode: RoomMode
   /** The other players in the room */
   players: Record<string, Profile>
+  /** Why the server refused us (status 'refused') */
+  refused: Refusal | null
+  /** The room as the server describes it */
+  roomName: string
+  vis: Visibility
+  /** 'waiting': in the waiting room (modes that start together); 'playing': in the game */
+  roomState: RoomState
 }
-export const useNet = create<NetState>(() => ({ status: 'off', room: null, id: null, host: null, mode: 'coop', players: {} }))
-/** True in a PvP room */
-export const isPvp = () => useNet.getState().status === 'online' && useNet.getState().mode === 'pvp'
+const OFF = { status: 'off', room: null, id: null, host: null, mode: DEFAULT_MODE, players: {}, refused: null, roomName: '', vis: 'public', roomState: 'playing' } satisfies NetState
+export const useNet = create<NetState>(() => ({ ...OFF }))
+/** The rules of the current room's mode (solo plays by co-op's) */
+const rulesOf = (s: NetState): GameMode => (s.status === 'online' ? MODES[s.mode] : MODES[DEFAULT_MODE])
+export const rules = () => rulesOf(useNet.getState())
+/** Same, for React components */
+export const useRules = () => useNet(rulesOf)
+/** Players can hit each other here (shortcut for rules().pvpHits) */
+export const isPvp = () => rules().pvpHits
 
 /** Latest pose of each other player, smoothed by RemotePlayers */
 export type Vec = { x: number; y: number; z: number }
@@ -109,12 +125,54 @@ export function makeRoomCode() {
   return Array.from({ length: 4 }, () => LETTERS[Math.floor(Math.random() * LETTERS.length)]).join('')
 }
 
-export function connect(room: string, name: string, mode: RoomMode = 'coop') {
+// ---- Rooms: creating and joining are different things (party/index.ts) ----
+const HTTP = `${location.protocol === 'https:' || !/^(localhost|127\.|192\.168\.|10\.)/.test(HOST) ? 'https' : 'http'}://${HOST}`
+/** The open public rooms, for the menu (throws when the server can't be reached) */
+export async function listRooms(): Promise<RoomInfo[]> {
+  const r = await fetch(`${HTTP}/lobby/rooms`, { cache: 'no-store' })
+  if (!r.ok) throw new Error(`lobby ${r.status}`)
+  const body = (await r.json()) as { rooms?: RoomInfo[] }
+  return Array.isArray(body.rooms) ? body.rooms : []
+}
+/** Is there a room with this code, and can we get in? (the socket's answer stays the last word) */
+export async function checkRoom(code: string): Promise<RoomCheck> {
+  const r = await fetch(`${HTTP}/lobby/rooms/${code.toLowerCase()}`, { cache: 'no-store' })
+  if (!r.ok) throw new Error(`lobby ${r.status}`)
+  return (await r.json()) as RoomCheck
+}
+
+/** Our seat in a room: lets a reload (same tab) back into a game that has started */
+const seatKey = (room: string) => `enxa.seat.${room.toLowerCase()}`
+export const seatIn = (room: string) => sessionStorage.getItem(seatKey(room))
+
+export type CreateOptions = { mode: ModeId; vis: Visibility; roomName: string }
+/** A code already in use: pick another, this many times */
+const CREATE_TRIES = 5
+let createTries = 0
+let creating: CreateOptions | null = null
+
+/** Make a new room (a fresh code; another one if it is taken) and go in */
+export function createRoom(name: string, opts: CreateOptions) {
+  createTries = 0
+  creating = opts
+  open(makeRoomCode(), name, { intent: 'create', mode: opts.mode, vis: opts.vis, name: opts.roomName })
+}
+/** Go into an existing room (never makes one) */
+export function joinRoom(room: string, name: string) {
+  creating = null
+  open(room, name, { intent: 'join' })
+}
+
+/** The socket's query: create the first time, then join (PartySocket reconnects on its own) */
+let query: Record<string, string> = {}
+
+function open(room: string, name: string, q: Record<string, string>) {
   disconnect()
-  profile = { name, look: Math.floor(Math.random() * LOOKS) }
-  useNet.setState({ status: 'connecting', room, id: null, host: null, mode, players: {} })
-  // The mode only counts if we are first in the room; otherwise the room's mode comes back in 'welcome'
-  const ws = new PartySocket({ host: HOST, party: 'coop-room', room: room.toLowerCase(), query: { mode } })
+  profile = { name, look: useProfile.getState().look }
+  useNet.setState({ ...OFF, status: 'connecting', room: room.toUpperCase(), mode: creating?.mode ?? DEFAULT_MODE })
+  const seat = seatIn(room)
+  query = { ...q, v: String(PROTOCOL), ...(seat ? { seat } : {}) }
+  const ws = new PartySocket({ host: HOST, party: 'coop-room', room: room.toLowerCase(), query: () => query })
   socket = ws
   ws.addEventListener('open', () => send({ t: 'hello', profile }))
   ws.addEventListener('close', () => {
@@ -123,6 +181,7 @@ export function connect(room: string, name: string, mode: RoomMode = 'coop') {
     if (useNet.getState().status === 'online') useNet.setState({ status: 'connecting', players: {} })
   })
   ws.addEventListener('message', (e) => {
+    if (socket !== ws) return
     let msg: NetMessage
     try {
       msg = JSON.parse(e.data)
@@ -133,28 +192,60 @@ export function connect(room: string, name: string, mode: RoomMode = 'coop') {
   })
 }
 
+/** The server said no: stop the socket (no reconnecting into a wall), or try another code */
+function refused(why: Refusal) {
+  const net = useNet.getState()
+  socket?.close()
+  socket = null
+  remotes.clear()
+  if (why === 'taken' && creating && ++createTries < CREATE_TRIES) {
+    open(makeRoomCode(), profile.name, { intent: 'create', mode: creating.mode, vis: creating.vis, name: creating.roomName })
+    return
+  }
+  if (net.room) sessionStorage.removeItem(seatKey(net.room))
+  useNet.setState({ ...OFF, status: 'refused', refused: why, room: net.room })
+}
+
 export function disconnect() {
   socket?.close()
   socket = null
   remotes.clear()
-  useNet.setState({ status: 'off', room: null, id: null, host: null, mode: 'coop', players: {} })
+  useNet.setState({ ...OFF })
+}
+
+/** Host only: start the game (waiting room), with the options of modes that have some */
+export function startGame(opts: Record<string, unknown> = {}) {
+  send({ t: 'start', opts })
+}
+/** Host only: public (listed) or private (code only) */
+export function setVisibility(vis: Visibility) {
+  send({ t: 'vis', vis })
+}
+
+function roomOf(v: unknown): Pick<NetState, 'roomName' | 'vis' | 'roomState'> {
+  const r = (v && typeof v === 'object' ? v : {}) as { name?: unknown; vis?: unknown; state?: unknown }
+  return { roomName: str(r.name, 32), vis: r.vis === 'private' ? 'private' : 'public', roomState: r.state === 'waiting' ? 'waiting' : 'playing' }
 }
 
 function receive(msg: NetMessage) {
   const net = useNet.getState()
+  if ((REFUSALS as string[]).includes(msg.t)) return refused(msg.t as Refusal)
   switch (msg.t) {
     case 'welcome': {
-      if (typeof msg.id !== 'string' || typeof msg.host !== 'string') return
+      if (typeof msg.id !== 'string' || typeof msg.host !== 'string' || !net.room) return
       const players: Record<string, Profile> = {}
       const raw = msg.profiles && typeof msg.profiles === 'object' ? (msg.profiles as Record<string, unknown>) : {}
       for (const [pid, p] of Object.entries(raw).slice(0, MAX_PLAYERS)) players[pid] = profileOf(p)
-      useNet.setState({ status: 'online', id: msg.id, host: msg.host, mode: msg.mode === 'pvp' ? 'pvp' : 'coop', players })
+      // From now on a reconnect (a blip) goes back into this room, never makes a new one
+      creating = null
+      const seat = typeof msg.seat === 'string' && msg.seat.length <= 64 ? msg.seat : null
+      if (seat) sessionStorage.setItem(seatKey(net.room), seat)
+      query = { intent: 'join', v: String(PROTOCOL), ...(seat ? { seat } : {}) }
+      useNet.setState({ status: 'online', id: msg.id, host: msg.host, mode: isModeId(msg.mode) ? msg.mode : DEFAULT_MODE, players, ...roomOf(msg.room) })
       break
     }
-    case 'full':
-      socket?.close()
-      socket = null
-      useNet.setState({ status: 'full' })
+    case 'room':
+      useNet.setState(roomOf(msg))
       break
     case 'hello':
       if (!msg.from) return
@@ -196,4 +287,4 @@ function receive(msg: NetMessage) {
 // Leaving the page closes the socket right away, so the others see you go at once
 addEventListener('pagehide', () => socket?.close())
 
-if (import.meta.env.DEV) Object.assign(window, { __net: { useNet, remotes, connect, disconnect, send } })
+if (import.meta.env.DEV) Object.assign(window, { __net: { get socket() { return socket }, useNet, remotes, onNet, createRoom, joinRoom, disconnect, send, listRooms, checkRoom, startGame, setVisibility } })
