@@ -28,6 +28,9 @@ import { PerkPicker } from './ui/PerkPicker'
 import { Revive } from './game/Revive'
 import { EnemyArrows, EnemyTracker } from './game/EnemyArrows'
 import { PlaceMarkers, PlaceTracker } from './game/PlaceMarkers'
+import './game/xp'
+import { closeWindow, installWindowKeys } from './game/windows'
+import { ResumeHint } from './ui/ResumeHint'
 
 // Interior maps load only when the player first goes in
 const Library = lazy(() => import('./game/Library').then((m) => ({ default: m.Library })))
@@ -47,10 +50,15 @@ export default function App() {
       e.preventDefault()
       const ui = useUi.getState()
       if (e.repeat || useComputer.getState().active || ui.panel?.kind === 'shop') return
-      ui.toggleInventory()
+      if (ui.panel?.kind === 'inventory') closeWindow()
+      else ui.toggleInventory()
     }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    const uninstall = installWindowKeys()
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      uninstall()
+    }
   }, [])
   return (
     <KeyboardControls map={keyMap}>
@@ -88,6 +96,7 @@ export default function App() {
       <PlaceMarkers />
       <PerkPicker />
       <PauseMenu />
+      <ResumeHint />
       <RunResults />
       <LoadingScreen />
       <RoomBadge />

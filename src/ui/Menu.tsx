@@ -1,135 +1,390 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { version } from '../../package.json'
+import { MODES } from '../../shared/modes'
+import { CONTROLS_HELP } from '../game/controls'
 import { bestWave, cleanName, LINK_ROOM, NAME_MAX, saveName, savedName, useMenu } from '../game/menu'
-import { connect, disconnect, makeRoomCode, MAX_PLAYERS, useNet, type RoomMode } from '../game/net'
+import { createRoom, disconnect, joinRoom, checkRoom, seatIn, setVisibility, useNet, type CreateOptions } from '../game/net'
+import { levelOf, setLook, useProfile } from '../game/profile'
+import { lookColour, PLAYER_LOOKS } from '../game/character/characters'
+import { Icon, Portrait, type IconName } from './menu/icons'
+import { CreateRoom, JoinByCode, REFUSAL_TEXT, RoomList, UNREACHABLE, WaitingRoom } from './menu/Multiplayer'
+import { SettingsFields } from './SettingsFields'
+import { CloseButton } from './CloseButton'
 import './panels.css'
+import './menu/startMenu.css'
 
-/** The start menu: your name, then solo or multiplayer (create a co-op or PvP room, or join one with its code). */
+// The start menu (owner's mockup: tasks/menu-design/menu-mockup.png): the campus behind, the logo,
+// a column of buttons on the left, the profile card top right, a footer. Arrows and Enter move
+// through the buttons. Multiplayer: the open rooms, create, join by code, the waiting room.
+
+type Screen = 'home' | 'name' | 'multi' | 'create' | 'code' | 'options' | 'controls' | 'customize'
+const BASE = import.meta.env.BASE_URL
+/** QUITTER only makes sense where the page can close itself (an installed app) */
+const CAN_QUIT = typeof matchMedia !== 'undefined' && matchMedia('(display-mode: standalone)').matches
+const CONNECT_TIMEOUT_MS = 8000
+
+function setRoomInUrl(room: string | null) {
+  const url = new URL(location.href)
+  if (room) url.searchParams.set('room', room)
+  else url.searchParams.delete('room')
+  history.replaceState(null, '', url)
+}
+/** DH from the saved game (the menu doesn't load the game's code) */
+function savedDh() {
+  try {
+    const dh = JSON.parse(localStorage.getItem('ensa-player') ?? '{}')?.state?.dh
+    return typeof dh === 'number' ? Math.floor(dh) : 0
+  } catch {
+    return 0
+  }
+}
+
 export function Menu() {
   const open = useMenu((s) => s.open)
   const status = useNet((s) => s.status)
+  const refused = useNet((s) => s.refused)
+  const roomState = useNet((s) => s.roomState)
+  const room = useNet((s) => s.room)
   const [name, setName] = useState(savedName)
-  const [view, setView] = useState<'home' | 'coop'>(LINK_ROOM ? 'coop' : 'home')
-  const [code, setCode] = useState(LINK_ROOM ?? '')
+  const [screen, setScreen] = useState<Screen>(LINK_ROOM ? 'multi' : 'home')
+  /** Where to go once a name is chosen (first time only) */
+  const after = useRef<() => void>(() => setScreen('home'))
   const [error, setError] = useState<string | null>(null)
-  const [waiting, setWaiting] = useState(false)
+  const [busy, setBusy] = useState(false)
 
-  // Joined: into the game. Room full or no answer: back to the form with a message.
+  // A shared link (?room=ABCD), or a reload inside a room: check it, then go in
+  const linkDone = useRef(false)
   useEffect(() => {
-    if (!waiting) return
-    if (status === 'online') {
-      setWaiting(false)
-      useMenu.setState({ open: false, mode: 'coop' })
-    } else if (status === 'full') {
-      setWaiting(false)
-      setError(`Cette partie est complète (${MAX_PLAYERS}/${MAX_PLAYERS}).`)
-      disconnect()
+    if (linkDone.current || !LINK_ROOM) return
+    linkDone.current = true
+    const code = LINK_ROOM
+    const go = () => {
+      setScreen('multi')
+      // Our seat from before a reload: straight back in (the server says if it's gone)
+      if (seatIn(code)) return join(code)
+      checkRoom(code)
+        .then((c) => {
+          if (!c.exists) fail(REFUSAL_TEXT.missing)
+          else if (c.full) fail(REFUSAL_TEXT.full)
+          else if (c.started) fail(REFUSAL_TEXT.started)
+          else join(code)
+        })
+        .catch(() => fail(UNREACHABLE))
     }
-  }, [status, waiting])
+    const fail = (text: string) => {
+      setError(text)
+      setRoomInUrl(null)
+    }
+    if (savedName()) go()
+    else needName(go)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // In: into the game (or the waiting room). Refused or no answer: a message, back to the list.
   useEffect(() => {
-    if (!waiting) return
+    if (!busy) return
+    if (status === 'online') {
+      setBusy(false)
+      setRoomInUrl(room)
+    } else if (status === 'refused') {
+      setBusy(false)
+      setError(refused ? REFUSAL_TEXT[refused] : UNREACHABLE)
+      setRoomInUrl(null)
+      setScreen('multi')
+    }
+  }, [status, busy, refused, room])
+  useEffect(() => {
+    if (!busy) return
     const t = setTimeout(() => {
-      setWaiting(false)
-      setError('Serveur multijoueur injoignable. Réessaie dans un moment.')
+      setBusy(false)
+      setError(`${UNREACHABLE} Réessaie dans un moment.`)
       disconnect()
-    }, 8000)
+    }, CONNECT_TIMEOUT_MS)
     return () => clearTimeout(t)
-  }, [waiting])
+  }, [busy])
+  // The game starts once we're in a room that is playing (co-op at once; others after Lancer)
+  useEffect(() => {
+    if (open && status === 'online' && roomState === 'playing') useMenu.setState({ open: false, mode: 'coop' })
+  }, [open, status, roomState])
+
+  const clean = cleanName(name)
+  const needName = (then: () => void) => {
+    after.current = then
+    setScreen('name')
+  }
+  const withName = (then: () => void) => (savedName() ? then() : needName(then))
+
+  const solo = () => withName(() => useMenu.setState({ open: false, mode: 'solo' }))
+  const join = (code: string) => {
+    setError(null)
+    setBusy(true)
+    joinRoom(code, cleanName(savedName()) || 'Étudiant')
+  }
+  const create = (opts: CreateOptions) => {
+    setError(null)
+    setBusy(true)
+    createRoom(cleanName(savedName()) || 'Étudiant', opts)
+  }
+  const leaveRoom = () => {
+    disconnect()
+    setRoomInUrl(null)
+    setScreen('multi')
+  }
+  const back = (to: Screen = 'home') => {
+    setError(null)
+    setScreen(to)
+  }
 
   if (!open) return null
-  const clean = cleanName(name)
-
-  const solo = () => {
-    saveName(clean)
-    useMenu.setState({ open: false, mode: 'solo' })
-  }
-  const join = (room: string, mode: RoomMode = 'coop') => {
-    if (!clean) return setError('Choisis un pseudo pour jouer à plusieurs.')
-    saveName(clean)
-    setError(null)
-    setWaiting(true)
-    const url = new URL(location.href)
-    url.searchParams.set('room', room)
-    history.replaceState(null, '', url)
-    connect(room, clean, mode)
-  }
+  const waiting = status === 'online' && roomState === 'waiting'
+  let content: ReactNode = null
+  if (waiting) content = <WaitingRoom myName={cleanName(savedName())} onLeave={leaveRoom} />
+  else if (screen === 'home') content = <Home onPlay={solo} onMulti={() => withName(() => setScreen('multi'))} go={setScreen} />
+  else if (screen === 'name')
+    content = (
+      <Sub title="Ton pseudo" onBack={() => back()}>
+        <div className="sm-hint">C’est le nom que les autres joueurs verront. Tu peux le changer dans Personnaliser.</div>
+        <NameInput name={name} setName={setName} onEnter={() => clean && (saveName(clean), after.current())} />
+        <button
+          className="sm-btn gold wide"
+          disabled={!clean}
+          onClick={() => {
+            saveName(clean)
+            after.current()
+          }}
+        >
+          Continuer
+        </button>
+      </Sub>
+    )
+  else if (screen === 'multi')
+    content = (
+      <Sub title="Multijoueur" onBack={() => back()}>
+        <RoomList busy={busy} onJoin={join} onCreate={() => back('create')} onCode={() => back('code')} />
+      </Sub>
+    )
+  else if (screen === 'create')
+    content = (
+      <Sub title="Multijoueur" onBack={() => back('multi')}>
+        <CreateRoom name={cleanName(savedName())} busy={busy} onCreate={create} />
+      </Sub>
+    )
+  else if (screen === 'code')
+    content = (
+      <Sub title="Multijoueur" onBack={() => back('multi')}>
+        <JoinByCode initial={LINK_ROOM ?? ''} busy={busy} onJoin={join} />
+      </Sub>
+    )
+  else if (screen === 'options')
+    content = (
+      <Sub title="Options" onBack={() => back()}>
+        <div className="sm-panel sm-settings">
+          <SettingsFields />
+        </div>
+      </Sub>
+    )
+  else if (screen === 'controls')
+    content = (
+      <Sub title="Contrôles" onBack={() => back()}>
+        <div className="sm-panel">
+          <table className="sm-controls">
+            <thead>
+              <tr>
+                <th />
+                <th>Clavier / souris</th>
+                <th>Téléphone</th>
+              </tr>
+            </thead>
+            <tbody>
+              {CONTROLS_HELP.map((c) => (
+                <tr key={c.label}>
+                  <td>{c.label}</td>
+                  <td>
+                    {c.keys.map((k) => (
+                      <kbd key={k}>{k}</kbd>
+                    ))}
+                  </td>
+                  <td>{c.touch ?? '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Sub>
+    )
+  else if (screen === 'customize')
+    content = (
+      <Sub title="Personnaliser" onBack={() => back()}>
+        <Customize name={name} setName={setName} />
+      </Sub>
+    )
 
   return (
-    <div className="menu">
-      <div className="menu-card glass">
-        <h1 className="menu-title">ENXA GAME</h1>
-        <div className="menu-kicker">THE FIGHT FOR AGADIR</div>
-        {bestWave() > 0 && <div className="menu-best">Meilleure vague : {bestWave()}</div>}
+    <div className="sm" style={{ backgroundImage: `url(${BASE}ui/menu-background.webp)` }}>
+      <div className="sm-shade" />
+      <img className="sm-logo" src={`${BASE}ui/logo.svg`} alt="ENXA GAME — The fight for Agadir" />
+      <ProfileCard onSettings={() => setScreen('options')} />
+      <div className={`sm-left${screen === 'home' && !waiting ? '' : ' wide'}`}>
+        {content}
+        {busy && <div className="sm-status">Connexion…</div>}
+        {error && <div className="sm-error">{error}</div>}
+      </div>
+      <footer className="sm-footer">
+        <span>v{version}</span>
+        <span>nassimouali.github.io/ENXA_GAME</span>
+        <span>1-4 Joueurs</span>
+        <span>Wave Defense &amp; Fighting</span>
+      </footer>
+    </div>
+  )
+}
 
-        <label className="menu-label" htmlFor="menu-name">
-          Pseudo
-        </label>
-        <input
-          id="menu-name"
-          className="menu-input"
-          value={name}
-          maxLength={NAME_MAX}
-          placeholder="Ton nom d'étudiant"
-          autoComplete="off"
-          spellCheck={false}
-          onChange={(e) => {
-            setName(e.target.value)
-            setError(null)
-          }}
-        />
+type Item = { id: string; icon: IconName; label: string; action: () => void; gold?: boolean; tag?: string; disabled?: boolean }
 
-        {view === 'home' ? (
-          <div className="menu-actions">
-            <button className="menu-btn primary" onClick={solo}>
-              Jouer seul
-            </button>
-            <button className="menu-btn" onClick={() => setView('coop')}>
-              Multijoueur
-            </button>
-          </div>
-        ) : (
-          <>
-            <div className="menu-section">
-              <div className="menu-sub">2 à {MAX_PLAYERS} joueurs</div>
-              <button className="menu-btn primary wide" disabled={waiting} onClick={() => join(makeRoomCode(), 'coop')}>
-                Créer une partie coop
-              </button>
-              <button className="menu-btn wide" style={{ marginTop: 8 }} disabled={waiting} onClick={() => join(makeRoomCode(), 'pvp')}>
-                Créer une partie PvP
-              </button>
-            </div>
-            <div className="menu-or">ou</div>
-            <div className="menu-join">
-              <input
-                className="menu-input code"
-                value={code}
-                maxLength={4}
-                placeholder="CODE"
-                autoComplete="off"
-                spellCheck={false}
-                onChange={(e) => {
-                  setCode(e.target.value.toUpperCase().replace(/[^A-Z]/g, ''))
-                  setError(null)
-                }}
-                onKeyDown={(e) => e.key === 'Enter' && code.length === 4 && join(code)}
-              />
-              <button className="menu-btn" disabled={waiting || code.length !== 4} onClick={() => join(code)}>
-                Rejoindre
-              </button>
-            </div>
-            <button className="menu-back" disabled={waiting} onClick={() => setView('home')}>
-              ‹ Retour
-            </button>
-          </>
-        )}
+/** The column of buttons; arrows and Enter move and pick, the focused one is gold */
+function Home({ onPlay, onMulti, go }: { onPlay: () => void; onMulti: () => void; go: (s: Screen) => void }) {
+  const items: Item[] = [
+    { id: 'play', icon: 'play', label: 'JOUER / PLAY', action: onPlay, gold: true },
+    { id: 'multi', icon: 'users', label: 'MULTIJOUEUR / MULTIPLAYER', action: onMulti },
+    { id: 'roster', icon: 'roster', label: 'ROSTER / PERSONNAGES', action: () => {}, tag: 'BIENTÔT', disabled: true },
+    { id: 'custom', icon: 'brush', label: 'PERSONNALISER / CUSTOMIZE', action: () => go('customize') },
+    { id: 'controls', icon: 'pad', label: 'CONTROLES / CONTROLS', action: () => go('controls') },
+    { id: 'options', icon: 'gear', label: 'OPTIONS', action: () => go('options') },
+    ...(CAN_QUIT ? [{ id: 'quit', icon: 'exit' as const, label: 'QUITTER / QUIT', action: () => window.close() }] : []),
+  ]
+  const usable = items.map((it, i) => (it.disabled ? -1 : i)).filter((i) => i >= 0)
+  const [focus, setFocus] = useState(0)
+  const focusRef = useRef(0)
+  focusRef.current = focus
+  const itemsRef = useRef(items)
+  itemsRef.current = items
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code === 'ArrowDown' || e.code === 'ArrowUp') {
+        e.preventDefault()
+        const at = usable.indexOf(focusRef.current)
+        setFocus(usable[(at + (e.code === 'ArrowDown' ? 1 : usable.length - 1)) % usable.length])
+      } else if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+        e.preventDefault()
+        itemsRef.current[focusRef.current]?.action()
+      }
+    }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [usable.join()])
+  return (
+    <nav className="sm-buttons">
+      {items.map((it, i) => (
+        <button
+          key={it.id}
+          className={`sm-main${focus === i ? ' focused' : ''}`}
+          disabled={it.disabled}
+          title={it.disabled ? 'Bientôt' : undefined}
+          onMouseEnter={() => !it.disabled && setFocus(i)}
+          onFocus={() => !it.disabled && setFocus(i)}
+          onClick={it.action}
+        >
+          <Icon name={it.icon} />
+          <span>{it.label}</span>
+          {it.tag && <em className="sm-new">{it.tag}</em>}
+        </button>
+      ))}
+      {bestWave() > 0 && <div className="sm-best">Meilleure vague : {bestWave()}</div>}
+    </nav>
+  )
+}
 
-        {waiting && <div className="menu-status">Connexion…</div>}
-        {error && <div className="menu-error">{error}</div>}
+/** A screen under the main buttons: the × and a title; × or Échap goes back */
+function Sub({ title, onBack, children }: { title: string; onBack: () => void; children: ReactNode }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.code === 'Escape' && onBack()
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  }, [onBack])
+  return (
+    <div className="sm-sub">
+      <div className="sm-sub-head">
+        <CloseButton label="Retour" onClose={onBack} />
+        <h1>{title}</h1>
+      </div>
+      {children}
+    </div>
+  )
+}
+
+function NameInput({ name, setName, onEnter }: { name: string; setName: (n: string) => void; onEnter?: () => void }) {
+  return (
+    <input
+      className="sm-input"
+      value={name}
+      maxLength={NAME_MAX}
+      placeholder="Ton nom d'étudiant"
+      autoComplete="off"
+      spellCheck={false}
+      autoFocus
+      onChange={(e) => setName(e.target.value)}
+      onKeyDown={(e) => e.key === 'Enter' && onEnter?.()}
+    />
+  )
+}
+
+/** Name and look (shirt colour; the other looks wait for the roster's models) */
+function Customize({ name, setName }: { name: string; setName: (n: string) => void }) {
+  const look = useProfile((s) => s.look)
+  const clean = cleanName(name)
+  return (
+    <div className="sm-panel">
+      <label className="sm-label">Pseudo</label>
+      <NameInput name={name} setName={(n) => (setName(n), cleanName(n) && saveName(cleanName(n)))} />
+      {!clean && <div className="sm-error">Choisis un pseudo.</div>}
+      <label className="sm-label">Couleur du t-shirt</label>
+      <div className="sm-looks">
+        {PLAYER_LOOKS.map((_, i) => (
+          <button key={i} className={`sm-look${look === i ? ' on' : ''}`} aria-label={`T-shirt ${i + 1}`} onClick={() => setLook(i)}>
+            <Portrait look={i} size={44} />
+            <span style={{ background: lookColour(i) }} />
+          </button>
+        ))}
       </div>
     </div>
   )
 }
 
-/** In-game: the room code, who is here, and a button to copy the invite link. */
+/** Top right: level, name, XP bar, DH, settings, portrait */
+function ProfileCard({ onSettings }: { onSettings: () => void }) {
+  const xp = useProfile((s) => s.xp)
+  const look = useProfile((s) => s.look)
+  const amHost = useNet((s) => s.status === 'online' && s.id === s.host)
+  const { level, into, need } = levelOf(xp)
+  const name = savedName() || 'Étudiant'
+  return (
+    <div className="sm-profile">
+      <div className="sm-level" title={`Niveau ${level}`}>
+        {level}
+      </div>
+      <div className="sm-who">
+        <div className="sm-name">
+          {name.toUpperCase()} {amHost && <span>(Hôte)</span>}
+        </div>
+        <div className="sm-xp" title={`${into} / ${need} XP`}>
+          <i style={{ width: `${(into / need) * 100}%` }} />
+        </div>
+      </div>
+      <div className="sm-dh">
+        {savedDh()} <small>DH</small>
+      </div>
+      <button className="sm-icon-btn" aria-label="Options" onClick={onSettings}>
+        <Icon name="gear" size={18} />
+      </button>
+      <div className="sm-portrait">
+        <Portrait look={look} size={34} />
+      </div>
+    </div>
+  )
+}
+
+/** In-game: the room code, the mode, who is here, invite, and (host) public or private */
 export function RoomBadge() {
   const room = useNet((s) => s.room)
   const status = useNet((s) => s.status)
@@ -137,9 +392,11 @@ export function RoomBadge() {
   const host = useNet((s) => s.host)
   const id = useNet((s) => s.id)
   const mode = useNet((s) => s.mode)
+  const vis = useNet((s) => s.vis)
   const [copied, setCopied] = useState(false)
-  if (!room || status === 'off') return null
+  if (!room || status === 'off' || status === 'refused') return null
   const others = Object.entries(players)
+  const rules = MODES[mode]
   const copy = () => {
     const url = new URL(location.href)
     url.search = `?room=${room}`
@@ -152,9 +409,10 @@ export function RoomBadge() {
     <div className="room-badge glass">
       <div className="room-head">
         <span className="room-code">
-          {mode === 'pvp' ? 'PvP' : 'Coop'} · {room}
+          {rules.label}
+          {vis === 'private' ? ' (privée)' : ''} · {room}
         </span>
-        <span className="room-count">{status === 'online' ? `${others.length + 1}/${MAX_PLAYERS}` : 'reconnexion…'}</span>
+        <span className="room-count">{status === 'online' ? `${others.length + 1}/${rules.maxPlayers}` : 'reconnexion…'}</span>
         <button className="room-copy" onClick={copy}>
           {copied ? 'Lien copié' : 'Inviter'}
         </button>
@@ -168,6 +426,11 @@ export function RoomBadge() {
           {pid === host && <span className="room-you"> · hôte</span>}
         </div>
       ))}
+      {host === id && status === 'online' && (
+        <button className="room-copy room-vis" onClick={() => setVisibility(vis === 'public' ? 'private' : 'public')}>
+          Rendre {vis === 'public' ? 'privée' : 'publique'}
+        </button>
+      )}
     </div>
   )
 }

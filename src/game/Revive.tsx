@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import { useEffect, useRef, useState } from 'react'
 import { useCombat } from './combat'
 import { PromptBubble } from './Interact'
-import { isPvp, online, remotes, useNet } from './net'
+import { online, remotes, rules, useNet } from './net'
 import { inMenu } from './pause'
 import { playerPosition } from './Player'
 import { reviving, standUp, useRun } from './run'
@@ -67,7 +67,7 @@ export function Revive() {
     // up to half a second a frame (longer: the tab was in the background)
     const dt = Math.min((t - lastAt.current) / 1000, 0.5)
     lastAt.current = t
-    const coop = online() && !isPvp()
+    const coop = online() && rules().revive
     const map = useTravel.getState().map
     const meDown = useCombat.getState().down
 

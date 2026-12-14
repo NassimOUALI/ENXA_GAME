@@ -2,7 +2,7 @@ import { useFrame } from '@react-three/fiber'
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 import { targets } from './combat'
-import { isPvp } from './net'
+import { rules } from './net'
 import { inMenu } from './pause'
 import { playerPosition } from './Player'
 import { useWaves } from './Waves'
@@ -32,7 +32,7 @@ export function EnemyTracker() {
   useFrame(({ camera, size }) => {
     markers.length = 0
     const w = useWaves.getState()
-    if (w.phase !== 'fighting' || w.left > SHOW_AT || isPvp() || inMenu()) return
+    if (w.phase !== 'fighting' || w.left > SHOW_AT || !rules().waves || inMenu()) return
     camera.getWorldDirection(_fwd)
     for (const t of targets) {
       const dist = Math.round(t.position.distanceTo(playerPosition))

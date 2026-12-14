@@ -1,0 +1,577 @@
+/* The start menu (Menu.tsx), after the owner's mockup: tasks/menu-design/menu-mockup.png */
+.sm {
+  --gold: #f2b632;
+  --gold-2: #e08a1e;
+  --slate: rgba(30, 38, 52, 0.82);
+  --slate-line: rgba(150, 175, 210, 0.28);
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  overflow: hidden auto;
+  font-family: var(--font);
+  color: #fff;
+  background: #1b2430 center / cover no-repeat;
+  animation: fade-in 0.25s ease-out;
+}
+.sm-shade {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, rgba(10, 14, 22, 0.88) 0%, rgba(10, 14, 22, 0.6) 30%, rgba(10, 14, 22, 0.05) 58%, rgba(10, 14, 22, 0) 100%);
+}
+.sm-logo {
+  position: relative;
+  display: block;
+  width: min(300px, 70vw);
+  margin: 28px 0 0 52px;
+  filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.45));
+}
+.sm-left {
+  position: relative;
+  width: 300px;
+  margin: 18px 0 70px 52px;
+}
+.sm-left.wide {
+  width: min(560px, calc(100vw - 104px));
+}
+
+/* The main buttons */
+.sm-buttons {
+  display: grid;
+  gap: 11px;
+}
+.sm-main {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 42px;
+  padding: 0 16px;
+  border: 1px solid var(--slate-line);
+  border-radius: 8px;
+  background: var(--slate);
+  color: #fff;
+  font: 700 15px var(--font);
+  letter-spacing: 0.01em;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+  transition: background 0.12s, border-color 0.12s, transform 0.1s;
+}
+.sm-main.focused:not(:disabled) {
+  border-color: #ffd77a;
+  background: linear-gradient(180deg, var(--gold), var(--gold-2));
+  box-shadow: 0 0 0 2px rgba(255, 215, 122, 0.35), 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+.sm-main:active:not(:disabled) {
+  transform: scale(0.985);
+}
+.sm-main:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.sm-new {
+  position: absolute;
+  top: -8px;
+  right: 10px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--gold);
+  color: #2a1a00;
+  font: 800 10px var(--font);
+  font-style: normal;
+  letter-spacing: 0.04em;
+}
+.sm-best {
+  margin-top: 4px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+/* Screens under the buttons */
+.sm-sub {
+  display: grid;
+  gap: 12px;
+}
+.sm-sub-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding-left: 56px;
+}
+.sm-sub-head .x-close {
+  top: 0;
+  left: 0;
+}
+.sm-sub-head h1 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+}
+.sm-panel {
+  display: grid;
+  gap: 12px;
+  padding: 18px;
+  border: 1px solid var(--slate-line);
+  border-radius: 12px;
+  background: rgba(20, 26, 36, 0.88);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+}
+.sm-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.sm-panel h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+}
+.sm-settings .run-setting,
+.sm-settings .run-check {
+  margin: 0;
+}
+.sm-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--label-2);
+}
+.sm-hint {
+  font-size: 13px;
+  color: var(--label-2);
+}
+.sm-code {
+  color: #fff;
+  letter-spacing: 0.15em;
+}
+.sm-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.sm-row > .sm-btn {
+  flex: 1;
+}
+.sm-btn {
+  height: 42px;
+  padding: 0 16px;
+  border: 1px solid var(--slate-line);
+  border-radius: 8px;
+  background: var(--slate);
+  color: #fff;
+  font: 700 14px var(--font);
+  cursor: pointer;
+  transition: filter 0.12s, transform 0.1s;
+}
+.sm-btn.gold {
+  border-color: #ffd77a;
+  background: linear-gradient(180deg, var(--gold), var(--gold-2));
+  color: #1f1300;
+}
+.sm-btn.small {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+.sm-btn.wide {
+  width: 100%;
+}
+.sm-btn:hover:not(:disabled) {
+  filter: brightness(1.12);
+}
+.sm-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.sm-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.sm-icon-btn {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--slate-line);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+  cursor: pointer;
+}
+.sm-input {
+  height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--slate-line);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.35);
+  color: #fff;
+  font: 500 16px var(--font);
+  outline: none;
+}
+.sm-input:focus {
+  border-color: var(--gold);
+}
+.sm-input.code {
+  width: 130px;
+  text-align: center;
+  letter-spacing: 0.3em;
+  font-weight: 800;
+}
+.sm-status {
+  margin-top: 12px;
+  color: var(--label-2);
+}
+.sm-error {
+  margin-top: 4px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgba(224, 38, 47, 0.22);
+  color: #ffb3ad;
+  font-size: 14px;
+}
+.sm-left > .sm-error {
+  margin-top: 12px;
+}
+
+/* Room list */
+.sm-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sm-chip {
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--slate-line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--label-2);
+  font: 700 13px var(--font);
+  cursor: pointer;
+}
+.sm-chip.on {
+  border-color: var(--gold);
+  background: rgba(242, 182, 50, 0.18);
+  color: #fff;
+}
+.sm-rooms {
+  display: grid;
+  gap: 8px;
+  max-height: min(42vh, 360px);
+  overflow-y: auto;
+}
+.sm-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 18px 12px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--label-2);
+  font-size: 14px;
+}
+.sm-room {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+}
+.sm-room.closed {
+  opacity: 0.65;
+}
+.sm-room-main {
+  flex: 1;
+  min-width: 0;
+}
+.sm-room-name {
+  overflow: hidden;
+  font-weight: 700;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.sm-room-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--label-2);
+}
+.sm-tag {
+  padding: 1px 7px;
+  border-radius: 5px;
+  background: rgba(143, 211, 255, 0.18);
+  color: #bfe6ff;
+  font-size: 12px;
+  font-weight: 700;
+}
+.sm-room-count {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Create */
+.sm-modes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+}
+.sm-mode {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid var(--slate-line);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  color: #fff;
+  font: 14px var(--font);
+  text-align: left;
+  cursor: pointer;
+}
+.sm-mode b {
+  font-size: 16px;
+}
+.sm-mode span {
+  color: var(--label-2);
+  font-size: 13px;
+}
+.sm-mode small {
+  color: var(--gold);
+  font-weight: 700;
+}
+.sm-mode.on {
+  border-color: var(--gold);
+  background: rgba(242, 182, 50, 0.14);
+}
+.sm-seg {
+  display: inline-flex;
+  justify-self: start;
+  padding: 3px;
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.35);
+}
+.sm-seg button {
+  height: 32px;
+  padding: 0 16px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--label-2);
+  font: 700 14px var(--font);
+  cursor: pointer;
+}
+.sm-seg button.on {
+  background: var(--slate);
+  color: #fff;
+  box-shadow: inset 0 0 0 1px var(--gold);
+}
+
+/* Waiting room */
+.sm-players {
+  display: grid;
+  gap: 6px;
+}
+.sm-player {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  font-weight: 700;
+}
+.sm-player span {
+  color: var(--label-2);
+  font-weight: 500;
+}
+
+/* Customize */
+.sm-looks {
+  display: flex;
+  gap: 10px;
+}
+.sm-look {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 8px;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  cursor: pointer;
+}
+.sm-look span {
+  width: 28px;
+  height: 6px;
+  border-radius: 3px;
+}
+.sm-look.on {
+  border-color: var(--gold);
+}
+
+/* Controls */
+.sm-controls {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.sm-controls th {
+  padding: 0 8px 8px;
+  color: var(--label-2);
+  font-size: 12px;
+  text-align: left;
+}
+.sm-controls td {
+  padding: 7px 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.sm-controls td:last-child {
+  color: var(--label-2);
+}
+.sm-controls kbd {
+  display: inline-block;
+  min-width: 18px;
+  margin: 1px 4px 1px 0;
+  padding: 2px 6px;
+  border: 1px solid var(--slate-line);
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.08);
+  font: 700 12px var(--font);
+  text-align: center;
+}
+
+/* Profile card */
+.sm-profile {
+  position: absolute;
+  top: 18px;
+  right: 22px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px 8px 12px;
+  border: 1px solid var(--slate-line);
+  border-radius: 10px;
+  background: var(--slate);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+.sm-level {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 34px;
+  clip-path: polygon(50% 0, 100% 22%, 100% 72%, 50% 100%, 0 72%, 0 22%);
+  background: linear-gradient(180deg, var(--gold), var(--gold-2));
+  color: #2a1a00;
+  font-weight: 900;
+}
+.sm-who {
+  min-width: 120px;
+}
+.sm-name {
+  font-weight: 800;
+  font-size: 14px;
+}
+.sm-name span {
+  color: var(--label-2);
+  font-weight: 500;
+}
+.sm-xp {
+  height: 6px;
+  margin-top: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+.sm-xp i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--gold);
+}
+.sm-dh {
+  color: var(--gold);
+  font-weight: 800;
+  font-size: 17px;
+}
+.sm-dh small {
+  color: var(--label-2);
+  font-size: 12px;
+}
+.sm-portrait {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--slate-line);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+/* Footer */
+.sm-footer {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  padding: 7px 16px;
+  background: rgba(10, 14, 22, 0.85);
+  color: var(--label-2);
+  font-size: 12px;
+}
+
+/* Phones: one column over the background, a smaller logo, the profile card on one line */
+@media (max-width: 720px) {
+  .sm-shade {
+    background: linear-gradient(180deg, rgba(10, 14, 22, 0.55), rgba(10, 14, 22, 0.85));
+  }
+  .sm-logo {
+    width: min(200px, 56vw);
+    margin: 70px auto 0;
+  }
+  .sm-left,
+  .sm-left.wide {
+    width: auto;
+    margin: 16px 14px 80px;
+  }
+  .sm-profile {
+    top: 10px;
+    left: 10px;
+    right: 10px;
+    gap: 8px;
+    padding: 6px 8px;
+  }
+  .sm-who {
+    flex: 1;
+    min-width: 0;
+  }
+  .sm-portrait,
+  .sm-profile .sm-icon-btn {
+    display: none;
+  }
+  .sm-footer span:nth-child(n + 3) {
+    display: none;
+  }
+}
+@media (max-height: 560px) and (min-width: 721px) {
+  .sm-logo {
+    width: 210px;
+    margin-top: 14px;
+  }
+  .sm-buttons {
+    gap: 7px;
+  }
+  .sm-main {
+    height: 36px;
+  }
+}

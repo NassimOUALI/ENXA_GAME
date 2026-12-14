@@ -4,6 +4,8 @@ import { describeEffect, FILIERE_LABELS, FILIERE_ORDER, RARITY_LABELS, UNLOCK_LA
 import { usePlayer } from '../game/stats'
 import { useUi } from '../game/ui'
 import './panels.css'
+import { closeWindow } from '../game/windows'
+import { CloseButton } from './CloseButton'
 import { WeaponPreview } from './WeaponPreview'
 
 // What each shopkeeper says when you open their shop (shops not listed say nothing)
@@ -15,7 +17,7 @@ const GREETINGS: Record<string, string> = {
 /** A shop from items.json: its items on the left, the chosen one's details and Buy on the right. */
 export function Shop() {
   const panel = useUi((s) => s.panel)
-  const close = useUi((s) => s.close)
+  const close = closeWindow
   const data = useItems((s) => s.data)
   const dh = usePlayer((s) => s.dh)
   const bag = usePlayer((s) => s.bag)
@@ -46,17 +48,6 @@ export function Shop() {
     setSelected(null)
     setMsg(null)
   }, [shopId])
-  useEffect(() => {
-    if (!shopId) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.code === 'Escape') {
-        e.preventDefault()
-        close()
-      }
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [shopId, close])
 
   if (!shopId) return null
   if (!data || !shop) return <Backdrop onClose={close}>Chargement…</Backdrop>
@@ -72,6 +63,7 @@ export function Shop() {
   return (
     <Backdrop onClose={close}>
       <div className="panel" onClick={(e) => e.stopPropagation()}>
+        <CloseButton onClose={close} />
         <div className="panel-head">
           <div className="panel-title">{shop.name}</div>
           <div className="panel-dh">{dh} DH</div>
@@ -138,12 +130,6 @@ export function Shop() {
             )}
           </div>
         )}
-        <div className="panel-foot">
-          <span />
-          <button className="panel-close" onClick={close}>
-            Échap · Fermer
-          </button>
-        </div>
       </div>
     </Backdrop>
   )

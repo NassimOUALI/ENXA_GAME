@@ -7,7 +7,8 @@ import * as THREE from 'three'
 import { PLAYER, PLAYER_SPAWN, START_YAW, TOP_VIEW } from './constants'
 import type { Control } from './controls'
 import { Character } from './character/Character'
-import type { CharacterAction } from './character/characters'
+import { PLAYER_LOOKS, type CharacterAction } from './character/characters'
+import { useProfile } from './profile'
 import { playerHit, strike, targetOnRay, useCombat } from './combat'
 import { fx, isFrozen, sfx, shake } from './fx'
 import { canSprint, itemOf, spendEnergy, stat, statRatio, usePlayer } from './stats'
@@ -16,7 +17,7 @@ import { TOUCH_RUN_AT, touchInput } from './touch'
 import { useUi } from './ui'
 import { useTravel } from './travel'
 import { useMenu } from './menu'
-import { isPvp, online, send } from './net'
+import { online, rules, send } from './net'
 import { knockedOut as pvpKnockedOut, shielded } from './pvp'
 import { inMenu } from './pause'
 import { reviving, useRun } from './run'
@@ -134,6 +135,7 @@ export function Player() {
   // The equipped weapon, in his right hand
   const weaponId = usePlayer((s) => s.equipped.weapon)
   const held = useMemo(() => (weaponId ? weaponModel(weaponId) : null), [weaponId])
+  const look = useProfile((s) => PLAYER_LOOKS[s.look] ?? PLAYER_LOOKS[0])
   const punch = useRef({ until: 0, start: 0, step: -1, requested: false, queuedAt: -Infinity, landed: true, lunge: 0, aim: new THREE.Vector3(), combo: COMBOS.fists })
   const actionSpeed = useRef(1)
   const actionId = useRef(0)
@@ -189,6 +191,7 @@ export function Player() {
     document.addEventListener('mousemove', onMove)
     canvas.addEventListener('wheel', onWheel, { passive: true })
     // The mouse let go (Échap, or switching window) with nothing else open: the pause menu
+    // (windows.ts keeps that same Échap from closing it again)
     const onLockChange = () => {
       if (!document.pointerLockElement && !inMenu() && !TOP_VIEW) useUi.getState().open({ kind: 'pause' })
     }
@@ -403,7 +406,7 @@ export function Player() {
     const p = rb.translation()
     // PvP: straight back up elsewhere. Otherwise the student goes down and stays down until a
     // teammate revives them or the run ends (run.ts); a new run sends them back to the spawn point.
-    const knockedOut = useCombat.getState().hp <= 0 && isPvp()
+    const knockedOut = useCombat.getState().hp <= 0 && rules().respawn === 'instant'
     if (knockedOut) useCombat.getState().reset()
     else if (useCombat.getState().hp <= 0 && !down) {
       useCombat.setState({ down: true })
@@ -414,7 +417,7 @@ export function Player() {
     let respawning = p.y < -20 || knockedOut || runRespawn
     let spawn = travel.arrival?.position ?? PLAYER_SPAWN
     // PvP: the server gives the K.O. to whoever hit us last; come back on the campus, far from the others
-    if (respawning && isPvp()) {
+    if (respawning && rules().respawn === 'instant') {
       const away = pvpKnockedOut()
       if (travel.map === 'campus') spawn = away
       else {
@@ -567,7 +570,7 @@ export function Player() {
       <CapsuleCollider args={[PLAYER.halfHeight, PLAYER.radius]} />
       <group ref={visual}>
         <group position-y={-(PLAYER.halfHeight + PLAYER.radius)}>
-          <Character id="student-male" action={action} held={held} actionSpeed={actionSpeed} actionId={actionId} />
+          <Character id={look} action={action} held={held} actionSpeed={actionSpeed} actionId={actionId} />
         </group>
       </group>
     </RigidBody>

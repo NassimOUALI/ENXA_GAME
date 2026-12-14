@@ -11,3 +11,12 @@ class_name = "CoopRoom"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["CoopRoom"]
+
+# The list of open rooms (one instance, "main"), reached by the rooms through this binding only
+[[durable_objects.bindings]]
+name = "Lobby"
+class_name = "Lobby"
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Lobby"]

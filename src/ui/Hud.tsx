@@ -7,7 +7,7 @@ import { usePerks } from '../game/perks'
 import { IS_TOUCH } from '../game/touch'
 import { useUi } from '../game/ui'
 import { startWave, useWaves } from '../game/Waves'
-import { useNet } from '../game/net'
+import { useNet, useRules } from '../game/net'
 import { nameOf, usePvp, WIN_KILLS } from '../game/pvp'
 import { liveBosses, type BossInfo } from '../game/projectiles'
 import { Tips } from './Tips'
@@ -27,7 +27,7 @@ export function Hud() {
   const stress = usePlayer((s) => s.stress)
   const dh = usePlayer((s) => s.dh)
   const panel = useUi((s) => s.panel)
-  const pvp = useNet((s) => s.status === 'online' && s.mode === 'pvp')
+  const { waves, pvpHits } = useRules()
   // Red flash for a moment after each hit
   const [flash, setFlash] = useState(false)
   useEffect(() => {
@@ -48,10 +48,10 @@ export function Hud() {
           <i />
         </div>
       )}
-      {/* Health, energy, stress, money */}
+      {/* Health, energy, stress, money (not at a computer: its × goes there, and the computer shows the DH) */}
       <div
         className="glass"
-        style={{ position: 'fixed', left: 16, top: 16, width: 230, padding: '12px 14px 10px', borderRadius: 20, pointerEvents: 'none' }}
+        style={{ position: 'fixed', left: 16, top: 16, width: 230, padding: '12px 14px 10px', borderRadius: 20, pointerEvents: 'none', display: atComputer ? 'none' : undefined }}
       >
         <Bar label="Santé" value={`${Math.round(hp)}`} ratio={hp / maxHp} color={hp > maxHp * 0.3 ? 'var(--green)' : 'var(--red)'} />
         <Bar label="Énergie" value={`${Math.round(energy)}`} ratio={energy / energyMax()} color="var(--yellow)" />
@@ -68,9 +68,9 @@ export function Hud() {
       {!panel && <DownBanner />}
       {!panel && !atComputer && <QuickSlots />}
       {!panel && !atComputer && <Tips />}
-      {!panel && !atComputer && (pvp ? <PvpScore /> : <WaveBadge />)}
-      {!pvp && !panel && !atComputer && <BossBars />}
-      {pvp && <KillFeed />}
+      {!panel && !atComputer && (waves ? <WaveBadge /> : <PvpScore />)}
+      {waves && !panel && !atComputer && <BossBars />}
+      {pvpHits && <KillFeed />}
       {IS_TOUCH && !panel && !atComputer && (
         <button
           data-touch-ui
@@ -101,7 +101,7 @@ export function Hud() {
           className="glass"
           style={{ position: 'fixed', left: 16, bottom: 16, padding: '10px 14px', borderRadius: 16, fontSize: 12, lineHeight: 1.7, color: 'var(--label-2)', pointerEvents: 'none' }}
         >
-          <Keys k="Clic" t="caméra" /> <Keys k="Échap" t="pause" />
+          <Keys k="Clic" t="caméra" /> <Keys k="P" t="pause" />
           <br />
           <Keys k="ZQSD / WASD" t="marcher" /> <Keys k="Maj" t="courir" /> <Keys k="Espace" t="sauter" /> <Keys k="Clic gauche" t="frapper" />
           <br />

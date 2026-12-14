@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { useMenu } from '../game/menu'
-import { isPvp } from '../game/net'
+import { rules } from '../game/net'
 import { inMenu } from '../game/pause'
 import { usePlayer } from '../game/stats'
 import { useWaves } from '../game/Waves'
@@ -44,7 +44,7 @@ export function Tips() {
   useEffect(() => {
     if (menuOpen || shown) return
     const id = setInterval(() => {
-      if (inMenu() || isPvp()) return
+      if (inMenu() || !rules().waves) return
       const next = due(useTips.getState().seen, dh0)
       if (next) setShown(next)
     }, 400)
