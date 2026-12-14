@@ -24,3 +24,16 @@ export function cleanName(name: string) {
 export function saveName(name: string) {
   localStorage.setItem(NAME_KEY, name)
 }
+
+// ---- Best wave (shown on the start menu, kept between visits) ----
+const BEST_KEY = 'ensa.bestWave'
+export function bestWave() {
+  const n = Number(localStorage.getItem(BEST_KEY))
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0
+}
+/** Saves the wave if it beats the record; returns whether it did */
+export function saveBestWave(wave: number) {
+  if (wave <= bestWave()) return false
+  localStorage.setItem(BEST_KEY, String(Math.floor(wave)))
+  return true
+}

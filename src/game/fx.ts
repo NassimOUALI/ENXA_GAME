@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { useSettings } from './settings'
 
 // ---------------------------------------------------------------------------------------------
 // Fight "feel": hit-stop (animations freeze for a few hundredths of a second on impact),
@@ -25,7 +26,7 @@ export function shake(amount: number) {
 }
 
 // ---- floating numbers ---------------------------------------------------------------------------
-export type PopupKind = 'hit' | 'heavy' | 'ko' | 'hurt'
+export type PopupKind = 'hit' | 'heavy' | 'ko' | 'hurt' | 'crit' | 'status'
 export type Popup = { pos: THREE.Vector3; text: string; kind: PopupKind; at: number; drift: number; el?: HTMLDivElement }
 /** Read and drawn by CombatFx */
 export const popups: Popup[] = []
@@ -38,11 +39,18 @@ export function popup(pos: THREE.Vector3, text: string, kind: PopupKind = 'hit')
 export type Sound = 'swing' | 'hit' | 'heavy' | 'hurt' | 'ko' | 'windup' | 'click' | 'buzz'
 let ctx: AudioContext | null = null
 let noiseBuf: AudioBuffer | null = null
+/** Every sound goes through this, at the volume from the settings */
+let master: GainNode | null = null
 
 function audio() {
   try {
     ctx ??= new AudioContext()
     if (ctx.state === 'suspended') void ctx.resume()
+    if (!master) {
+      master = ctx.createGain()
+      master.connect(ctx.destination)
+    }
+    master.gain.value = useSettings.getState().volume
     if (!noiseBuf) {
       noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 0.5, ctx.sampleRate)
       const d = noiseBuf.getChannelData(0)
@@ -66,7 +74,7 @@ function noise(c: AudioContext, at: number, dur: number, freq: number, q: number
   const g = c.createGain()
   g.gain.setValueAtTime(gain, at)
   g.gain.exponentialRampToValueAtTime(0.0001, at + dur)
-  src.connect(f).connect(g).connect(c.destination)
+  src.connect(f).connect(g).connect(master!)
   src.start(at)
   src.stop(at + dur + 0.02)
 }
@@ -79,7 +87,7 @@ function thump(c: AudioContext, at: number, dur: number, from: number, to: numbe
   const g = c.createGain()
   g.gain.setValueAtTime(gain, at)
   g.gain.exponentialRampToValueAtTime(0.0001, at + dur)
-  o.connect(g).connect(c.destination)
+  o.connect(g).connect(master!)
   o.start(at)
   o.stop(at + dur + 0.02)
 }
@@ -120,7 +128,7 @@ export function sfx(kind: Sound) {
       g.gain.setValueAtTime(0.06, t)
       g.gain.setValueAtTime(0.06, t + 0.35)
       g.gain.exponentialRampToValueAtTime(0.0001, t + 0.45)
-      o.connect(g).connect(c.destination)
+      o.connect(g).connect(master!)
       o.start(t)
       o.stop(t + 0.5)
       break

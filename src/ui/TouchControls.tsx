@@ -123,10 +123,15 @@ export function TouchControls() {
       )}
       {button('Saut', 78, 24, 34, () => (touchInput.jump = true), () => (touchInput.jump = false))}
       {button('Frapper', 64, 116, 24, () => (touchInput.punch = true))}
-      {button('E', 56, 36, 128, () => {
-        dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE', key: 'e' }))
-        dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyE', key: 'e' }))
-      })}
+      {/* held down like the key: a tap uses things, holding it revives a teammate */}
+      {button(
+        'E',
+        56,
+        36,
+        128,
+        () => dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE', key: 'e' })),
+        () => dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyE', key: 'e' })),
+      )}
     </>
   )
 }

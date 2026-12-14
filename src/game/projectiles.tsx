@@ -1,4 +1,5 @@
 import { useFrame } from '@react-three/fiber'
+import { worldPaused } from './pause'
 import { useRapier } from '@react-three/rapier'
 import { useMemo, useRef } from 'react'
 import * as THREE from 'three'
@@ -7,6 +8,7 @@ import { sfx, shake } from './fx'
 import { fromHost, num, onNet, online, send, vec3 } from './net'
 import { playerPosition } from './Player'
 import { useTravel } from './travel'
+import { hasStatus } from './effects'
 
 // ---------------------------------------------------------------------------------------------
 // What the bosses throw. The host's boss decides each throw; every game (host and others)
@@ -45,6 +47,11 @@ type Shot = {
   land?: THREE.Vector3 // report: where it comes down
 }
 const shots: Shot[] = []
+/** Everything in the air disappears (a run ends) */
+export function clearShots() {
+  shots.length = 0
+  bosses.clear()
+}
 
 /** A boss throws: fly it here, and tell the others (host only calls this) */
 export function throwShot(kind: ShotKind, from: [number, number, number], to: [number, number, number], damage: number) {
@@ -223,12 +230,16 @@ export function Projectiles() {
   }
 
   useFrame((_, delta) => {
+    // Solo with a menu open: what's in the air waits too
+    if (worldPaused()) return
     const dt = Math.min(delta, 0.05)
     const now = performance.now() / 1000
     const here = useTravel.getState().map === 'campus'
     _chest.copy(playerPosition)
     const hurt = (s: Shot, at: THREE.Vector3) => {
       s.hit = true
+      // A Portable Firewall's barrier stops what the teachers throw
+      if (hasStatus('barrier')) return
       useCombat.getState().hurt(s.damage, at)
     }
 

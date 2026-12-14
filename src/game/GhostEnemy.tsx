@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { Character } from './character/Character'
 import type { CharacterAction } from './character/characters'
 import { targets, type Target } from './combat'
+import { hitContext } from './effects'
 import { sendHit, type EnemySnapshot } from './coop'
 import { PLAYER } from './constants'
 import { enemyScale, ENEMY_TYPES, type EnemyKind, type EnemyType } from './Enemy'
@@ -34,17 +35,22 @@ export function GhostEnemy({ netKey }: { netKey: number }) {
   const target = useMemo<Target>(
     () => ({
       position: new THREE.Vector3(),
-      hit: (damage, from, knock, heavy) => {
+      hit: (damage, from, knock, heavy, _by, fx, crit) => {
         const s = st.current
         if (s.predictedHp <= 0) return
+        // Only statuses (an item): the host shows them
+        if (damage <= 0) {
+          sendHit(netKey, 0, from, 0, false, fx)
+          return
+        }
         s.predictedHp = Math.max(0, s.predictedHp - damage)
         const ko = s.predictedHp === 0
         flashAt.current = performance.now() / 1000
-        popup(target.position, ko ? 'K.O.' : String(damage), ko ? 'ko' : heavy ? 'heavy' : 'hit')
+        popup(target.position, ko ? 'K.O.' : crit ? `${damage}!` : String(damage), ko ? 'ko' : crit ? 'crit' : heavy ? 'heavy' : 'hit')
         sfx(ko ? 'ko' : heavy ? 'heavy' : 'hit')
         hitStop(ko ? 0.16 : heavy ? 0.1 : 0.06)
         shake(ko ? 0.5 : heavy ? 0.35 : 0.15)
-        sendHit(netKey, damage, from, knock, heavy)
+        sendHit(netKey, damage, from, knock, heavy, fx, hitContext.ranged)
       },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -1,18 +1,22 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import { useCombat } from './combat'
+import { playerHit, useCombat } from './combat'
+import { closestTarget, cooldownOf, dhGain, enemyStatusOf, targetsNear, type EnemyFx } from './effects'
+import { useUi } from './ui'
+import { isUnlocked } from './progress'
 import { useItems, type Effect, type Item, type Slot, type StatId } from './items'
+import { perkBonus } from './perks'
 
 // The student's wallet, energy, stress, bag and equipment, and the effects of what they eat or wear.
 // Health stays in combat.ts (useCombat); everything here is saved in the browser between visits.
 
 const START_DH = 50
-const ENERGY_MAX = 100
+const ENERGY_MAX = 100 // before the item data loads
 const STRESS_MAX = 100
 const BAG_SLOTS = 12 // stacks the bag holds before any backpack
 const SPRINT_COST = 14 // energy per second while sprinting
 const ENERGY_REGEN = 9 // per second, once REGEN_DELAY has passed since energy was last spent
-const REGEN_DELAY = 1 // s
+const REGEN_DELAY = 0.5 // s
 const SPRINT_AGAIN_AT = 20 // after running out, no sprinting until energy is back to this
 
 // When energy was last spent (sprinting, punching), and whether it ran out
@@ -33,6 +37,12 @@ export function spendEnergy(amount: number) {
   return true
 }
 const STRESS_DECAY = 0.8 // per second
+/** Stress at 100: Burnout, every stat -30% for this long (s); stress then drops back to BURNOUT_AFTER */
+const BURNOUT_TIME = 15
+const BURNOUT_AFTER = 60
+const BURNOUT_STATS = new Set<StatId>(['attack', 'defense', 'speed', 'focus', 'luck', 'knowledge'])
+/** m: how far an item aimed at an enemy reaches */
+const ITEM_RANGE = 12
 export const STRESS_PER_HIT = 6
 
 type Buff = { item: string; stat: StatId; value: number; mode: 'flat' | 'percent'; until: number }
@@ -72,10 +82,16 @@ type PlayerState = {
 const now = () => performance.now() / 1000
 let toastId = 0
 
-/** Base value of a stat from the item data, plus what is equipped and active buffs. */
+/** Base values while the item data is still loading */
+const FALLBACK_BASE: Partial<Record<StatId, number>> = { speed: 5, hp: 100, energy: 100, attack: 10, defense: 5 }
+
+/**
+ * Base value of a stat from the item data, plus what is equipped, active buffs and this run's
+ * perks. For hp and energy this is the maximum (passive "hp" on gear raises max health).
+ */
 export function stat(id: StatId): number {
   const data = useItems.getState().data
-  const base = data?.student_stats[id]?.base ?? (id === 'speed' ? 5 : 0)
+  const base = (data?.student_stats[id]?.base ?? FALLBACK_BASE[id] ?? 0) + perkBonus(id)
   const s = usePlayer.getState()
   let flat = 0
   let percent = 0
@@ -89,7 +105,8 @@ export function stat(id: StatId): number {
   }
   const t = now()
   for (const b of s.buffs) if (b.stat === id && b.until > t) add(b)
-  return (base + flat) * (1 + percent / 100)
+  const burnout = BURNOUT_STATS.has(id) && s.statuses.some((x) => x.name === 'burnout' && x.until > t)
+  return (base + flat) * (1 + percent / 100) * (burnout ? 0.7 : 1)
 }
 
 /** Ratio of a stat to its base (1 = unchanged), e.g. for movement speed */
@@ -119,15 +136,33 @@ export function bagUsed(bag: Record<string, number>) {
 export const usePlayer = create<PlayerState>()(
   persist(
     (set, get) => {
+      /** An item used on enemies: the closest one (target enemy) or all round the student (area) */
+      const onEnemies = (e: Effect, damage: number, fx: EnemyFx[]) => {
+        const at = playerHit.position
+        const hit = e.target === 'area' ? targetsNear(at, e.radius ?? 4) : [closestTarget(at, ITEM_RANGE)].filter((x) => !!x)
+        for (const tg of hit) tg!.hit(damage, at, damage ? 5 : 0, false, undefined, fx)
+        return hit.length
+      }
       const applyNow = (item: Item, e: Effect) => {
         const t = now()
+        // Effects that land on enemies
+        if (e.target === 'enemy' || e.target === 'area') {
+          const st = enemyStatusOf(e.status)
+          let n = -1
+          if (e.type === 'damage' && !e.trigger) n = onEnemies(e, Math.round(e.value), [])
+          else if (e.type === 'damage_over_time') n = onEnemies(e, 0, [{ s: 'dot', d: e.duration, v: e.value }])
+          else if (e.type === 'debuff_enemy' && e.stat === 'defense') n = onEnemies(e, 0, [{ s: 'weak', d: e.duration, v: Math.abs(e.value) }])
+          else if (e.type === 'status' && st) n = onEnemies(e, 0, [{ s: st, d: e.duration, v: e.value }])
+          if (n === 0) get().toast('Aucun ennemi assez proche', 'var(--yellow)')
+          return
+        }
         if (!e.stat && e.type !== 'status') return
         switch (e.type) {
           case 'restore':
             if (e.stat === 'hp') {
               const c = useCombat.getState()
               useCombat.setState({ hp: Math.min(c.maxHp, Math.max(0, c.hp + e.value)) })
-            } else if (e.stat === 'energy') set({ energy: clamp(get().energy + e.value, 0, ENERGY_MAX) })
+            } else if (e.stat === 'energy') set({ energy: clamp(get().energy + e.value, 0, energyMax()) })
             else if (e.stat === 'stress') set({ stress: clamp(get().stress + e.value, 0, STRESS_MAX) })
             else if (e.stat === 'dh') get().earnDH(e.value)
             break
@@ -160,7 +195,7 @@ export const usePlayer = create<PlayerState>()(
         toasts: [],
 
         earnDH: (amount, reason) => {
-          const n = Math.round(amount)
+          const n = Math.round(amount > 0 ? dhGain(amount) : amount)
           if (!n) return
           set({ dh: get().dh + n })
           get().toast(`+${n} DH${reason ? ` · ${reason}` : ''}`, 'var(--yellow)')
@@ -172,6 +207,7 @@ export const usePlayer = create<PlayerState>()(
         },
         buy: (item) => {
           const s = get()
+          if (!isUnlocked(item.unlock)) return 'Pas encore débloqué'
           if (s.dh < item.price) return 'Pas assez de DH'
           const have = s.bag[item.id] ?? 0
           if (!item.stackable && (have > 0 || Object.values(s.equipped).includes(item.id))) return 'Tu en as déjà un'
@@ -187,11 +223,12 @@ export const usePlayer = create<PlayerState>()(
           const item = itemOf(id)
           if (!item || !s.bag[id]) return null
           if (item.slot) return get().equip(id)
+          if (useCombat.getState().down) return 'Tu es K.O.'
           const t = now()
           if ((s.cooldowns[id] ?? 0) > t) return `Attends ${Math.ceil(s.cooldowns[id] - t)} s`
           const bag = { ...s.bag, [id]: s.bag[id] - 1 }
           if (bag[id] <= 0) delete bag[id]
-          set({ bag, cooldowns: { ...s.cooldowns, [id]: t + (item.cooldown ?? 0) } })
+          set({ bag, cooldowns: { ...s.cooldowns, [id]: t + cooldownOf(item.cooldown ?? 0) } })
           for (const e of item.effects) applyNow(item, e)
           get().toast(`${item.name} utilisé`, 'var(--green)')
           return null
@@ -223,18 +260,31 @@ export const usePlayer = create<PlayerState>()(
         tick: (dt, sprinting) => {
           const s = get()
           const t = now()
-          let energy = s.energy
+          const maxEnergy = energyMax()
+          // Never above the maximum (it drops when a perk or a piece of gear goes)
+          let energy = Math.min(s.energy, maxEnergy)
+          // Max health follows gear and perks: what is gained is added to health too
+          const c = useCombat.getState()
+          const maxHp = Math.max(1, Math.round(stat('hp')))
+          if (maxHp !== c.maxHp) useCombat.setState({ maxHp, hp: c.down ? c.hp : clamp(c.hp + Math.max(0, maxHp - c.maxHp), 0, maxHp) })
           if (sprinting) {
             energy = Math.max(0, energy - SPRINT_COST * dt)
             spentAt = t
             if (energy === 0) exhausted = true
-          } else if (t - spentAt >= REGEN_DELAY) energy = Math.min(ENERGY_MAX, energy + ENERGY_REGEN * dt)
+          } else if (t - spentAt >= REGEN_DELAY) energy = Math.min(maxEnergy, energy + ENERGY_REGEN * dt)
           if (exhausted && energy >= SPRINT_AGAIN_AT) exhausted = false
           let stress = clamp(s.stress - STRESS_DECAY * dt, 0, STRESS_MAX)
+          // Burnout: stress hit 100. Every stat -30% for 15 s, then stress comes back down
+          let statuses = s.statuses
+          const burnt = statuses.find((x) => x.name === 'burnout')
+          if (!burnt && s.stress >= STRESS_MAX - 0.01) {
+            statuses = [...statuses, { item: 'stress', name: 'burnout', until: t + BURNOUT_TIME }]
+            useUi.getState().showAlert('Burnout', 'Stress au max : -30 % sur tout pendant 15 s. Un thé à la menthe aide.', '🔥', 3)
+          } else if (burnt && burnt.until <= t) stress = Math.min(stress, BURNOUT_AFTER)
           let hpGain = 0
           for (const o of s.overTime) {
             const step = o.perSecond * dt
-            if (o.stat === 'energy') energy = clamp(energy + step, 0, ENERGY_MAX)
+            if (o.stat === 'energy') energy = clamp(energy + step, 0, maxEnergy)
             else if (o.stat === 'stress') stress = clamp(stress + step, 0, STRESS_MAX)
             else if (o.stat === 'hp') hpGain += step
           }
@@ -245,7 +295,7 @@ export const usePlayer = create<PlayerState>()(
           const patch: Partial<PlayerState> = { energy, stress }
           if (s.overTime.some((o) => o.until <= t)) patch.overTime = s.overTime.filter((o) => o.until > t)
           if (s.buffs.some((b) => b.until <= t)) patch.buffs = s.buffs.filter((b) => b.until > t)
-          if (s.statuses.some((b) => b.until <= t)) patch.statuses = s.statuses.filter((b) => b.until > t)
+          if (statuses !== s.statuses || statuses.some((b) => b.until <= t)) patch.statuses = statuses.filter((b) => b.until > t)
           set(patch)
         },
         toast: (text, color = '#fff') => {
@@ -272,7 +322,8 @@ function clamp(v: number, lo: number, hi: number) {
   return Math.min(hi, Math.max(lo, v))
 }
 
-export const ENERGY = { max: ENERGY_MAX }
+/** Most energy the student can have: 100, plus gear and perks */
+export const energyMax = () => Math.max(1, Math.round(stat('energy')))
 export const STRESS = { max: STRESS_MAX }
 
 if (import.meta.env.DEV) (window as unknown as { __playerState: unknown }).__playerState = usePlayer

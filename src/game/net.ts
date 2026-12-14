@@ -47,6 +47,8 @@ export type Remote = {
   hp: number
   /** Can't be hit right now (just respawned in PvP) */
   shielded: boolean
+  /** Co-op: the downed player they are reviving (holding E next to them), if any */
+  reviving: string | null
   fresh: boolean
 }
 export const remotes = new Map<string, Remote>()
@@ -171,7 +173,7 @@ function receive(msg: NetMessage) {
       if (!p || !msg.from || !net.players[msg.from]) return
       let r = remotes.get(msg.from)
       if (!r) {
-        r = { pos: { x: p[0], y: p[1], z: p[2] }, target: { x: 0, y: 0, z: 0 }, yaw: clampNum(msg.y, -10, 10, 0), targetYaw: 0, action: 'idle', actionId: 0, map: 'campus', weapon: null, hp: 100, shielded: false, fresh: true }
+        r = { pos: { x: p[0], y: p[1], z: p[2] }, target: { x: 0, y: 0, z: 0 }, yaw: clampNum(msg.y, -10, 10, 0), targetYaw: 0, action: 'idle', actionId: 0, map: 'campus', weapon: null, hp: 100, shielded: false, reviving: null, fresh: true }
         remotes.set(msg.from, r)
       }
       r.target.x = p[0]
@@ -182,8 +184,9 @@ function receive(msg: NetMessage) {
       r.actionId = clampNum(msg.i, 0, 1e9, 0)
       r.map = typeof msg.m === 'string' && MAPS.has(msg.m) ? (msg.m as MapId) : 'campus'
       r.weapon = typeof msg.w === 'string' && msg.w.length <= 64 ? msg.w : null
-      r.hp = clampNum(msg.h, 0, 100, r.hp)
+      r.hp = clampNum(msg.h, 0, 999, r.hp) // gear and perks raise max health above 100
       r.shielded = msg.sh === 1
+      r.reviving = typeof msg.rv === 'string' && msg.rv.length <= 64 ? msg.rv : null
       break
     }
   }

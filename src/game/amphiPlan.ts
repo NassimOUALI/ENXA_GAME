@@ -97,3 +97,10 @@ export const AMPHI_SIDE_DOORS = GEOMS.flatMap((g) =>
     }
   }),
 )
+
+/** Where a wave's enemies come in when you are inside the espace amphi: the lobby's ends, each stage */
+export const AMPHI_SPAWNS: [number, number, number][] = [
+  world([-14, -9], 0),
+  world([-14, 9], 0),
+  ...GEOMS.map((g) => world(g.at(g.back - 4.5, 0), -g.D + g.lift)),
+]

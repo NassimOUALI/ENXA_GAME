@@ -1,3 +1,5 @@
+import { Waves } from './game/Waves'
+import { CoinShots } from './game/CoinShots'
 import { KeyboardControls, Sky, Stats } from '@react-three/drei'
 import { Canvas, useThree } from '@react-three/fiber'
 import { Physics } from '@react-three/rapier'
@@ -21,6 +23,10 @@ import { LoadingScreen } from './ui/LoadingScreen'
 import { RoomBadge } from './ui/Menu'
 import { Shop } from './ui/Shop'
 import { TouchControls } from './ui/TouchControls'
+import { PauseMenu, RunResults } from './ui/RunMenus'
+import { PerkPicker } from './ui/PerkPicker'
+import { Revive } from './game/Revive'
+import { EnemyArrows, EnemyTracker } from './game/EnemyArrows'
 
 // Interior maps load only when the player first goes in
 const Library = lazy(() => import('./game/Library').then((m) => ({ default: m.Library })))
@@ -59,8 +65,13 @@ export default function App() {
           <Physics debug={debug}>
             <Suspense fallback={null}>{map === 'campus' ? <Campus /> : map === 'library' ? <Library /> : map === 'amphi' ? <Amphi /> : <Buildings />}</Suspense>
             <Player />
+            {/* the waves follow the student from map to map */}
+            <Waves />
+            <CoinShots />
             <CombatFx />
             <RemotePlayers />
+            <Revive />
+            <EnemyTracker />
           </Physics>
         </Suspense>
         {debug && <Stats />}
@@ -71,6 +82,10 @@ export default function App() {
       <Shop />
       <Inventory />
       <TouchControls />
+      <EnemyArrows />
+      <PerkPicker />
+      <PauseMenu />
+      <RunResults />
       <LoadingScreen />
       <RoomBadge />
     </KeyboardControls>

@@ -2,13 +2,16 @@ import { useEffect, useState } from 'react'
 import { useCombat } from '../game/combat'
 import { useComputer } from '../game/computer'
 import { STATUS_LABELS, useItems } from '../game/items'
-import { ENERGY, STRESS, usePlayer } from '../game/stats'
+import { energyMax, STRESS, usePlayer } from '../game/stats'
+import { usePerks } from '../game/perks'
 import { IS_TOUCH } from '../game/touch'
 import { useUi } from '../game/ui'
-import { useWaves } from '../game/Waves'
+import { startWave, useWaves } from '../game/Waves'
 import { useNet } from '../game/net'
 import { nameOf, usePvp, WIN_KILLS } from '../game/pvp'
 import { liveBosses, type BossInfo } from '../game/projectiles'
+import { QuickSlots } from './QuickSlots'
+import { DownBanner } from './RunMenus'
 import './panels.css'
 
 export function Hud() {
@@ -17,6 +20,9 @@ export function Hud() {
   const maxHp = useCombat((s) => s.maxHp)
   const hurtAt = useCombat((s) => s.hurtAt)
   const energy = usePlayer((s) => s.energy)
+  // redraw when a perk changes the maximum
+  usePerks((s) => s.taken.length)
+  usePlayer((s) => s.equipped)
   const stress = usePlayer((s) => s.stress)
   const dh = usePlayer((s) => s.dh)
   const panel = useUi((s) => s.panel)
@@ -47,7 +53,7 @@ export function Hud() {
         style={{ position: 'fixed', left: 16, top: 16, width: 230, padding: '12px 14px 10px', borderRadius: 20, pointerEvents: 'none' }}
       >
         <Bar label="Santé" value={`${Math.round(hp)}`} ratio={hp / maxHp} color={hp > maxHp * 0.3 ? 'var(--green)' : 'var(--red)'} />
-        <Bar label="Énergie" value={`${Math.round(energy)}`} ratio={energy / ENERGY.max} color="var(--yellow)" />
+        <Bar label="Énergie" value={`${Math.round(energy)}`} ratio={energy / energyMax()} color="var(--yellow)" />
         <Bar label="Stress" value={`${Math.round(stress)}`} ratio={stress / STRESS.max} color={stress > 70 ? 'var(--red)' : 'var(--purple)'} />
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginTop: 4 }}>
           <span style={{ fontSize: 22, fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--yellow)', fontVariantNumeric: 'tabular-nums' }}>{dh}</span>
@@ -56,7 +62,10 @@ export function Hud() {
         <Effects />
       </div>
       <Toasts />
-      <BigAlert />
+      {/* not over the perk choice (which says the wave is over itself) */}
+      {panel?.kind !== 'perks' && <BigAlert />}
+      {!panel && <DownBanner />}
+      {!panel && !atComputer && <QuickSlots />}
       {!panel && !atComputer && (pvp ? <PvpScore /> : <WaveBadge />)}
       {!pvp && !panel && !atComputer && <BossBars />}
       {pvp && <KillFeed />}
@@ -68,6 +77,11 @@ export function Hud() {
           style={{ position: 'fixed', right: 16, top: 16, padding: '10px 18px', borderRadius: 999, font: '600 15px var(--font)' }}
         >
           Sac
+        </button>
+      )}
+      {IS_TOUCH && !panel && !atComputer && (
+        <button data-touch-ui className="glass pause-btn" aria-label="Pause" onClick={() => useUi.getState().open({ kind: 'pause' })}>
+          II
         </button>
       )}
       <div
@@ -85,11 +99,11 @@ export function Hud() {
           className="glass"
           style={{ position: 'fixed', left: 16, bottom: 16, padding: '10px 14px', borderRadius: 16, fontSize: 12, lineHeight: 1.7, color: 'var(--label-2)', pointerEvents: 'none' }}
         >
-          <Keys k="Clic" t="caméra" /> <Keys k="Échap" t="libérer la souris" />
+          <Keys k="Clic" t="caméra" /> <Keys k="Échap" t="pause" />
           <br />
           <Keys k="ZQSD / WASD" t="marcher" /> <Keys k="Maj" t="courir" /> <Keys k="Espace" t="sauter" /> <Keys k="Clic gauche" t="frapper" />
           <br />
-          <Keys k="E" t="utiliser" /> <Keys k="Tab" t="sac" /> <Keys k="Molette" t="zoom" />
+          <Keys k="E" t="utiliser" /> <Keys k="Tab" t="sac" /> <Keys k="1–4" t="manger" /> <Keys k="Molette" t="zoom" />
         </div>
       )}
     </>
@@ -134,16 +148,22 @@ function Effects() {
   }, [any])
   if (!any) return null
   const t = performance.now() / 1000
+  // name -> until, and whether it's bad news (Burnout, aggro)
   const rows = new Map<string, number>()
+  const bad = new Set<string>()
   for (const e of [...buffs, ...overTime]) {
     const name = byId[e.item]?.name ?? e.item
     rows.set(name, Math.max(rows.get(name) ?? 0, e.until))
   }
-  for (const s of statuses) rows.set(STATUS_LABELS[s.name] ?? s.name, s.until)
+  for (const s of statuses) {
+    const name = STATUS_LABELS[s.name] ?? s.name
+    rows.set(name, s.until)
+    if (s.name === 'burnout' || s.name === 'aggro_up') bad.add(name)
+  }
   return (
     <div style={{ marginTop: 8, display: 'flex', flexWrap: 'wrap', gap: 4 }}>
       {[...rows].map(([name, until]) => (
-        <span key={name} style={{ padding: '3px 9px', borderRadius: 999, background: 'var(--fill)', color: 'var(--green)', fontSize: 11, fontWeight: 600 }}>
+        <span key={name} style={{ padding: '3px 9px', borderRadius: 999, background: 'var(--fill)', color: bad.has(name) ? 'var(--red)' : 'var(--green)', fontSize: 11, fontWeight: 600 }}>
           {name} · {Math.max(0, Math.ceil(until - t))} s
         </span>
       ))}
@@ -179,21 +199,22 @@ function BossBars() {
   )
 }
 
-/** Wave number and enemies left (or the countdown to the next wave), top right */
+/** Wave number and enemies left, or the button that starts the next wave, top right */
 function WaveBadge() {
-  const { wave, phase, nextAt, left } = useWaves()
-  const [, tick] = useState(0)
-  useEffect(() => {
-    if (phase !== 'waiting') return
-    const id = setInterval(() => tick((n) => n + 1), 250)
-    return () => clearInterval(id)
-  }, [phase])
-  if (!nextAt && phase === 'waiting') return null
-  const secs = Math.max(0, Math.ceil(nextAt - performance.now() / 1000))
+  const { wave, phase, left } = useWaves()
+  const canStart = useNet((s) => s.status !== 'online' || s.id === s.host)
   return (
     <div className="glass wave-badge">
       <div className="wave-title">Vague {wave}</div>
-      <div className="wave-sub">{phase === 'fighting' ? `${left} ennemi${left > 1 ? 's' : ''} restant${left > 1 ? 's' : ''}` : `commence dans ${secs} s`}</div>
+      {phase === 'fighting' ? (
+        <div className="wave-sub">{`${left} ennemi${left > 1 ? 's' : ''} restant${left > 1 ? 's' : ''}`}</div>
+      ) : canStart ? (
+        <button className="wave-start" onClick={startWave}>
+          Lancer <kbd>Entrée</kbd>
+        </button>
+      ) : (
+        <div className="wave-sub">en attente de l'hôte</div>
+      )}
     </div>
   )
 }

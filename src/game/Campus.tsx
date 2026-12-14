@@ -14,7 +14,6 @@ import { GenieMeca } from './GenieMeca'
 import { Ground } from './Ground'
 import { Lamps } from './Lamps'
 import { MediathequeCorner, MediathequeEntrance } from './MediathequeEntrance'
-import { Waves } from './Waves'
 import { PrayerContainer } from './PrayerContainer'
 import { Vehicles } from './Vehicles'
 import { TravelZone } from './TravelZone'
@@ -53,7 +52,6 @@ export function Campus() {
       <Walls />
       <Vehicles />
       {/* Fights come in waves, from round the courtyard */}
-      <Waves />
       <Bikes />
       <Vegetation />
       <Lamps />
