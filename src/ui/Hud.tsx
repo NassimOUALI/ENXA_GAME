@@ -10,6 +10,7 @@ import { startWave, useWaves } from '../game/Waves'
 import { useNet } from '../game/net'
 import { nameOf, usePvp, WIN_KILLS } from '../game/pvp'
 import { liveBosses, type BossInfo } from '../game/projectiles'
+import { Tips } from './Tips'
 import { QuickSlots } from './QuickSlots'
 import { DownBanner } from './RunMenus'
 import './panels.css'
@@ -66,6 +67,7 @@ export function Hud() {
       {panel?.kind !== 'perks' && <BigAlert />}
       {!panel && <DownBanner />}
       {!panel && !atComputer && <QuickSlots />}
+      {!panel && !atComputer && <Tips />}
       {!panel && !atComputer && (pvp ? <PvpScore /> : <WaveBadge />)}
       {!pvp && !panel && !atComputer && <BossBars />}
       {pvp && <KillFeed />}

@@ -1097,3 +1097,84 @@
   background: #0a84ff;
   color: #fff;
 }
+.place-marker {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(28, 28, 30, 0.62);
+  backdrop-filter: blur(8px);
+  color: #fff;
+  font-size: 12px;
+  pointer-events: none;
+  white-space: nowrap;
+  opacity: 0.9;
+}
+.place-marker b {
+  font-weight: 600;
+}
+.place-marker .place-dist {
+  color: rgba(235, 235, 245, 0.6);
+  font-variant-numeric: tabular-nums;
+}
+.place-marker.edge {
+  opacity: 0.75;
+}
+.tip-card {
+  position: fixed;
+  left: 50%;
+  top: 16px;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: min(520px, calc(100vw - 32px));
+  padding: 12px 14px 12px 16px;
+  border-radius: 18px;
+  background: rgba(28, 28, 30, 0.78);
+  backdrop-filter: blur(16px) saturate(1.4);
+  color: #fff;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
+  pointer-events: auto;
+  animation: tip-in 0.3s ease-out;
+}
+.tip-card b {
+  font-size: 15px;
+}
+.tip-card p {
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 1.35;
+  color: rgba(235, 235, 245, 0.75);
+}
+.tip-icon {
+  font-size: 24px;
+}
+.tip-card button {
+  border: none;
+  border-radius: 999px;
+  padding: 6px 14px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  background: #0a84ff;
+  color: #fff;
+  cursor: pointer;
+}
+@keyframes tip-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -8px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tip-card {
+    animation: none;
+  }
+}
