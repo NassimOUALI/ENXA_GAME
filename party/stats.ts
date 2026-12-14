@@ -57,7 +57,7 @@ function cleanEvent(raw: unknown): { e: StatsEventName; f: Record<string, number
 
 export class Stats extends DurableObject<object> {
   sql: SqlStorage
-  live = new Map<string, LiveSession>()
+  sessionsNow = new Map<string, LiveSession>()
   limits = new Map<string, { tokens: number; at: number }>()
 
   constructor(ctx: DurableObjectState, env: object) {
@@ -120,7 +120,7 @@ export class Stats extends DurableObject<object> {
   count(day: string, now: number, e: StatsEventName, f: Record<string, number | string | boolean>, who: { session: string; anon: string; mode: string; device: string }) {
     switch (e) {
       case 'hb': {
-        this.live.set(who.session, { anon: who.anon, at: now, mode: who.mode, menu: f.menu === true, device: who.device })
+        this.sessionsNow.set(who.session, { anon: who.anon, at: now, mode: who.mode, menu: f.menu === true, device: who.device })
         // the most students in a game at once (the start menu doesn't count)
         this.max(day, 'peak', this.playingNow().filter((s) => !s.menu).length)
         break
@@ -184,8 +184,43 @@ export class Stats extends DurableObject<object> {
   /** Sessions that sent a heartbeat in the last 2 minutes (forgets the older ones) */
   playingNow(): LiveSession[] {
     const now = Date.now()
-    for (const [id, s] of this.live) if (now - s.at > LIVE_MS) this.live.delete(id)
-    return [...this.live.values()]
+    for (const [id, s] of this.sessionsNow) if (now - s.at > LIVE_MS) this.sessionsNow.delete(id)
+    return [...this.sessionsNow.values()]
+  }
+
+  // ---- For the dashboard (party/admin.ts) ----
+
+  /** Who is here right now: in a game by mode, and on the start menu */
+  live() {
+    const now = this.playingNow()
+    const byMode: Record<string, number> = {}
+    for (const s of now) if (!s.menu) byMode[s.mode] = (byMode[s.mode] ?? 0) + 1
+    return { playing: now.filter((s) => !s.menu).length, menu: now.filter((s) => s.menu).length, byMode, phones: now.filter((s) => s.device === 'phone').length }
+  }
+
+  /** The totals of the last `days` days (today included): counters, players, sessions, errors */
+  report(days: number) {
+    const since = dayOf(Date.now() - (days - 1) * DAY_MS)
+    const counters: Record<string, number> = {}
+    for (const r of this.sql.exec<{ key: string; sum: number; top: number }>('SELECT key, SUM(n) AS sum, MAX(n) AS top FROM counters WHERE day >= ? GROUP BY key', since)) {
+      // a maximum stays a maximum over several days; the rest add up
+      counters[r.key] = r.key === 'peak' || r.key === 'best_wave' ? r.top : r.sum
+    }
+    const players = this.sql.exec<{ n: number }>('SELECT COUNT(DISTINCT anon) AS n FROM players WHERE day >= ?', since).one().n
+    const s = this.sql.exec<{ n: number; avg: number | null; total: number | null }>('SELECT COUNT(*) AS n, AVG(last - first) AS avg, SUM(last - first) AS total FROM sessions WHERE day >= ?', since).one()
+    const errors = this.sql.exec<{ msg: string; n: number; last: number }>('SELECT msg, SUM(n) AS n, MAX(last) AS last FROM errors WHERE day >= ? GROUP BY msg ORDER BY n DESC LIMIT 30', since).toArray()
+    return { days, since, counters, players, sessions: { count: s.n, avgMs: s.avg ?? 0, totalMs: s.total ?? 0 }, errors }
+  }
+
+  /** Wrong passwords at /admin: at most 5 a minute (for everyone, since no IP is kept) */
+  badLogins: number[] = []
+  loginBlocked() {
+    const now = Date.now()
+    this.badLogins = this.badLogins.filter((t) => now - t < 60_000)
+    return this.badLogins.length >= 5
+  }
+  loginFailed() {
+    this.badLogins.push(Date.now())
   }
 
   /** Once a day: forget the days older than 90 days, and the rate limits nobody uses */

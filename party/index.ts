@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers'
 import { routePartykitRequest, Server, type Connection, type ConnectionContext, type WSMessage } from 'partyserver'
 import { DEFAULT_MODE, isModeId, MODES, type GameMode, type ModeId } from '../shared/modes'
+import { admin } from './admin'
 import { Stats } from './stats'
 import { STATS_LIMITS, STATS_PATH } from '../shared/telemetry'
 import { CLOSE_CODES, LOOKS, MAP_ORDER, PROTOCOL, ROOM_CODE, ROOM_GRACE_MS, ROOM_NAME_MAX, type Refusal, type RoomCheck, type RoomInfo, type RoomState, type Visibility } from '../shared/protocol'
@@ -39,7 +40,7 @@ import { CLOSE_CODES, LOOKS, MAP_ORDER, PROTOCOL, ROOM_CODE, ROOM_GRACE_MS, ROOM
 // heard from in 90 s. GET /lobby/rooms lists them, GET /lobby/rooms/<code> checks one room.
 //
 // Stats (party/stats.ts, one Durable Object named "main") takes the games' anonymous events at
-// POST /stats/events, for the owner's dashboard.
+// POST /stats/events, for the owner's dashboard at /admin (party/admin.ts, behind a password).
 
 const MAX_BYTES = 8_000
 const NAME_MAX = 16
@@ -78,7 +79,7 @@ const SEATS_MAX = 16
 
 const ALLOWED_ORIGINS = [/^https:\/\/nassimouali\.github\.io$/, /^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)(:\d+)?$/]
 
-type Env = { CoopRoom: DurableObjectNamespace<CoopRoom>; Lobby: DurableObjectNamespace<Lobby>; Stats: DurableObjectNamespace<Stats> }
+type Env = { CoopRoom: DurableObjectNamespace<CoopRoom>; Lobby: DurableObjectNamespace<Lobby>; Stats: DurableObjectNamespace<Stats>; ADMIN_TOKEN?: string }
 export { Stats }
 type Player = {
   conn: Connection
@@ -473,6 +474,7 @@ export default {
       if (m) return json(request, await env.CoopRoom.get(env.CoopRoom.idFromName(m[1].toLowerCase())).peek())
       return new Response('Not found', { status: 404 })
     }
+    if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) return admin(request, env)
     if (url.pathname === STATS_PATH) {
       // Only the game's own pages (a browser always sends Origin with a beacon); a body of 16 KB at most
       const origin = request.headers.get('Origin')
