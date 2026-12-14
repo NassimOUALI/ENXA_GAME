@@ -9,6 +9,12 @@ import { useUi } from './ui'
 // the back wall, pushed into the inner corner, with a sign over it. Pressing E there opens the weapon shop (shop_imprimerie in items.json).
 const DOOR = { width: 1.8, height: 2.3 }
 
+/** Where the Imprimerie's counter is, in front of its door (the shop marker points here) */
+export const IMPRIMERIE_SHOP: [number, number, number] = (() => {
+  const [cornerX, z] = mapPixelToWorld(IMPRIMERIE.x2, IMPRIMERIE.y + IMPRIMERIE.depth)
+  return [cornerX - 0.4 - 1.3, CURB_HEIGHT, z - 0.6]
+})()
+
 export function Imprimerie() {
   const { x, z, m } = useMemo(() => {
     const [cornerX, z] = mapPixelToWorld(IMPRIMERIE.x2, IMPRIMERIE.y + IMPRIMERIE.depth)

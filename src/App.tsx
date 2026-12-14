@@ -27,6 +27,7 @@ import { PauseMenu, RunResults } from './ui/RunMenus'
 import { PerkPicker } from './ui/PerkPicker'
 import { Revive } from './game/Revive'
 import { EnemyArrows, EnemyTracker } from './game/EnemyArrows'
+import { PlaceMarkers, PlaceTracker } from './game/PlaceMarkers'
 
 // Interior maps load only when the player first goes in
 const Library = lazy(() => import('./game/Library').then((m) => ({ default: m.Library })))
@@ -72,6 +73,7 @@ export default function App() {
             <RemotePlayers />
             <Revive />
             <EnemyTracker />
+            <PlaceTracker />
           </Physics>
         </Suspense>
         {debug && <Stats />}
@@ -83,6 +85,7 @@ export default function App() {
       <Inventory />
       <TouchControls />
       <EnemyArrows />
+      <PlaceMarkers />
       <PerkPicker />
       <PauseMenu />
       <RunResults />
