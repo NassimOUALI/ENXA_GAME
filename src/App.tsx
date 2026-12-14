@@ -28,6 +28,7 @@ import { PerkPicker } from './ui/PerkPicker'
 import { Revive } from './game/Revive'
 import { EnemyArrows, EnemyTracker } from './game/EnemyArrows'
 import { PlaceMarkers, PlaceTracker } from './game/PlaceMarkers'
+import './game/xp'
 
 // Interior maps load only when the player first goes in
 const Library = lazy(() => import('./game/Library').then((m) => ({ default: m.Library })))

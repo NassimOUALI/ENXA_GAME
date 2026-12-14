@@ -48,7 +48,7 @@ export const CHARACTERS = {
   'prof-meca': { height: 2.6, skin: '#b98258', hair: '#8d8a86', top: '#6b6f74', sleeves: 'long', bottom: '#2c3440', shoes: '#2a2420', extras: ['jacket', 'glasses'], accent: '#2f5d8a' },
   // project reports: burgundy suit and tie
   'prof-gestion': { height: 2.6, skin: '#d1a27c', hair: '#2b211c', top: '#eceae4', sleeves: 'long', bottom: '#3a1f24', shoes: '#111', extras: ['jacket', 'tie', 'glasses'], accent: '#5a222b' },
-  // Co-op: the other players, same student in another shirt (blue, red, yellow)
+  // The same student in other shirts (blue, red, yellow): the looks players pick
   'student-2': { height: 1.78, skin: '#c48d62', hair: '#2a1d14', top: '#3f5f8a', sleeves: 'long', bottom: '#2f3440', shoes: '#ececec', extras: ['backpack'], accent: '#2b2b2e' },
   'student-3': { height: 1.78, skin: '#9c6a45', hair: '#141110', top: '#9a3434', sleeves: 'long', bottom: '#2f4166', shoes: '#ececec', extras: ['backpack'], accent: '#2b2b2e' },
   'student-4': { height: 1.78, skin: '#d0a07a', hair: '#3a2a1e', top: '#c9a23a', sleeves: 'long', bottom: '#3a3a3e', shoes: '#ececec', extras: ['backpack'], accent: '#2b2b2e' },
@@ -56,5 +56,7 @@ export const CHARACTERS = {
 
 export type CharacterId = keyof typeof CHARACTERS
 
-/** The other players' students, by their look number */
-export const REMOTE_LOOKS: CharacterId[] = ['student-2', 'student-3', 'student-4']
+/** The players' students, by their look number (green, blue, red, yellow): chosen in Personnaliser */
+export const PLAYER_LOOKS = ['student-male', 'student-2', 'student-3', 'student-4'] as const satisfies readonly CharacterId[]
+/** A look's shirt colour (menu swatches and portrait) */
+export const lookColour = (look: number) => CHARACTERS[PLAYER_LOOKS[look] ?? PLAYER_LOOKS[0]].top

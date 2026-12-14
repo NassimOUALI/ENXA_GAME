@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { useCombat } from '../game/combat'
-import { isPvp } from '../game/net'
+import { rules } from '../game/net'
 import { rollPerks, takePerk, usePerks, type Perk } from '../game/perks'
 import { energyMax, usePlayer } from '../game/stats'
 import { useUi } from '../game/ui'
@@ -31,7 +31,7 @@ export function PerkPicker() {
   useEffect(() => {
     // A wave cleared (it went up after a fight): three perks on offer
     const offWaves = useWaves.subscribe((s, prev) => {
-      if (s.wave !== prev.wave + 1 || prev.phase !== 'fighting' || isPvp()) return
+      if (s.wave !== prev.wave + 1 || prev.phase !== 'fighting' || !rules().perks) return
       usePerks.setState({ offer: rollPerks() })
       if (!useUi.getState().panel) useUi.getState().open({ kind: 'perks' })
     })

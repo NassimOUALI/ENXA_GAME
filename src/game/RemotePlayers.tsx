@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { Character } from './character/Character'
-import { REMOTE_LOOKS, type CharacterAction, type CharacterId } from './character/characters'
+import { PLAYER_LOOKS, type CharacterAction, type CharacterId } from './character/characters'
 import { weaponModel } from './character/weapons'
 import { targets, type Target } from './combat'
 import { hitStop, popup, sfx, shake } from './fx'
@@ -20,7 +20,7 @@ export function RemotePlayers() {
   return (
     <>
       {Object.entries(players).map(([id, p]) => (
-        <RemotePlayer key={id} id={id} name={p.name} look={REMOTE_LOOKS[p.look % REMOTE_LOOKS.length]} />
+        <RemotePlayer key={id} id={id} name={p.name} look={PLAYER_LOOKS[p.look % PLAYER_LOOKS.length]} />
       ))}
     </>
   )

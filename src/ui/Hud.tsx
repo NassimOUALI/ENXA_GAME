@@ -7,7 +7,7 @@ import { usePerks } from '../game/perks'
 import { IS_TOUCH } from '../game/touch'
 import { useUi } from '../game/ui'
 import { startWave, useWaves } from '../game/Waves'
-import { useNet } from '../game/net'
+import { useNet, useRules } from '../game/net'
 import { nameOf, usePvp, WIN_KILLS } from '../game/pvp'
 import { liveBosses, type BossInfo } from '../game/projectiles'
 import { Tips } from './Tips'
@@ -27,7 +27,7 @@ export function Hud() {
   const stress = usePlayer((s) => s.stress)
   const dh = usePlayer((s) => s.dh)
   const panel = useUi((s) => s.panel)
-  const pvp = useNet((s) => s.status === 'online' && s.mode === 'pvp')
+  const { waves, pvpHits } = useRules()
   // Red flash for a moment after each hit
   const [flash, setFlash] = useState(false)
   useEffect(() => {
@@ -68,9 +68,9 @@ export function Hud() {
       {!panel && <DownBanner />}
       {!panel && !atComputer && <QuickSlots />}
       {!panel && !atComputer && <Tips />}
-      {!panel && !atComputer && (pvp ? <PvpScore /> : <WaveBadge />)}
-      {!pvp && !panel && !atComputer && <BossBars />}
-      {pvp && <KillFeed />}
+      {!panel && !atComputer && (waves ? <WaveBadge /> : <PvpScore />)}
+      {waves && !panel && !atComputer && <BossBars />}
+      {pvpHits && <KillFeed />}
       {IS_TOUCH && !panel && !atComputer && (
         <button
           data-touch-ui

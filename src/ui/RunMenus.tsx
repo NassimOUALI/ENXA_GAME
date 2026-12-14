@@ -1,9 +1,9 @@
 import { useEffect } from 'react'
 import { useCombat } from '../game/combat'
 import { saveBestWave, useMenu } from '../game/menu'
-import { disconnect, online, useNet } from '../game/net'
+import { disconnect, online, useNet, useRules } from '../game/net'
 import { endRun, useRun } from '../game/run'
-import { SENSITIVITY, useSettings } from '../game/settings'
+import { SettingsFields } from './SettingsFields'
 import { IS_TOUCH } from '../game/touch'
 import { useUi } from '../game/ui'
 import { waveReached } from '../game/Waves'
@@ -46,7 +46,6 @@ useUi.subscribe((s, prev) => {
 
 export function PauseMenu() {
   const open = useUi((s) => s.panel?.kind === 'pause')
-  const { sensitivity, volume, invertY } = useSettings()
   const multi = useNet((s) => s.status !== 'off')
 
   // Échap opens the pause menu when the mouse is already free (phone, or after a panel), and closes it
@@ -70,20 +69,7 @@ export function PauseMenu() {
         <h1 className="menu-title">{multi ? 'Menu' : 'Pause'}</h1>
         {multi && <div className="menu-sub">La partie continue pour les autres. Personne ne peut te toucher ici.</div>}
 
-        <label className="run-setting">
-          <span>Sensibilité de la souris</span>
-          <b>{sensitivity.toFixed(1)}×</b>
-          <input type="range" min={SENSITIVITY.min} max={SENSITIVITY.max} step={0.1} value={sensitivity} onChange={(e) => useSettings.setState({ sensitivity: Number(e.target.value) })} />
-        </label>
-        <label className="run-setting">
-          <span>Volume</span>
-          <b>{Math.round(volume * 100)} %</b>
-          <input type="range" min={0} max={1} step={0.05} value={volume} onChange={(e) => useSettings.setState({ volume: Number(e.target.value) })} />
-        </label>
-        <label className="run-check">
-          <input type="checkbox" checked={invertY} onChange={(e) => useSettings.setState({ invertY: e.target.checked })} />
-          Inverser la caméra (haut / bas)
-        </label>
+        <SettingsFields />
 
         <div className="run-actions">
           <button className="menu-btn primary wide" onClick={resume}>
@@ -147,7 +133,7 @@ function Stat({ label, value, big }: { label: string; value: string; big?: boole
 export function DownBanner() {
   const down = useCombat((s) => s.down)
   const revive = useRun((s) => s.revive)
-  const coop = useNet((s) => s.status === 'online' && s.mode === 'coop')
+  const coop = useRules().revive
   const players = useNet((s) => s.players)
   if (!down) return null
   const by = revive.by ? (players[revive.by]?.name ?? 'Un camarade') : null
