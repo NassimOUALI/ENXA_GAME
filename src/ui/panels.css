@@ -500,6 +500,26 @@
 @media (pointer: coarse) {
   .wave-badge { top: 64px; }
 }
+.wave-badge { pointer-events: auto; }
+.wave-start {
+  margin-top: 6px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: #0a84ff;
+  color: #fff;
+  font: 700 14px var(--font);
+  cursor: pointer;
+}
+.wave-start:hover { background: #3395ff; }
+.wave-start:active { transform: scale(0.97); }
+.wave-start kbd {
+  margin-left: 6px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.22);
+  font: 600 11px var(--font);
+}
 
 /* Start menu */
 .menu {
@@ -769,4 +789,311 @@
 }
 @media (max-width: 700px) {
   .boss-bars { top: 116px; width: 80vw; }
+}
+
+/* Quick slots: food and drinks on keys 1-4, bottom centre */
+.quick-slots {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  gap: 8px;
+  pointer-events: auto;
+}
+.quick-slot {
+  position: relative;
+  width: 92px;
+  padding: 16px 8px 8px;
+  border: 0;
+  border-radius: 14px;
+  text-align: center;
+  cursor: pointer;
+  color: var(--label);
+}
+.quick-slot:active { transform: scale(0.96); }
+.quick-slot.cooling { opacity: 0.5; }
+.quick-key {
+  position: absolute;
+  left: 7px;
+  top: 5px;
+  font: 700 11px var(--font);
+  color: var(--label-2);
+}
+.quick-name {
+  display: block;
+  font: 600 12px/1.2 var(--font);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.quick-count {
+  display: block;
+  margin-top: 3px;
+  font: 600 11px var(--font);
+  color: var(--label-2);
+  font-variant-numeric: tabular-nums;
+}
+@media (pointer: coarse) {
+  .quick-slots { right: auto; left: 50%; transform: translateX(-50%); }
+  .quick-slot { width: 70px; }
+}
+
+/* Pause menu and run results (RunMenus.tsx): the start menu's card over the game */
+.run-card {
+  color: var(--label);
+  font-family: var(--font);
+  animation: pop-in 0.25s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+.run-card .menu-title {
+  margin-bottom: 18px;
+}
+.run-setting {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px 10px;
+  margin-top: 16px;
+  font-size: 14px;
+  color: var(--label-2);
+}
+.run-setting b {
+  color: var(--label);
+  font-variant-numeric: tabular-nums;
+}
+.run-setting input[type='range'] {
+  grid-column: 1 / -1;
+  width: 100%;
+  accent-color: #e0262f;
+}
+.run-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+  font-size: 14px;
+  color: var(--label-2);
+  cursor: pointer;
+}
+.run-check input {
+  width: 18px;
+  height: 18px;
+  accent-color: #e0262f;
+}
+.run-actions {
+  display: grid;
+  gap: 10px;
+  margin-top: 24px;
+}
+.run-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.run-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--fill);
+  font-size: 12px;
+  color: var(--label-2);
+}
+.run-stat b {
+  font-size: 20px;
+  color: var(--label);
+  font-variant-numeric: tabular-nums;
+}
+.run-stat.big {
+  grid-column: 1 / -1;
+}
+.run-stat.big b {
+  font-size: 34px;
+}
+.run-best {
+  margin: 16px 0 8px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--label-2);
+}
+.run-best.record {
+  color: var(--yellow);
+}
+.menu-best {
+  margin: -14px 0 20px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--yellow);
+}
+
+/* Lying on the ground, knocked out */
+.down-banner {
+  position: fixed;
+  left: 50%;
+  bottom: 22%;
+  transform: translateX(-50%);
+  min-width: 280px;
+  padding: 14px 22px 16px;
+  border-radius: 18px;
+  text-align: center;
+  font-family: var(--font);
+  pointer-events: none;
+  z-index: 7;
+}
+.down-title {
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--red);
+}
+.down-text {
+  margin-top: 4px;
+  font-size: 14px;
+  color: var(--label-2);
+}
+.down-track {
+  height: 6px;
+  margin-top: 10px;
+  border-radius: 3px;
+  background: var(--fill);
+  overflow: hidden;
+}
+.down-track div {
+  height: 100%;
+  background: var(--green);
+  transition: width 0.1s linear;
+}
+.pause-btn {
+  position: fixed;
+  right: 92px;
+  top: 16px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  font: 700 15px var(--font);
+}
+
+/* Arrows to the last enemies of a wave, at the edge of the screen (EnemyArrows.tsx) */
+.enemy-arrow {
+  position: fixed;
+  left: 0;
+  top: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  pointer-events: none;
+  z-index: 6;
+  font: 700 12px var(--font);
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+}
+.enemy-arrow-head {
+  width: 0;
+  height: 0;
+  border-top: 11px solid transparent;
+  border-bottom: 11px solid transparent;
+  border-left: 20px solid var(--red);
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.6));
+  animation: arrow-pulse 0.9s ease-in-out infinite alternate;
+}
+@keyframes arrow-pulse {
+  from { opacity: 0.65; }
+  to { opacity: 1; }
+}
+
+/* Perk choice after each wave (PerkPicker.tsx) */
+.perk-pick {
+  width: min(760px, 94vw);
+  text-align: center;
+  font-family: var(--font);
+  color: var(--label);
+  animation: pop-in 0.25s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+.perk-title {
+  margin: 6px 0 6px;
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.5);
+}
+.perk-pick .menu-sub {
+  color: var(--label);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
+}
+.perk-cards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+  margin-top: 18px;
+}
+.perk-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 22px 14px 18px;
+  border: 1px solid var(--glass-border);
+  border-radius: 20px;
+  color: var(--label);
+  font: 14px var(--font);
+  cursor: pointer;
+  transition: transform 0.12s, border-color 0.12s;
+}
+.perk-card:hover {
+  transform: translateY(-4px);
+  border-color: #e0262f;
+}
+.perk-card b {
+  font-size: 17px;
+}
+.perk-card span {
+  color: var(--label-2);
+}
+.perk-card .perk-icon {
+  font-size: 34px;
+}
+.perk-card kbd {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: var(--fill);
+  font: 600 12px var(--font);
+  color: var(--label-2);
+}
+@media (max-width: 640px) {
+  .perk-cards {
+    grid-template-columns: 1fr;
+  }
+}
+.dmg-crit {
+  font-size: 32px;
+  color: #ff9f0a;
+  text-shadow: 0 0 10px rgba(255, 159, 10, 0.7), 0 2px 4px rgba(0, 0, 0, 0.6);
+}
+.dmg-status {
+  font-size: 15px;
+  color: #bfe7ff;
+  font-weight: 700;
+}
+.shop-tabs {
+  display: flex;
+  gap: 6px;
+  margin: 2px 0 8px;
+  flex-wrap: wrap;
+}
+.shop-tabs button {
+  border: none;
+  border-radius: 999px;
+  padding: 5px 12px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--label);
+  background: rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+}
+.shop-tabs button.on {
+  background: #0a84ff;
+  color: #fff;
 }

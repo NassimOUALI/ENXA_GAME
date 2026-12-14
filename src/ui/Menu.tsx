@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { cleanName, LINK_ROOM, NAME_MAX, saveName, savedName, useMenu } from '../game/menu'
+import { bestWave, cleanName, LINK_ROOM, NAME_MAX, saveName, savedName, useMenu } from '../game/menu'
 import { connect, disconnect, makeRoomCode, MAX_PLAYERS, useNet, type RoomMode } from '../game/net'
 import './panels.css'
 
@@ -58,6 +58,7 @@ export function Menu() {
       <div className="menu-card glass">
         <div className="menu-kicker">ENSA AGADIR</div>
         <h1 className="menu-title">L'École Corrompue</h1>
+        {bestWave() > 0 && <div className="menu-best">Meilleure vague : {bestWave()}</div>}
 
         <label className="menu-label" htmlFor="menu-name">
           Pseudo

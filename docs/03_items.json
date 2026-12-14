@@ -130,6 +130,57 @@
         { "type": "utility", "action": "inventory_slots", "value": 10, "duration": -1, "target": "self" }
       ]
     },
+    {
+      "id": "gen_hamsa_charm", "name": "Hamsa Charm", "branch": "general", "category": "equipment", "rarity": "uncommon",
+      "price": 140, "shop": "shop_cafeteria", "stackable": false, "slot": "accessory_1",
+      "description": "Mohemmad's aunt swears by it. So far nobody has proved her wrong.",
+      "effects": [
+        { "type": "passive", "stat": "hp", "value": 20, "mode": "flat", "duration": -1, "target": "self" }
+      ]
+    },
+    {
+      "id": "gen_student_lanyard", "name": "Student Card Lanyard", "branch": "general", "category": "equipment", "rarity": "common",
+      "price": 70, "shop": "shop_cafeteria", "stackable": false, "slot": "accessory_2",
+      "description": "Proof you belong here. The Graded hesitate for half a second.",
+      "effects": [
+        { "type": "passive", "stat": "hp", "value": 10, "mode": "flat", "duration": -1, "target": "self" },
+        { "type": "passive", "stat": "defense", "value": 2, "mode": "flat", "duration": -1, "target": "self" }
+      ]
+    },
+    {
+      "id": "gen_cardboard_helmet", "name": "Cardboard Helmet", "branch": "general", "category": "equipment", "rarity": "common",
+      "price": 75, "shop": "shop_imprimerie", "unlock": "prologue_start", "stackable": false, "slot": "head",
+      "description": "Three layers of printer boxes and a lot of tape. Better than nothing, much better.",
+      "effects": [
+        { "type": "passive", "stat": "defense", "value": 5, "mode": "flat", "duration": -1, "target": "self" }
+      ]
+    },
+    {
+      "id": "gen_laminated_shield", "name": "Laminated Poster Shield", "branch": "general", "category": "equipment", "rarity": "uncommon",
+      "price": 190, "shop": "shop_imprimerie", "unlock": "prologue_start", "stackable": false, "slot": "offhand",
+      "description": "An A0 conference poster, laminated twice. Your results section takes the hits.",
+      "effects": [
+        { "type": "passive", "stat": "defense", "value": 10, "mode": "flat", "duration": -1, "target": "self" }
+      ]
+    },
+    {
+      "id": "gen_ring_binder_bracers", "name": "Ring-Binder Bracers", "branch": "general", "category": "equipment", "rarity": "uncommon",
+      "price": 300, "shop": "shop_imprimerie", "unlock": "prologue_start", "stackable": false, "slot": "accessory_1",
+      "description": "Two old course binders strapped to the forearms. Heavy, and full of good advice.",
+      "effects": [
+        { "type": "passive", "stat": "hp", "value": 20, "mode": "flat", "duration": -1, "target": "self" },
+        { "type": "passive", "stat": "defense", "value": 6, "mode": "flat", "duration": -1, "target": "self" }
+      ]
+    },
+    {
+      "id": "gen_thesis_vest", "name": "Bound-Thesis Vest", "branch": "general", "category": "equipment", "rarity": "rare",
+      "price": 420, "shop": "shop_imprimerie", "unlock": "prologue_start", "stackable": false, "slot": "body",
+      "description": "Four hundred pages of final-year projects, hard-bound front and back. Nothing gets through a thesis.",
+      "effects": [
+        { "type": "passive", "stat": "hp", "value": 30, "mode": "flat", "duration": -1, "target": "self" },
+        { "type": "passive", "stat": "defense", "value": 14, "mode": "flat", "duration": -1, "target": "self" }
+      ]
+    },
 
     {
       "id": "mec_torque_wrench", "name": "Torque Wrench", "branch": "mechanical", "category": "weapon", "rarity": "common",
@@ -202,7 +253,7 @@
     },
 
     {
-      "id": "fin_calculator", "name": "HP-12C Financial Calculator", "branch": "finance", "category": "gadget", "rarity": "common",
+      "id": "fin_hp12c", "name": "HP-12C Financial Calculator", "branch": "finance", "category": "gadget", "rarity": "common",
       "price": 100, "shop": "shop_exchange", "stackable": false, "slot": "gadget",
       "description": "Computes NPV and the exact value of every enemy drop.",
       "effects": [ { "type": "passive", "stat": "dh_gain", "value": 15, "mode": "percent", "duration": -1, "target": "self" } ]
@@ -410,7 +461,7 @@
       ]
     },
     {
-      "id": "elec_soldering_iron", "name": "Soldering Iron", "branch": "electronics", "category": "consumable", "rarity": "uncommon",
+      "id": "elec_soldering_kit", "name": "Soldering Kit", "branch": "electronics", "category": "consumable", "rarity": "uncommon",
       "price": 70, "shop": "shop_electronics", "stackable": false, "slot": null, "durability": 5,
       "description": "Repairs broken equipment and fixes Pixel. 5 uses.",
       "effects": [ { "type": "utility", "action": "repair_equipment", "value": 50, "mode": "percent", "target": "self" } ]

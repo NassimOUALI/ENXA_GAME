@@ -3,6 +3,10 @@ import type { CharacterAction } from './character/characters'
 import { useCombat } from './combat'
 import { clampNum, fromHost, isHost, num, onNet, remotes, send, str, useNet, vec3 } from './net'
 import { playerPosition } from './Player'
+import { countKO } from './run'
+import { ENEMY_STATUSES, FX_MAX_DURATION, FX_MAX_V, type EnemyFx, type EnemyStatus } from './effects'
+import { unlockFromNet } from './progress'
+import { hasStatus } from './effects'
 import { usePlayer } from './stats'
 import { useTravel } from './travel'
 import { useUi } from './ui'
@@ -16,17 +20,22 @@ export type EnemySnapshot = { kind: string; x: number; y: number; z: number; yaw
 export const hostEnemies = new Map<number, EnemySnapshot>()
 
 /** Host side: a client's hit on one of our enemies, handled by that enemy (registered by key) */
-export const enemyHitHandlers = new Map<number, (damage: number, from: THREE.Vector3, knock: number, heavy: boolean, by: string) => void>()
+export const enemyHitHandlers = new Map<number, (damage: number, from: THREE.Vector3, knock: number, heavy: boolean, by: string, fx?: EnemyFx[]) => void>()
 
 const _foe = new THREE.Vector3()
 const _r = new THREE.Vector3()
-/** The player nearest to `pos` on the campus: null id = this game's own student */
+/**
+ * The player nearest to `pos`, on the host's map (where the enemies are), not counting anyone who
+ * is down: null id = this game's own student (also the answer when nobody is left standing)
+ */
 export function nearestFoe(pos: THREE.Vector3): { id: string | null; position: THREE.Vector3 } {
   let id: string | null = null
+  const map = useTravel.getState().map
   _foe.copy(playerPosition)
-  let best = useTravel.getState().map === 'campus' ? _foe.distanceToSquared(pos) : Infinity
+  // Down, or invisible (an item): the enemies look for someone else
+  let best = useCombat.getState().down || hasStatus('invisible') ? Infinity : _foe.distanceToSquared(pos)
   for (const [rid, r] of remotes) {
-    if (r.map !== 'campus') continue
+    if (r.map !== map || r.hp <= 0) continue
     const d = _r.set(r.target.x, r.target.y, r.target.z).distanceToSquared(pos)
     if (d < best) {
       best = d
@@ -51,12 +60,14 @@ export function announce(title: string, text: string, icon: string, seconds: num
 }
 
 // Limits for what other games may claim (the real game never goes past these)
-const MAX_ENEMY_HIT = 120 // strongest blow: a boss at wave 30 (32 x 3)
+const MAX_ENEMY_HIT = 120 // strongest blow: a boss at the top wave buff is ~80 (32 x 2.5); some margin
 const MAX_PLAYER_HIT = 300 // strongest weapon on the heaviest combo hit: ~280
 const MAX_KNOCK = 15
 const MAX_KO_DH = 1500 // biggest K.O. drop: a boss late on (capped at 1500)
 const MIN_HIT_GAP = 0.12 // s between two hits from one player (fastest combos: ~0.35 s a move)
 const HIT_RANGE = 7 // m from where that player last said they were (reach + lag)
+const RANGED_HIT_RANGE = 22 // the Coin Launcher reaches 18 m
+const MAX_FX = 3 // statuses one hit can carry
 
 /** The wave the host last told us about (ClientWaves keeps it up to date) */
 export const waveSeen = { wave: 1 }
@@ -90,23 +101,26 @@ onNet((msg) => {
       const d = num(msg.d, 0, MAX_PLAYER_HIT)
       const who = remotes.get(msg.from)
       const enemy = hostEnemies.get(msg.k as number)
-      if (!handler || !f || d === null || !who || who.map !== 'campus' || !enemy) return
+      if (!handler || !f || d === null || !who || who.map !== useTravel.getState().map || !enemy) return
       const now = performance.now() / 1000
       if (now - (lastHit.get(msg.from) ?? -Infinity) < MIN_HIT_GAP) return
-      if (Math.hypot(enemy.x - who.target.x, enemy.z - who.target.z) > HIT_RANGE) return
+      if (Math.hypot(enemy.x - who.target.x, enemy.z - who.target.z) > (msg.r === 1 ? RANGED_HIT_RANGE : HIT_RANGE)) return
       lastHit.set(msg.from, now)
-      handler(Math.round(d), new THREE.Vector3(...f), clampNum(msg.kn, 0, MAX_KNOCK), msg.h === true, msg.from)
+      handler(Math.round(d), new THREE.Vector3(...f), clampNum(msg.kn, 0, MAX_KNOCK), msg.h === true, msg.from, readFx(msg.fx))
       break
     }
     case 'ko': {
       const dh = num(msg.dh, 0, MAX_KO_DH)
       if (!fromHost(msg) || dh === null) return
       usePlayer.getState().earnDH(Math.round(dh), str(msg.name, 40))
+      countKO()
       break
     }
     case 'alert': {
       if (!fromHost(msg)) return
       useUi.getState().showAlert(str(msg.title, 60), str(msg.text, 120), str(msg.icon, 4), clampNum(msg.s, 1, 6, 3))
+      // A boss beaten in the host's game opens its filière here too
+      unlockFromNet(msg.u)
       // Wave bonus: 15 DH per wave number, so it can't be more than the wave reached allows
       const bonus = num(msg.bonus, 0, 15 * waveSeen.wave + 15)
       if (bonus) usePlayer.getState().earnDH(Math.round(bonus), str(msg.reason, 40))
@@ -116,7 +130,21 @@ onNet((msg) => {
 })
 
 /** Send one of our hits on a ghost enemy to the host */
-export function sendHit(key: number, damage: number, from: THREE.Vector3, knock: number, heavy: boolean) {
+export function sendHit(key: number, damage: number, from: THREE.Vector3, knock: number, heavy: boolean, fx?: EnemyFx[], ranged = false) {
   const host = useNet.getState().host
-  if (host) send({ t: 'hit', to: host, k: key, d: damage, f: [from.x, from.y, from.z], kn: knock, h: heavy })
+  if (host) send({ t: 'hit', to: host, k: key, d: damage, f: [from.x, from.y, from.z], kn: knock, h: heavy, ...(fx?.length ? { fx } : {}), ...(ranged ? { r: 1 } : {}) })
+}
+
+/** Statuses on a teammate's hit: only known ones, a few, short and not too strong */
+function readFx(raw: unknown): EnemyFx[] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  const out: EnemyFx[] = []
+  for (const f of raw.slice(0, MAX_FX)) {
+    if (!f || typeof f !== 'object' || !ENEMY_STATUSES.has((f as EnemyFx).s)) continue
+    const d = num((f as EnemyFx).d, 0, FX_MAX_DURATION)
+    const v = (f as EnemyFx).v === undefined ? undefined : num((f as EnemyFx).v, 0, FX_MAX_V)
+    if (d === null || v === null) continue
+    out.push({ s: (f as EnemyFx).s as EnemyStatus, d, v })
+  }
+  return out
 }

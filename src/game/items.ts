@@ -68,8 +68,6 @@ export function loadItems() {
     .catch((e: Error) => useItems.setState({ error: e.message }))
 }
 
-/** Story flags that unlock shops; only the prologue is reached so far. */
-export const UNLOCKED = new Set(['prologue_start'])
 
 export const STAT_LABELS: Record<string, string> = {
   hp: 'Santé',
@@ -104,6 +102,7 @@ export const RARITY_LABELS: Record<string, string> = {
 
 export const STATUS_LABELS: Record<string, string> = {
   aggro_up: 'Attire les ennemis',
+  burnout: 'Burnout',
   armor_break: 'Brise l\'armure',
   barrier: 'Barrière',
   confused: 'Confusion',
@@ -158,7 +157,8 @@ export function describeEffect(e: Effect): string {
     case 'buff':
       return `${amount} ${label}${time}`
     case 'passive':
-      return e.stat ? `${amount} ${label} (équipé)` : (e.description ?? 'Passif')
+      // on gear, health and energy are the maximum
+      return e.stat ? `${amount} ${e.stat === 'hp' || e.stat === 'energy' ? `${label} max` : label} (équipé)` : (e.description ?? 'Passif')
     case 'status':
       return `${STATUS_LABELS[e.status ?? ''] ?? e.status ?? 'Statut'}${time}`
     case 'on_hit': {

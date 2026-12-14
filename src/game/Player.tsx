@@ -9,7 +9,7 @@ import type { Control } from './controls'
 import { Character } from './character/Character'
 import type { CharacterAction } from './character/characters'
 import { playerHit, strike, targetOnRay, useCombat } from './combat'
-import { fx, isFrozen, sfx } from './fx'
+import { fx, isFrozen, sfx, shake } from './fx'
 import { canSprint, itemOf, spendEnergy, stat, statRatio, usePlayer } from './stats'
 import { attackStyle, weaponModel, type AttackStyle } from './character/weapons'
 import { TOUCH_RUN_AT, touchInput } from './touch'
@@ -18,6 +18,11 @@ import { useTravel } from './travel'
 import { useMenu } from './menu'
 import { isPvp, online, send } from './net'
 import { knockedOut as pvpKnockedOut, shielded } from './pvp'
+import { inMenu } from './pause'
+import { reviving, useRun } from './run'
+import { useSettings } from './settings'
+import { afterHit, rollHit, targetsNear } from './effects'
+import { fireCoin } from './CoinShots'
 
 /** Shared, mutable player position (read by the sun, later by the minimap and enemies). Not React state on purpose. */
 export const playerPosition = new THREE.Vector3(...PLAYER_SPAWN)
@@ -69,6 +74,8 @@ const COMBOS: Record<AttackStyle, Move[]> = {
     { action: 'thrust', time: 0.36, impact: 0.16, mult: 0.9, knock: 3, reach: 2.8, energy: 4 },
     { action: 'lunge', time: 0.66, impact: 0.36, mult: 1.7, knock: 9, reach: 3.4, energy: 9, heavy: true, arc: 0.5 },
   ],
+  // the Coin Launcher: one shot per click, paid in DH (see CoinShots)
+  shoot: [{ action: 'jab', time: 0.4, impact: 0.08, mult: 1, knock: 3, reach: 0, energy: 0 }],
   whip: [
     { action: 'whip', time: 0.5, impact: 0.25, mult: 1, knock: 5, reach: 3, energy: 6 },
     { action: 'whip', time: 0.5, impact: 0.25, mult: 1, knock: 5, reach: 3, energy: 6 },
@@ -88,6 +95,22 @@ function weaponTiming() {
   const speed = weaponStats()?.attack_speed
   return typeof speed === 'number' && speed > 0 ? THREE.MathUtils.clamp(1 / Math.sqrt(speed), 0.65, 1.35) : 1
 }
+/** A weapon that shoots (the Coin Launcher): how far, and what each shot costs in DH */
+function weaponRanged() {
+  const s = weaponStats()
+  return attackStyle(usePlayer.getState().equipped.weapon) === 'shoot' && s ? { range: typeof s.range === 'number' ? s.range : 15, cost: typeof s.ammo_cost_dh === 'number' ? s.ammo_cost_dh : 0 } : null
+}
+/** The held weapon's charged hit (the hydraulic hammer): area damage on a combo's last blow */
+function chargedHit() {
+  for (const e of itemOf(usePlayer.getState().equipped.weapon)?.effects ?? []) if (e.type === 'damage' && e.trigger === 'charged_attack') return { damage: e.value, radius: e.radius ?? 3 }
+  return null
+}
+/** Lifesteal: heal the student */
+const heal = (hp: number) => {
+  const c = useCombat.getState()
+  if (!c.down && c.hp > 0) useCombat.setState({ hp: Math.min(c.maxHp, c.hp + hp) })
+}
+
 /** Extra reach a long weapon gives (range in the items file, m) */
 function weaponReach() {
   const range = weaponStats()?.range
@@ -113,9 +136,10 @@ export function Player() {
   const held = useMemo(() => (weaponId ? weaponModel(weaponId) : null), [weaponId])
   const punch = useRef({ until: 0, start: 0, step: -1, requested: false, queuedAt: -Infinity, landed: true, lunge: 0, aim: new THREE.Vector3(), combo: COMBOS.fists })
   const actionSpeed = useRef(1)
-  if (import.meta.env.DEV) (window as unknown as { __punch: unknown }).__punch = punch.current
   const actionId = useRef(0)
   const sent = useRef(0)
+  /** The last run respawn handled (useRun.respawn) */
+  const respawnSeen = useRef(useRun.getState().respawn)
   const pull = useRef({ t: 0, active: false })
   const pcLook = useRef({ active: false, look: new THREE.Vector3() })
   const orbit = useRef({ yaw: START_YAW, pitch: 0.3, distance: 3.5 })
@@ -148,8 +172,9 @@ export function Player() {
     const onMove = (e: MouseEvent) => {
       if (document.pointerLockElement !== canvas) return
       const o = orbit.current
-      o.yaw -= e.movementX * CAMERA.sensitivity
-      o.pitch = THREE.MathUtils.clamp(o.pitch + e.movementY * CAMERA.sensitivity, CAMERA.minPitch, CAMERA.maxPitch)
+      const { sensitivity, invertY } = useSettings.getState()
+      o.yaw -= e.movementX * CAMERA.sensitivity * sensitivity
+      o.pitch = THREE.MathUtils.clamp(o.pitch + e.movementY * CAMERA.sensitivity * sensitivity * (invertY ? -1 : 1), CAMERA.minPitch, CAMERA.maxPitch)
     }
     const onWheel = (e: WheelEvent) => {
       const o = orbit.current
@@ -163,11 +188,17 @@ export function Player() {
     canvas.addEventListener('mousedown', onDown)
     document.addEventListener('mousemove', onMove)
     canvas.addEventListener('wheel', onWheel, { passive: true })
+    // The mouse let go (Échap, or switching window) with nothing else open: the pause menu
+    const onLockChange = () => {
+      if (!document.pointerLockElement && !inMenu() && !TOP_VIEW) useUi.getState().open({ kind: 'pause' })
+    }
+    document.addEventListener('pointerlockchange', onLockChange)
     return () => {
       canvas.removeEventListener('click', lock)
       canvas.removeEventListener('mousedown', onDown)
       document.removeEventListener('mousemove', onMove)
       canvas.removeEventListener('wheel', onWheel)
+      document.removeEventListener('pointerlockchange', onLockChange)
     }
   }, [gl])
 
@@ -234,8 +265,9 @@ export function Player() {
     // Phone: camera drag since the last frame
     if (touchInput.lookX || touchInput.lookY) {
       const o = orbit.current
-      o.yaw -= touchInput.lookX * CAMERA.sensitivity * 1.6
-      o.pitch = THREE.MathUtils.clamp(o.pitch + touchInput.lookY * CAMERA.sensitivity * 1.6, CAMERA.minPitch, CAMERA.maxPitch)
+      const { sensitivity, invertY } = useSettings.getState()
+      o.yaw -= touchInput.lookX * CAMERA.sensitivity * 1.6 * sensitivity
+      o.pitch = THREE.MathUtils.clamp(o.pitch + touchInput.lookY * CAMERA.sensitivity * 1.6 * sensitivity * (invertY ? -1 : 1), CAMERA.minPitch, CAMERA.maxPitch)
       touchInput.lookX = touchInput.lookY = 0
     }
     if (touchInput.punch) {
@@ -245,7 +277,8 @@ export function Player() {
     const stick = Math.min(1, Math.hypot(touchInput.moveX, touchInput.moveY))
     const pc = useComputer.getState()
     const panel = useUi.getState().panel
-    const frozen = travel.phase !== 'idle' || a.settling || !!playerScript.pull || now < playerScript.frozenUntil || pc.active || !!panel || useMenu.getState().open
+    const down = useCombat.getState().down
+    const frozen = travel.phase !== 'idle' || a.settling || !!playerScript.pull || now < playerScript.frozenUntil || pc.active || !!panel || useMenu.getState().open || down
     const { forward, back, left, right, sprint, jump } = frozen
       ? { forward: false, back: false, left: false, right: false, sprint: false, jump: false }
       : { ...keys, sprint: (keys.sprint || stick >= TOUCH_RUN_AT) && canSprint(), jump: keys.jump || touchInput.jump }
@@ -273,15 +306,26 @@ export function Player() {
       // The combo of the weapon in hand (picked when a combo starts, kept until it ends)
       const chain = now - pu.until < CHAIN_WINDOW && pu.step < pu.combo.length - 1
       const combo = chain ? pu.combo : COMBOS[attackStyle(usePlayer.getState().equipped.weapon)]
-      const step = chain ? pu.step + 1 : 0
-      const move = combo[step]
-      // Every punch costs energy (heavier weapons cost more); too tired: no punch
-      if (!spendEnergy(Math.round(move.energy * weaponTiming()))) {
+      let step = chain ? pu.step + 1 : 0
+      // Basic hits are free; only the heavy finisher costs energy (more with heavy weapons).
+      // Too tired for it: the combo starts over with a basic hit instead, never nothing.
+      // The Coin Launcher: each shot costs DH; none left, no shot
+      const ranged = weaponRanged()
+      const broke = !!ranged && ranged.cost > 0 && !usePlayer.getState().spendDH(ranged.cost)
+      if (broke) {
         if (now - tiredToastAt > 2) {
           tiredToastAt = now
-          usePlayer.getState().toast('Trop fatigué pour frapper', 'var(--yellow)')
+          usePlayer.getState().toast('Plus de DH pour tirer', 'var(--yellow)')
         }
-      } else {
+      } else if (combo[step].heavy && !spendEnergy(Math.round(combo[step].energy * weaponTiming()))) {
+        step = 0
+        if (now - tiredToastAt > 2) {
+          tiredToastAt = now
+          usePlayer.getState().toast('Trop fatigué pour le coup final', 'var(--yellow)')
+        }
+      }
+      const move = combo[step]
+      if (!broke) {
         pu.combo = combo
         pu.step = step
         pu.start = now
@@ -314,9 +358,26 @@ export function Player() {
     if (punching && !pu.landed && now >= pu.start + move.impact * timing && visual.current) {
       pu.landed = true
       const t = rb.translation()
-      const damage = Math.round(stat('attack') * move.mult)
-      const hits = strike(_dir.set(t.x, t.y, t.z), pu.aim, damage, move.reach + weaponReach(), move.knock * (timing > 1 ? 1.3 : 1), !!move.heavy, move.arc ?? 0)
-      if (!hits) sfx('swing')
+      // Gear and Focus decide crits; the weapon may stun, slow, shock... what it hits
+      const roll = rollHit(stat('attack') * move.mult)
+      const ranged = weaponRanged()
+      if (ranged) {
+        // A coin from the hand, flying where the crosshair points
+        camera.getWorldDirection(_ray)
+        _dir.set(t.x, t.y + 0.35, t.z).addScaledVector(pu.aim, 0.5)
+        fireCoin(_dir, _ray, ranged.range, roll.damage, roll.fx, roll.crit)
+        sfx('swing')
+      } else {
+        const hits = strike(_dir.set(t.x, t.y, t.z), pu.aim, roll.damage, move.reach + weaponReach(), move.knock * (timing > 1 ? 1.3 : 1), !!move.heavy, move.arc ?? 0, roll.fx, roll.crit)
+        if (!hits) sfx('swing')
+        afterHit(roll.damage * hits, heal)
+        // The hydraulic hammer's charged blow: the combo's last hit shakes everything round it
+        const charged = move.heavy ? chargedHit() : null
+        if (charged) {
+          for (const tg of targetsNear(_dir, charged.radius)) tg.hit(charged.damage, _dir, 8, true)
+          shake(0.6)
+        }
+      }
     }
     if (punching) {
       // Standing still while punching, apart from the step in before the fist lands
@@ -335,14 +396,22 @@ export function Player() {
     let vy = vel.y
     const grounded = isGrounded(rb)
     if (jump && grounded && !punching) vy = PLAYER.jumpVelocity
-    action.current = punching ? move.action : !grounded && !a.settling && !sp ? 'jump' : _move.lengthSq() === 0 ? 'idle' : sprint ? 'run' : 'walk'
+    action.current = down ? 'death' : punching ? move.action : !grounded && !a.settling && !sp ? 'jump' : _move.lengthSq() === 0 ? 'idle' : sprint ? 'run' : 'walk'
     if (!sp) rb.setLinvel({ x: _move.x, y: vy, z: _move.z }, true)
 
     // Fell off the world, or knocked out: back to the spawn point with full health
     const p = rb.translation()
-    const knockedOut = useCombat.getState().hp <= 0
+    // PvP: straight back up elsewhere. Otherwise the student goes down and stays down until a
+    // teammate revives them or the run ends (run.ts); a new run sends them back to the spawn point.
+    const knockedOut = useCombat.getState().hp <= 0 && isPvp()
     if (knockedOut) useCombat.getState().reset()
-    let respawning = p.y < -20 || knockedOut
+    else if (useCombat.getState().hp <= 0 && !down) {
+      useCombat.setState({ down: true })
+      sfx('ko')
+    }
+    const runRespawn = useRun.getState().respawn !== respawnSeen.current
+    respawnSeen.current = useRun.getState().respawn
+    let respawning = p.y < -20 || knockedOut || runRespawn
     let spawn = travel.arrival?.position ?? PLAYER_SPAWN
     // PvP: the server gives the K.O. to whoever hit us last; come back on the campus, far from the others
     if (respawning && isPvp()) {
@@ -366,7 +435,7 @@ export function Player() {
       sent.current = now
       const q = visual.current.quaternion
       const r2 = (v: number) => Math.round(v * 100) / 100
-      send({ t: 's', p: [r2(p.x), r2(p.y), r2(p.z)], y: r2(2 * Math.atan2(q.y, q.w)), a: action.current, i: actionId.current, m: travel.map, w: weaponId ?? null, h: Math.round(useCombat.getState().hp), sh: shielded() ? 1 : 0 })
+      send({ t: 's', p: [r2(p.x), r2(p.y), r2(p.z)], y: r2(2 * Math.atan2(q.y, q.w)), a: action.current, i: actionId.current, m: travel.map, w: weaponId ?? null, h: Math.round(useCombat.getState().hp), sh: shielded() ? 1 : 0, rv: reviving.target ?? undefined })
     }
 
     // PvP: blink while protected after a respawn
