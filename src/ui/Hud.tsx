@@ -48,10 +48,10 @@ export function Hud() {
           <i />
         </div>
       )}
-      {/* Health, energy, stress, money */}
+      {/* Health, energy, stress, money (not at a computer: its × goes there, and the computer shows the DH) */}
       <div
         className="glass"
-        style={{ position: 'fixed', left: 16, top: 16, width: 230, padding: '12px 14px 10px', borderRadius: 20, pointerEvents: 'none' }}
+        style={{ position: 'fixed', left: 16, top: 16, width: 230, padding: '12px 14px 10px', borderRadius: 20, pointerEvents: 'none', display: atComputer ? 'none' : undefined }}
       >
         <Bar label="Santé" value={`${Math.round(hp)}`} ratio={hp / maxHp} color={hp > maxHp * 0.3 ? 'var(--green)' : 'var(--red)'} />
         <Bar label="Énergie" value={`${Math.round(energy)}`} ratio={energy / energyMax()} color="var(--yellow)" />
@@ -101,7 +101,7 @@ export function Hud() {
           className="glass"
           style={{ position: 'fixed', left: 16, bottom: 16, padding: '10px 14px', borderRadius: 16, fontSize: 12, lineHeight: 1.7, color: 'var(--label-2)', pointerEvents: 'none' }}
         >
-          <Keys k="Clic" t="caméra" /> <Keys k="Échap" t="pause" />
+          <Keys k="Clic" t="caméra" /> <Keys k="P" t="pause" />
           <br />
           <Keys k="ZQSD / WASD" t="marcher" /> <Keys k="Maj" t="courir" /> <Keys k="Espace" t="sauter" /> <Keys k="Clic gauche" t="frapper" />
           <br />

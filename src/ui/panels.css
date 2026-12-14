@@ -252,15 +252,6 @@
   color: var(--label-3);
   font-size: 13px;
 }
-.panel-close {
-  padding: 6px 14px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--fill);
-  color: var(--label);
-  font: 500 13px var(--font);
-  cursor: pointer;
-}
 .slots {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
@@ -1185,4 +1176,61 @@
 }
 .room-vis {
   margin-top: 6px;
+}
+
+/* The × at the top left of every window (CloseButton.tsx) */
+.x-close {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0.5px solid rgba(255, 255, 255, 0.18);
+  border-radius: 50%;
+  background: rgba(120, 120, 128, 0.32);
+  color: #fff;
+  cursor: pointer;
+  transition: background 0.12s, transform 0.1s;
+}
+.x-close:hover {
+  background: rgba(255, 69, 58, 0.85);
+}
+.x-close:active {
+  transform: scale(0.94);
+}
+/* Windows leave room for it */
+.panel,
+.run-card {
+  position: relative;
+}
+.panel-head {
+  padding-left: 68px;
+}
+.run-card.with-close {
+  padding-top: 66px;
+}
+/* On the computer it sits top left of the screen */
+.x-close.fixed {
+  position: fixed;
+  top: 18px;
+  left: 18px;
+  z-index: 21;
+}
+/* "Clique pour reprendre": the browser wouldn't give the mouse back without a click */
+.resume-hint {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  z-index: 6;
+  transform: translate(-50%, -50%);
+  padding: 14px 22px;
+  border-radius: 16px;
+  font: 600 17px var(--font);
+  color: var(--label);
+  pointer-events: none;
+  animation: fade-in 0.2s ease-out;
 }

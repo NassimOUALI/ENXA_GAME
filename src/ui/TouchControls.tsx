@@ -22,7 +22,7 @@ export function TouchControls() {
     const start = (e: TouchEvent) => {
       for (const p of Array.from(e.changedTouches)) {
         // Buttons and the computer screen handle their own taps
-        if ((p.target as HTMLElement).closest?.('[data-touch-ui], .pc-screen, .pc-leave')) continue
+        if ((p.target as HTMLElement).closest?.('[data-touch-ui], .pc-screen')) continue
         if (p.clientX < innerWidth / 2 && t.move === null) {
           t.move = p.identifier
           t.ox = p.clientX
