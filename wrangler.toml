@@ -20,3 +20,12 @@ class_name = "Lobby"
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["Lobby"]
+
+# The anonymous stats behind the owner's dashboard (party/stats.ts, one instance, "main")
+[[durable_objects.bindings]]
+name = "Stats"
+class_name = "Stats"
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["Stats"]

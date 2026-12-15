@@ -85,6 +85,9 @@ const RESPAWN = 20 // s after dying
 const THROW_WINDUP = 0.6 // s a boss holds the throw back (the cue to move)
 const THROW_TIME = THROW_WINDUP + 0.45
 const CENTRE = PLAYER.halfHeight + PLAYER.radius
+/** A wave enemy farther than this (m) jogs in this many times faster, so a wave doesn't take half a minute to arrive */
+const CATCH_UP_FROM = 25
+const CATCH_UP = 2
 /** s chasing without getting any closer before a wave enemy is put back at a spawn point */
 const STUCK_TIME = 6
 /** m it must get closer to count as progress */
@@ -322,7 +325,7 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: Enemy
       if (!st.landed && into >= PUNCH_IMPACT) {
         st.landed = true
         if (dist < reach + 0.35 && sameLevel) {
-          hurtPlayer(foe.id, attack, target.position)
+          hurtPlayer(foe.id, attack, target.position, type)
           if (foe.id === null) hitStop(0.07)
         } else sfx('swing')
       }
@@ -354,8 +357,9 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: Enemy
       }
     } else if (dist < sight && sameLevel) {
       _to.divideScalar(dist || 1)
-      vx = _to.x * speed
-      vz = _to.z * speed
+      const pace = onGone && dist > CATCH_UP_FROM ? speed * CATCH_UP : speed
+      vx = _to.x * pace
+      vz = _to.z * pace
     }
     if (rooted && !staggered) vx = vz = 0
     rb.setLinvel({ x: vx, y: v.y, z: vz }, true)
@@ -390,7 +394,7 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: Enemy
     }
     const into = now - st.punchAt
     const thrownFor = now - st.throwAt
-    action.current = throwing ? (thrownFor < THROW_WINDUP ? 'windup' : 'punch') : into < WINDUP ? 'windup' : into < PUNCH_TIME ? 'punch' : staggered ? 'idle' : Math.hypot(vx, vz) > 0.5 && !staggered ? (speed > 4 ? 'run' : 'walk') : 'idle'
+    action.current = throwing ? (thrownFor < THROW_WINDUP ? 'windup' : 'punch') : into < WINDUP ? 'windup' : into < PUNCH_TIME ? 'punch' : staggered ? 'idle' : Math.hypot(vx, vz) > 0.5 && !staggered ? (Math.hypot(vx, vz) > 4 ? 'run' : 'walk') : 'idle'
     // A boss's health shows across the top of the screen instead of over its head
     if (def.boss) reportBoss(netKey ?? -1, def.name, def.bar, st.hp, maxHp)
 

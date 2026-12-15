@@ -144,7 +144,7 @@ onNet((msg) => {
       const f = vec3(msg.f)
       if (!who || d === null || !f) break
       if (Math.hypot(who.target.x - playerHit.position.x, who.target.z - playerHit.position.z) > PVP_REACH) break
-      useCombat.getState().hurt(Math.round(d), _from.set(...f), { knock: clampNum(msg.kn, 0, 14, 4), pierce: true })
+      useCombat.getState().hurt(Math.round(d), _from.set(...f), { knock: clampNum(msg.kn, 0, 14, 4), pierce: true, by: 'pvp' })
       break
     }
     // Someone went down (the server says who got the credit)

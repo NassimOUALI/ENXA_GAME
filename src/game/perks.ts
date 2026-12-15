@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { track } from './telemetry'
 
 // Perks: after each wave the student picks one of three small, lasting upgrades. They hold for the
 // rest of the run and are lost when it ends (run.ts). stat() in stats.ts adds them in.
@@ -40,6 +41,7 @@ export function rollPerks(): Perk[] {
 
 /** Takes a perk for this run (the one-off ones are applied by the caller) */
 export function takePerk(p: Perk) {
+  track('perk', { picked: p.id, offered: (usePerks.getState().offer ?? []).map((o) => o.id).join(',') })
   usePerks.setState((s) => ({
     bonus: p.stat ? { ...s.bonus, [p.stat]: (s.bonus[p.stat] ?? 0) + p.value } : s.bonus,
     taken: [...s.taken, p.id],

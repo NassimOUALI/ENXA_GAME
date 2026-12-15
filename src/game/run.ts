@@ -1,9 +1,10 @@
 import { create } from 'zustand'
-import { useCombat } from './combat'
+import { lastBlow, useCombat } from './combat'
 import { bestTime, saveBestTime, saveBestWave, bestWave, useMenu } from './menu'
 import { rules, useNet } from './net'
 import { clearPerks } from './perks'
 import { energyMax, stat, usePlayer } from './stats'
+import { track } from './telemetry'
 import { useUi } from './ui'
 
 // A run: from the first wave until everyone is knocked out (or the student goes back to the start
@@ -75,9 +76,13 @@ export function endRun(id: number, wave: number, { show = true, team = false, wo
   const r = useRun.getState()
   const net = useNet.getState()
   const mode = net.status === 'online' ? net.mode : 'coop'
+  const seconds = now() - r.startedAt
+  // a student lying K.O. lost the run; standing up means it was left (back to the menu)
+  const cause = useCombat.getState().down || useCombat.getState().hp <= 0 ? lastBlow.by || 'unknown' : 'quit'
+  track('run_end', { wave, kos: r.kos, dh: r.dh, secs: Math.round(seconds), team, cause })
+  if (show) track('run_start', { team })
   const before = bestWave(mode)
   const record = saveBestWave(wave, mode)
-  const seconds = now() - r.startedAt
   const of = rules().lastWave
   const timeRecord = won && saveBestTime(seconds, mode)
   const results: Results | null = show ? { wave, kos: r.kos, dh: r.dh, seconds, best: Math.max(before, wave), record, team, won, of, bestTime: bestTime(mode), timeRecord } : null
