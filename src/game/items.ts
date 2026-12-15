@@ -37,6 +37,7 @@ export type Item = {
   description: string
   effects: Effect[]
   cooldown?: number
+  auto_use?: boolean // used by itself when its trigger happens (Stop-Loss Order)
   unlock?: string // sold only once this story step is reached (the shop's own unlock still applies)
   stats?: Record<string, number | string> // weapons: attack, attack_speed, range...
 }
@@ -70,6 +71,11 @@ export function loadItems() {
 
 
 export const STAT_LABELS: Record<string, string> = {
+  stun_resistance: 'Résistance aux coups',
+  lifesteal: 'Vol de vie',
+  knockback_resistance: 'Résistance au recul',
+  dodge_window: 'Esquive',
+  dodge_distance: 'Esquive',
   hp: 'Santé',
   energy: 'Énergie',
   focus: 'Concentration',
@@ -158,15 +164,19 @@ export function describeEffect(e: Effect): string {
       return `${amount} ${label}${time}`
     case 'passive':
       // on gear, health and energy are the maximum
+      if (e.action === 'cheat_death') return 'Une fois par vague : survit à un K.O. avec 1 PV'
       return e.stat ? `${amount} ${e.stat === 'hp' || e.stat === 'energy' ? `${label} max` : label} (équipé)` : (e.description ?? 'Passif')
     case 'status':
       return `${STATUS_LABELS[e.status ?? ''] ?? e.status ?? 'Statut'}${time}`
     case 'on_hit': {
+      if (e.trigger === 'hp_below_20_percent') return `Tout seul sous 20 % de santé : ${amount} ${label}`
+      if (e.action === 'convert_damage_to_dh') return `${e.value} % des dégâts reçus rendus en DH`
       const what = e.status ? STATUS_LABELS[e.status] ?? e.status : e.description ?? 'Effet'
       const chance = e.chance != null && e.chance < 1 ? `${Math.round(e.chance * 100)} % de chance : ` : ''
       return `À l'impact : ${chance}${what.toLowerCase()}${time}`
     }
     case 'utility':
+      if (e.action === 'shop_discount') return `-${e.value} % dans les boutiques`
       return e.action === 'inventory_slots' ? `+${e.value} places dans le sac` : (e.description ?? e.action ?? 'Utilitaire')
     case 'damage': {
       const when = e.trigger === 'charged_attack' ? 'Attaque chargée : ' : e.trigger === 'ability_button' ? 'Capacité : ' : ''

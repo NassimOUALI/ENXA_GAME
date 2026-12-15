@@ -1,5 +1,5 @@
 import { useFrame } from '@react-three/fiber'
-import { CapsuleCollider, RigidBody, type RapierRigidBody } from '@react-three/rapier'
+import { CapsuleCollider, RigidBody, useRapier, type RapierRigidBody } from '@react-three/rapier'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { Character } from './character/Character'
@@ -90,6 +90,11 @@ const CATCH_UP_FROM = 25
 const CATCH_UP = 2
 /** s chasing without getting any closer before a wave enemy is put back at a spawn point */
 const STUCK_TIME = 6
+// Steering round walls while chasing: how often it looks ahead, how far, and the angles it tries
+// (either side of the straight line, its own side first)
+const STEER_EVERY = 0.2
+const STEER_LOOK = 3.5
+const STEER_ANGLES = [35, 70, 105, 140].map(THREE.MathUtils.degToRad)
 /** m it must get closer to count as progress */
 const PROGRESS = 0.75
 /** m below where it came in: it fell through the floor */
@@ -115,7 +120,7 @@ type EnemyProps = {
   /** Health and attack multiplier (waveBuff); a little faster too */
   buff?: number
   /** Wave enemies: a new place to come in from, when this one is stuck or fell under the map */
-  relocate?: () => [number, number, number]
+  relocate?: (stuckAt: { x: number; z: number }) => [number, number, number]
 }
 
 export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: EnemyProps) {
@@ -136,11 +141,33 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: Enemy
   const action = useRef<CharacterAction>('idle')
   const flashAt = useRef(-Infinity)
   const id = useMemo(() => ++enemyIds, [])
+  const { world, rapier } = useRapier()
+  // The angle to turn from (dx, dz) so the next `look` metres are clear, 0 when the way is open.
+  // Two rays, one at each shoulder, so it doesn't clip a corner; enemies and students don't count.
+  const steerAround = (from: { x: number; y: number; z: number }, dx: number, dz: number, look: number, half: number, side: number) => {
+    if (look <= 0.5) return 0
+    const flags = rapier.QueryFilterFlags.EXCLUDE_DYNAMIC | rapier.QueryFilterFlags.EXCLUDE_KINEMATIC | rapier.QueryFilterFlags.EXCLUDE_SENSORS
+    const clear = (a: number) => {
+      const x = dx * Math.cos(a) - dz * Math.sin(a)
+      const z = dx * Math.sin(a) + dz * Math.cos(a)
+      for (const o of [-half, half]) {
+        const ray = new rapier.Ray({ x: from.x - z * o, y: from.y, z: from.z + x * o }, { x, y: 0, z })
+        if (world.castRay(ray, look, true, flags)) return false
+      }
+      return true
+    }
+    if (clear(0)) return 0
+    for (const a of STEER_ANGLES) {
+      if (clear(a * side)) return a * side
+      if (clear(-a * side)) return -a * side
+    }
+    return Math.PI // boxed in: back off
+  }
   // best / progressAt: the closest it got to its student, and when (stuck check); circleDir: which
   // way it goes round the student while waiting for its turn
   // fx: statuses on it (until when, strength); dotBy: who infected it (the K.O. reward)
   const fx = useRef(new Map<EnemyStatus, { until: number; v: number }>())
-  const s = useRef({ dotAt: 0, dotBy: undefined as string | undefined, wander: new THREE.Vector3(), wanderAt: 0, best: Infinity, progressAt: performance.now() / 1000, circleDir: Math.random() < 0.5 ? -1 : 1, hp: maxHp, throwAt: -Infinity, thrown: true, nextThrow: performance.now() / 1000 + 2.5, punchAt: -Infinity, landed: true, nextPunch: 0, staggerUntil: 0, knock: new THREE.Vector3(), diedAt: -Infinity, gone: false })
+  const s = useRef({ dotAt: 0, dotBy: undefined as string | undefined, wander: new THREE.Vector3(), wanderAt: 0, best: Infinity, progressAt: performance.now() / 1000, circleDir: Math.random() < 0.5 ? -1 : 1, hp: maxHp, throwAt: -Infinity, thrown: true, nextThrow: performance.now() / 1000 + 2.5, punchAt: -Infinity, landed: true, nextPunch: 0, staggerUntil: 0, knock: new THREE.Vector3(), diedAt: -Infinity, gone: false, steerAt: Math.random() * STEER_EVERY, steer: 0, steerSide: Math.random() < 0.5 ? -1 : 1 })
 
   // Hittable by the student while alive
   const target = useMemo<Target>(
@@ -358,8 +385,16 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: Enemy
     } else if (dist < sight && sameLevel) {
       _to.divideScalar(dist || 1)
       const pace = onGone && dist > CATCH_UP_FROM ? speed * CATCH_UP : speed
-      vx = _to.x * pace
-      vz = _to.z * pace
+      // A wall between it and the student: go round it, not into it
+      if (now >= st.steerAt) {
+        st.steerAt = now + STEER_EVERY
+        st.steer = steerAround(t, _to.x, _to.z, Math.min(STEER_LOOK, dist - 1), PLAYER.radius * size, st.steerSide)
+        if (st.steer !== 0) st.steerSide = Math.sign(st.steer)
+      }
+      const c = Math.cos(st.steer)
+      const sn = Math.sin(st.steer)
+      vx = (_to.x * c - _to.z * sn) * pace
+      vz = (_to.x * sn + _to.z * c) * pace
     }
     if (rooted && !staggered) vx = vz = 0
     rb.setLinvel({ x: vx, y: v.y, z: vz }, true)
@@ -379,7 +414,7 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: Enemy
         st.progressAt = now
       }
       if (now - st.progressAt > STUCK_TIME || t.y < spawn[1] - FALL_LIMIT) {
-        const [x, y, z] = relocate()
+        const [x, y, z] = relocate(t)
         rb.setTranslation({ x, y, z }, true)
         rb.setLinvel({ x: 0, y: 0, z: 0 }, true)
         st.best = Infinity
