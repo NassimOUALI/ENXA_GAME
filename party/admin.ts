@@ -17,7 +17,7 @@ export type AdminEnv = {
 
 const COOKIE = 'enxa_admin'
 const WEEK_S = 7 * 86_400
-const SPANS = new Set([1, 7, 30])
+const SPANS = new Set([1, 7, 30, 90])
 const enc = new TextEncoder()
 
 const headers = (type: string, extra: Record<string, string> = {}) => ({
