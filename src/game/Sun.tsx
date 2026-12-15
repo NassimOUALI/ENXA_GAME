@@ -8,7 +8,7 @@ const SUN_DIRECTION = new THREE.Vector3(0.4, 1, 0.6).normalize()
 const SHADOW_SIZE = 40 // metres covered by the shadow map around the player
 
 /** Directional sun whose shadow area follows the player, so shadows stay sharp on a big map. */
-export function Sun() {
+export function Sun({ night = false }: { night?: boolean }) {
   const light = useRef<THREE.DirectionalLight>(null)
 
   useFrame(() => {
@@ -21,11 +21,11 @@ export function Sun() {
 
   return (
     <>
-      <hemisphereLight args={['#cfe8ff', '#d8c3a5', 1.1]} />
+      <hemisphereLight args={night ? ['#41537a', '#15130f', 0.28] : ['#cfe8ff', '#d8c3a5', 1.1]} />
       <directionalLight
         ref={light}
-        intensity={3.2}
-        color="#fff4e0"
+        intensity={night ? 0.35 : 3.2}
+        color={night ? '#9fb4ff' : '#fff4e0'}
         castShadow
         shadow-mapSize={[2048, 2048]}
         shadow-bias={-0.0005}

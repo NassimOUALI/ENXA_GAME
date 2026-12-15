@@ -4,6 +4,7 @@ import { DEFAULT_MODE, isModeId, MODES, type GameMode, type ModeId } from '../sh
 import { admin } from './admin'
 import { Stats } from './stats'
 import { STATS_LIMITS, STATS_PATH } from '../shared/telemetry'
+import { HIDE_SEEK, type HideSeekEnd, type HideSeekPhase } from '../shared/hideSeek'
 import { CLOSE_CODES, LOOKS, MAP_ORDER, PROTOCOL, ROOM_CODE, ROOM_GRACE_MS, ROOM_NAME_MAX, type Refusal, type RoomCheck, type RoomInfo, type RoomState, type Visibility } from '../shared/protocol'
 
 // The co-op relay, on Cloudflare (PartyServer: one Durable Object per room). It runs no game logic:
@@ -51,11 +52,11 @@ const BURST = 100
 const ABUSE_LIMIT = 300
 
 /** Anyone may send these */
-const PLAYER_TYPES = new Set(['hello', 's', 'hit', 'pvp', 'kill', 'team'])
+const PLAYER_TYPES = new Set(['hello', 's', 'hit', 'pvp', 'kill', 'team', 'catch', 'trap'])
 /** Only the host may send these */
-const HOST_TYPES = new Set(['e', 'hurt', 'ko', 'alert', 'pvp-score', 'shot', 'start', 'vis', 'shuffle'])
+const HOST_TYPES = new Set(['e', 'hurt', 'ko', 'alert', 'pvp-score', 'shot', 'start', 'vis', 'shuffle', 'hs-again'])
 /** Handled here, never relayed as sent */
-const SERVER_TYPES = new Set(['start', 'vis', 'shuffle'])
+const SERVER_TYPES = new Set(['start', 'vis', 'shuffle', 'hs-again'])
 
 // PvP limits (the game's own PvP damage curve tops out well below the cap)
 const PVP_MAX_DAMAGE = 60
@@ -78,6 +79,21 @@ const LOBBY_LIST_MAX = 50
 const SEATS_MAX = 16
 
 const ALLOWED_ORIGINS = [/^https:\/\/nassimouali\.github\.io$/, /^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)(:\d+)?$/]
+
+/** Cache-cache, kept by seat (a reload gets a new player id but keeps its seat) */
+type HideSeek = {
+  phase: HideSeekPhase
+  round: number
+  /** The seats in the order they take the teacher's turn (one round each) */
+  order: string[]
+  seeker: string | null
+  /** When the phase ends (Date.now() ms) */
+  endsAt: number
+  caught: Set<string>
+  traps: Map<string, number>
+  scores: Record<string, number>
+  reason: HideSeekEnd | null
+}
 
 type Env = { CoopRoom: DurableObjectNamespace<CoopRoom>; Lobby: DurableObjectNamespace<Lobby>; Stats: DurableObjectNamespace<Stats>; ADMIN_TOKEN?: string }
 export { Stats }
@@ -126,6 +142,8 @@ export class CoopRoom extends Server<Env> {
   heartbeat: ReturnType<typeof setInterval> | null = null
   reportTimer: ReturnType<typeof setTimeout> | null = null
   reportedAt = 0
+  hs: HideSeek | null = null
+  hsTimer: ReturnType<typeof setTimeout> | null = null
 
   get host() {
     return this.players.keys().next().value ?? null
@@ -204,6 +222,8 @@ export class CoopRoom extends Server<Env> {
     for (const [pid, p] of this.players) if (pid !== id && p.profile) profiles[pid] = p.profile
     conn.send(JSON.stringify({ t: 'welcome', id, host: this.host, mode: meta.mode, profiles, room: this.roomView(), seat: mySeat }))
     if (this.rules.teams) this.placeInTeam(mySeat)
+    // Back in after a reload: where the round is
+    if (this.hs) conn.send(JSON.stringify(this.hsView()))
     this.report()
   }
 
@@ -290,6 +310,11 @@ export class CoopRoom extends Server<Env> {
       }
     }
     if (msg.t === 'team') return this.switchTeam(id, msg.team)
+    if (msg.t === 'catch') return this.hsCatch(id, me, msg.to)
+    if (msg.t === 'trap') {
+      if (!this.hsTrapOk(me, msg)) return
+      msg = { t: 'trap', from: id, p: msg.p, k: msg.k, m: msg.m }
+    }
     if (msg.t === 'pvp' && !this.pvpHitOk(id, me, msg)) return
     if (msg.t === 'kill') {
       // Only where players may hit each other, not too often, and the credit is ours to give:
@@ -362,6 +387,10 @@ export class CoopRoom extends Server<Env> {
       const out = JSON.stringify({ t: 'start', from: this.host, opts })
       for (const p of this.players.values()) p.conn.send(out)
       this.roomChanged()
+      if (this.rules.hideSeek) this.hsBegin()
+    } else if (msg.t === 'hs-again') {
+      // The last round is over: the host starts a new set of rounds
+      if (this.rules.hideSeek && this.hs?.phase === 'over' && this.players.size >= this.rules.minPlayers) this.hsBegin()
     } else if (msg.t === 'shuffle' && this.rules.teams && meta.state === 'waiting') {
       // everyone in a random order, dealt into the teams in turn
       const ids = [...this.players.keys()].sort(() => Math.random() - 0.5)
@@ -412,15 +441,140 @@ export class CoopRoom extends Server<Env> {
     this.ids.delete(conn)
     const out = JSON.stringify({ t: 'leave', id, host: this.host, hostChanged: wasHost })
     for (const p of this.players.values()) p.conn.send(out)
+    this.hsLeft()
     // The last one out: the room waits a minute for someone to come back, then closes
     if (this.players.size === 0) void this.ctx.storage.setAlarm(Date.now() + ROOM_GRACE_MS)
     this.report()
+  }
+
+  // ---- Cache-cache: the server runs the rounds, so nobody's game can skip or stretch them ----
+  seatOf(id: string) {
+    return this.players.get(id)?.seat ?? null
+  }
+  idOf(seat: string | null) {
+    if (!seat) return null
+    for (const [pid, p] of this.players) if (p.seat === seat) return pid
+    return null
+  }
+  /** Students still in the room and not caught yet */
+  hsHiding() {
+    const hs = this.hs!
+    return [...this.players.values()].filter((p) => p.seat !== hs.seeker && !hs.caught.has(p.seat))
+  }
+  hsView() {
+    const hs = this.hs!
+    const scores: Record<string, number> = {}
+    for (const [pid, p] of this.players) scores[pid] = hs.scores[p.seat] ?? 0
+    return {
+      t: 'hs',
+      phase: hs.phase,
+      round: hs.round,
+      rounds: hs.order.length,
+      seeker: this.idOf(hs.seeker),
+      left: Math.max(0, hs.endsAt - Date.now()),
+      caught: [...hs.caught].map((s) => this.idOf(s)).filter(Boolean),
+      scores,
+      reason: hs.reason,
+    }
+  }
+  hsSend() {
+    const out = JSON.stringify(this.hsView())
+    for (const p of this.players.values()) p.conn.send(out)
+  }
+  hsAfter(ms: number, next: () => void) {
+    if (this.hsTimer) clearTimeout(this.hsTimer)
+    this.hsTimer = setTimeout(() => {
+      this.hsTimer = null
+      next()
+    }, ms)
+  }
+  /** A new set of rounds: everyone is the teacher once, in a random order */
+  hsBegin() {
+    const order = [...this.players.values()].map((p) => p.seat).sort(() => Math.random() - 0.5)
+    this.hs = { phase: 'hide', round: 0, order, seeker: null, endsAt: 0, caught: new Set(), traps: new Map(), scores: {}, reason: null }
+    this.hsRound()
+  }
+  hsRound() {
+    const hs = this.hs!
+    // the next teacher still in the room (someone who left loses their turn)
+    let seeker: string | null = null
+    while (hs.round < hs.order.length && !seeker) {
+      const seat = hs.order[hs.round++]
+      if (this.idOf(seat)) seeker = seat
+    }
+    if (!seeker || this.players.size < this.rules.minPlayers) return this.hsOver()
+    Object.assign(hs, { phase: 'hide', seeker, caught: new Set(), traps: new Map(), reason: null, endsAt: Date.now() + HIDE_SEEK.hideMs })
+    this.hsSend()
+    this.hsAfter(HIDE_SEEK.hideMs, () => {
+      Object.assign(hs, { phase: 'seek', endsAt: Date.now() + HIDE_SEEK.seekMs })
+      this.hsSend()
+      this.hsAfter(HIDE_SEEK.seekMs, () => this.hsEnd('time'))
+    })
+  }
+  hsEnd(reason: HideSeekEnd) {
+    const hs = this.hs
+    if (!hs || (hs.phase !== 'hide' && hs.phase !== 'seek')) return
+    if (reason !== 'left') {
+      for (const p of this.hsHiding()) hs.scores[p.seat] = (hs.scores[p.seat] ?? 0) + HIDE_SEEK.survivePoints
+      if (reason === 'all' && hs.seeker) hs.scores[hs.seeker] = (hs.scores[hs.seeker] ?? 0) + HIDE_SEEK.allCaughtBonus
+    }
+    Object.assign(hs, { phase: 'end', reason, endsAt: Date.now() + HIDE_SEEK.resultMs })
+    this.hsSend()
+    this.hsAfter(HIDE_SEEK.resultMs, () => this.hsRound())
+  }
+  hsOver() {
+    const hs = this.hs!
+    if (this.hsTimer) clearTimeout(this.hsTimer)
+    this.hsTimer = null
+    Object.assign(hs, { phase: 'over', seeker: null, endsAt: Date.now() })
+    this.hsSend()
+  }
+  /** The teacher says they caught someone: only in the hunt, close enough by both last positions */
+  hsCatch(from: string, me: Player, to: unknown) {
+    const hs = this.hs
+    if (!hs || hs.phase !== 'seek' || me.seat !== hs.seeker || typeof to !== 'string' || to === from) return
+    const victim = this.players.get(to)
+    if (!victim || hs.caught.has(victim.seat)) return
+    const a = me.pose
+    const b = victim.pose
+    if (!a || !b || a.map !== b.map || Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) > HIDE_SEEK.catchReach) return
+    hs.caught.add(victim.seat)
+    hs.scores[me.seat] = (hs.scores[me.seat] ?? 0) + HIDE_SEEK.catchPoints
+    if (this.hsHiding().length === 0) this.hsEnd('all')
+    else this.hsSend()
+  }
+  /** A student drops a pile of papers: a few per round, where they are */
+  hsTrapOk(me: Player, msg: Record<string, unknown>) {
+    const hs = this.hs
+    if (!hs || (hs.phase !== 'hide' && hs.phase !== 'seek') || me.seat === hs.seeker || hs.caught.has(me.seat)) return false
+    const p = msg.p
+    if (!Array.isArray(p) || p.length !== 3 || !p.every((c) => typeof c === 'number' && Number.isFinite(c)) || !me.pose) return false
+    if (Math.hypot(p[0] - me.pose.x, p[1] - me.pose.y, p[2] - me.pose.z) > HIDE_SEEK.trapReach) return false
+    if (typeof msg.k !== 'number' || !Number.isInteger(msg.k) || msg.k < 0 || msg.k > 1e9) return false
+    if (typeof msg.m !== 'number' || MAP_ORDER[msg.m] !== me.pose.map) return false
+    const used = hs.traps.get(me.seat) ?? 0
+    if (used >= HIDE_SEEK.trapsPerRound) return false
+    hs.traps.set(me.seat, used + 1)
+    return true
+  }
+  /** Someone left: a teacher gone ends the round; the last hider gone too; too few players ends the set */
+  hsLeft() {
+    const hs = this.hs
+    if (!hs || hs.phase === 'over') return
+    if (this.players.size < this.rules.minPlayers) return this.hsOver()
+    if (hs.phase !== 'hide' && hs.phase !== 'seek') return
+    if (!this.idOf(hs.seeker)) this.hsEnd('left')
+    else if (this.hsHiding().length === 0) this.hsEnd('all')
+    else this.hsSend()
   }
 
   async onAlarm() {
     await this.load()
     if (this.players.size > 0 || !this.meta) return
     this.meta = null
+    this.hs = null
+    if (this.hsTimer) clearTimeout(this.hsTimer)
+    this.hsTimer = null
     await this.ctx.storage.deleteAll()
     if (this.heartbeat) clearInterval(this.heartbeat)
     this.heartbeat = null

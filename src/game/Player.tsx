@@ -17,9 +17,10 @@ import { TOUCH_RUN_AT, touchInput } from './touch'
 import { useUi } from './ui'
 import { useTravel } from './travel'
 import { useMenu } from './menu'
-import { online, rules, send } from './net'
+import { online, rules, send, useNet } from './net'
 import { knockedOut as pvpKnockedOut, shielded } from './pvp'
 import { inMenu } from './pause'
+import { hsSpeed, seekerBlind, SEEKER_LOOK, useHs } from './hideSeek'
 import { reviving, useRun } from './run'
 import { useSettings } from './settings'
 import { afterHit, rollHit, targetsNear } from './effects'
@@ -135,7 +136,10 @@ export function Player() {
   // The equipped weapon, in his right hand
   const weaponId = usePlayer((s) => s.equipped.weapon)
   const held = useMemo(() => (weaponId ? weaponModel(weaponId) : null), [weaponId])
-  const look = useProfile((s) => PLAYER_LOOKS[s.look] ?? PLAYER_LOOKS[0])
+  const ownLook = useProfile((s) => PLAYER_LOOKS[s.look] ?? PLAYER_LOOKS[0])
+  // Cache-cache: the teacher of the round looks like one
+  const seekerNow = useHs((s) => s.phase !== null && s.seeker !== null && s.seeker === useNet.getState().id)
+  const look = seekerNow ? SEEKER_LOOK : ownLook
   const punch = useRef({ until: 0, start: 0, step: -1, requested: false, queuedAt: -Infinity, landed: true, lunge: 0, aim: new THREE.Vector3(), combo: COMBOS.fists })
   const actionSpeed = useRef(1)
   const actionId = useRef(0)
@@ -281,7 +285,7 @@ export function Player() {
     const pc = useComputer.getState()
     const panel = useUi.getState().panel
     const down = useCombat.getState().down
-    const frozen = travel.phase !== 'idle' || a.settling || !!playerScript.pull || now < playerScript.frozenUntil || pc.active || !!panel || useMenu.getState().open || down
+    const frozen = travel.phase !== 'idle' || a.settling || !!playerScript.pull || now < playerScript.frozenUntil || pc.active || !!panel || useMenu.getState().open || down || seekerBlind()
     const { forward, back, left, right, sprint, jump } = frozen
       ? { forward: false, back: false, left: false, right: false, sprint: false, jump: false }
       : { ...keys, sprint: (keys.sprint || stick >= TOUCH_RUN_AT) && canSprint(), jump: keys.jump || touchInput.jump }
@@ -296,7 +300,7 @@ export function Player() {
     const sin = Math.sin(yaw)
     const cos = Math.cos(yaw)
     _move.set(-sin * fwd + cos * side, 0, -cos * fwd - sin * side)
-    if (_move.lengthSq() > 0) _move.normalize().multiplyScalar(walkSpeed * statRatio('speed') * (sprint ? PLAYER.sprintMultiplier : useStick ? Math.max(0.4, stick) : 1))
+    if (_move.lengthSq() > 0) _move.normalize().multiplyScalar(walkSpeed * statRatio('speed') * hsSpeed() * (sprint ? PLAYER.sprintMultiplier : useStick ? Math.max(0.4, stick) : 1))
     // Energy drains while running, refills otherwise; food and drink effects tick here
     usePlayer.getState().tick(Math.min(dt, 0.1), sprint && _move.lengthSq() > 0)
     // Punches: a click is remembered for a moment, so clicking during a punch chains the next one

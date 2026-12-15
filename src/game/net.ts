@@ -257,8 +257,19 @@ function roomOf(v: unknown): Pick<NetState, 'roomName' | 'vis' | 'roomState'> {
   return { roomName: str(r.name, 32), vis: r.vis === 'private' ? 'private' : 'public', roomState: r.state === 'waiting' ? 'waiting' : 'playing' }
 }
 
+/**
+ * The latest message of a kind the game may load too late for (the game's code loads after the
+ * menu, and Cache-cache's first round starts at once): it reads it when it loads.
+ */
+export const lastSeen: { hs?: NetMessage; hsAt?: number } = {}
+
 function receive(msg: NetMessage) {
   const net = useNet.getState()
+  if (msg.t === 'welcome') delete lastSeen.hs
+  if (msg.t === 'hs') {
+    lastSeen.hs = msg
+    lastSeen.hsAt = performance.now() / 1000
+  }
   if ((REFUSALS as string[]).includes(msg.t)) return refused(msg.t as Refusal)
   switch (msg.t) {
     case 'welcome': {
