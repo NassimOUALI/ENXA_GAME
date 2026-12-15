@@ -17,7 +17,8 @@ export type AdminEnv = {
 
 const COOKIE = 'enxa_admin'
 const WEEK_S = 7 * 86_400
-const SPANS = new Set([1, 7, 30, 90])
+// 0 = everything since the first day
+const SPANS = new Set([0, 1, 7, 30, 90])
 const enc = new TextEncoder()
 
 const headers = (type: string, extra: Record<string, string> = {}) => ({
@@ -99,7 +100,7 @@ export async function admin(req: Request, env: AdminEnv): Promise<Response> {
   if (url.pathname === '/admin/data' && req.method === 'GET') {
     if (!ok) return new Response('{"error":"login"}', { status: 401, headers: headers('application/json') })
     const days = Number(url.searchParams.get('days'))
-    const span = SPANS.has(days) ? days : 1
+    const span = url.searchParams.has('days') && SPANS.has(days) ? days : 1
     const [live, report, rooms] = await Promise.all([stats.live(), stats.report(span), env.Lobby.get(env.Lobby.idFromName('main')).all()])
     return new Response(JSON.stringify({ now: Date.now(), live, rooms, report }), { headers: headers('application/json') })
   }
