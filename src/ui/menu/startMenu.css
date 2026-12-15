@@ -607,6 +607,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  width: max-content;
   max-width: calc(100vw - 24px);
   box-sizing: border-box;
   padding: 8px 8px 8px 14px;
