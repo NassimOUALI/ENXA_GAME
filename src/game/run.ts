@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { lastBlow, useCombat } from './combat'
-import { saveBestWave, bestWave, useMenu } from './menu'
+import { bestTime, saveBestTime, saveBestWave, bestWave, useMenu } from './menu'
+import { rules, useNet } from './net'
 import { clearPerks } from './perks'
 import { energyMax, stat, usePlayer } from './stats'
 import { track } from './telemetry'
@@ -23,6 +24,13 @@ export type Results = {
   record: boolean
   /** Co-op: the whole team went down */
   team: boolean
+  /** Modes with a last wave (Examen final): it was beaten */
+  won?: boolean
+  /** That last wave (0: endless) */
+  of: number
+  /** The fastest win so far (s), and whether this one is it */
+  bestTime: number
+  timeRecord: boolean
 }
 
 type RunState = {
@@ -64,15 +72,20 @@ useMenu.subscribe((s, prev) => {
  * menu), and put the student back on their feet at the spawn point, ready for wave 1.
  * `id` is the new run number (the host's, in co-op). `wave` is the wave reached.
  */
-export function endRun(id: number, wave: number, { show = true, team = false } = {}) {
+export function endRun(id: number, wave: number, { show = true, team = false, won = false } = {}) {
   const r = useRun.getState()
+  const net = useNet.getState()
+  const mode = net.status === 'online' ? net.mode : 'coop'
+  const seconds = now() - r.startedAt
   // a student lying K.O. lost the run; standing up means it was left (back to the menu)
   const cause = useCombat.getState().down || useCombat.getState().hp <= 0 ? lastBlow.by || 'unknown' : 'quit'
-  track('run_end', { wave, kos: r.kos, dh: r.dh, secs: Math.round(now() - r.startedAt), team, cause })
+  track('run_end', { wave, kos: r.kos, dh: r.dh, secs: Math.round(seconds), team, cause })
   if (show) track('run_start', { team })
-  const before = bestWave()
-  const record = saveBestWave(wave)
-  const results: Results | null = show ? { wave, kos: r.kos, dh: r.dh, seconds: now() - r.startedAt, best: Math.max(before, wave), record, team } : null
+  const before = bestWave(mode)
+  const record = saveBestWave(wave, mode)
+  const of = rules().lastWave
+  const timeRecord = won && saveBestTime(seconds, mode)
+  const results: Results | null = show ? { wave, kos: r.kos, dh: r.dh, seconds, best: Math.max(before, wave), record, team, won, of, bestTime: bestTime(mode), timeRecord } : null
   useRun.setState({ id, kos: 0, dh: 0, startedAt: now(), results, respawn: r.respawn + 1, revive: { progress: 0, by: null } })
   // this run's perks go: back to the health and energy the gear gives
   clearPerks()

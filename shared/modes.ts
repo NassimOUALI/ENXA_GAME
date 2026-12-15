@@ -15,6 +15,20 @@ export type ModeRules = {
   menusShelter: boolean
   /** 'down': you stay down until revived or the run ends; 'instant': straight back up elsewhere */
   respawn: 'down' | 'instant'
+  /** The Cafeteria and the Imprimerie can be used (their counters and markers show) */
+  shops: boolean
+  /** K.O.s before a student is out until the run ends (0 = no limit: a cleared wave gets them back up) */
+  lives: number
+  /** Who comes in the waves: the usual Graded crowd, or only the teachers (one per wave, a little stronger each time) */
+  waveSet: 'normal' | 'bosses'
+  /** The run is won after this wave (0 = endless); the record is then the fastest time */
+  lastWave: number
+  /** 0: everyone for themselves; 2: two teams (picked in the waiting room, checked by the server) */
+  teams: number
+  /** Teammates can hurt each other (only with teams) */
+  friendlyFire: boolean
+  /** PvP: K.O.s that win the round (a team's K.O.s add up); 0 = no rounds */
+  scoreToWin: number
 }
 
 export type GameMode = ModeRules & {
@@ -42,6 +56,55 @@ export const MODES = {
     perks: true,
     menusShelter: true,
     respawn: 'down',
+    shops: true,
+    lives: 0,
+    waveSet: 'normal',
+    lastWave: 0,
+    teams: 0,
+    friendlyFire: false,
+    scoreToWin: 0,
+  },
+  examen: {
+    id: 'examen',
+    label: 'Examen final',
+    blurb: 'Que des profs, l’un après l’autre, de plus en plus forts. Bats les 6 le plus vite possible.',
+    minPlayers: 1,
+    maxPlayers: 4,
+    joinMidGame: false,
+    waves: true,
+    pvpHits: false,
+    revive: true,
+    perks: true,
+    menusShelter: true,
+    respawn: 'down',
+    shops: true,
+    lives: 0,
+    waveSet: 'bosses',
+    lastWave: 6,
+    teams: 0,
+    friendlyFire: false,
+    scoreToWin: 0,
+  },
+  survie: {
+    id: 'survie',
+    label: 'Survie',
+    blurb: 'Une seule vie : pas de boutiques, pas de bonus, personne pour te relever. Jusqu’où irez-vous ?',
+    minPlayers: 1,
+    maxPlayers: 4,
+    joinMidGame: false,
+    waves: true,
+    pvpHits: false,
+    revive: false,
+    perks: false,
+    menusShelter: true,
+    respawn: 'down',
+    shops: false,
+    lives: 1,
+    waveSet: 'normal',
+    lastWave: 0,
+    teams: 0,
+    friendlyFire: false,
+    scoreToWin: 0,
   },
   pvp: {
     id: 'pvp',
@@ -56,6 +119,34 @@ export const MODES = {
     perks: false,
     menusShelter: false,
     respawn: 'instant',
+    shops: true,
+    lives: 0,
+    waveSet: 'normal',
+    lastWave: 0,
+    teams: 0,
+    friendlyFire: true,
+    scoreToWin: 10,
+  },
+  equipes: {
+    id: 'equipes',
+    label: 'PvP en équipes',
+    blurb: 'Bleus contre Rouges : pas de coups entre coéquipiers, la première équipe à 15 K.O. gagne.',
+    minPlayers: 2,
+    maxPlayers: 4,
+    joinMidGame: false,
+    waves: false,
+    pvpHits: true,
+    revive: false,
+    perks: false,
+    menusShelter: false,
+    respawn: 'instant',
+    shops: true,
+    lives: 0,
+    waveSet: 'normal',
+    lastWave: 0,
+    teams: 2,
+    friendlyFire: false,
+    scoreToWin: 15,
   },
 } satisfies Record<string, GameMode>
 

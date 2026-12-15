@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { IMPRIMERIE } from './buildingPlans'
 import { CURB_HEIGHT, mapPixelToWorld } from './constants'
 import { Interact } from './Interact'
+import { useRules } from './net'
 import { useUi } from './ui'
 
 // The Imprimerie in the corner cut out of K beside the prayer container: a closed grey double door on
@@ -16,6 +17,7 @@ export const IMPRIMERIE_SHOP: [number, number, number] = (() => {
 })()
 
 export function Imprimerie() {
+  const shops = useRules().shops
   const { x, z, m } = useMemo(() => {
     const [cornerX, z] = mapPixelToWorld(IMPRIMERIE.x2, IMPRIMERIE.y + IMPRIMERIE.depth)
     const x = cornerX - 0.4 - 1.3 // the sign (2.6 m) ends 0.4 m from the inner corner
@@ -50,7 +52,7 @@ export function Imprimerie() {
   return (
     <>
     {/* Interact works in world space, so it sits outside the turned group, just in front of the door */}
-    <Interact position={[x, y, z - 0.6]} label="Imprimerie · armes" reach={2.2} onUse={() => useUi.getState().open({ kind: 'shop', shop: 'shop_imprimerie' })} />
+    <Interact position={[x, y, z - 0.6]} label="Imprimerie · armes" reach={2.2} disabled={!shops} onUse={() => useUi.getState().open({ kind: 'shop', shop: 'shop_imprimerie' })} />
     {/* The back wall faces north (-z): local +z is turned to face it */}
     <group position={[x, y, z]} rotation-y={Math.PI}>
       <mesh material={m.frame} position={[0, DOOR.height / 2 + 0.05, 0.03]}>

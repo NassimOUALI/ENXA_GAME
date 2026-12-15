@@ -16,7 +16,7 @@ import { clearShots, Projectiles } from './projectiles'
 import { inMenu } from './pause'
 import { endRun, useRun } from './run'
 import { useCombat } from './combat'
-import { action, fromHost, num, onNet, online, remotes, send, useNet, useRules } from './net'
+import { action, fromHost, num, onNet, online, remotes, rules, send, useNet, useRules } from './net'
 import { type MapId, useTravel } from './travel'
 
 // ---------------------------------------------------------------------------------------------
@@ -59,6 +59,15 @@ export function waveRoster(n: number): EnemyKind[] {
   // the teachers come first, then the rest, weakest first
   return [...waveBosses(n), ...roster.sort((a, b) => COST[a] - COST[b])]
 }
+
+/** Examen final (waveSet 'bosses'): one teacher per wave, in turn, 20% stronger each wave */
+export const examBoss = (n: number): EnemyKind => BOSSES[(n - 1) % BOSSES.length]
+export const examBuff = (n: number) => 1 + 0.2 * Math.max(0, n - 1)
+/** Who comes in wave n, and how much stronger, in this room's mode */
+const rosterFor = (n: number) => (rules().waveSet === 'bosses' ? [examBoss(n)] : waveRoster(n))
+const buffFor = (n: number) => (rules().waveSet === 'bosses' ? examBuff(n) : waveBuff(n))
+/** Whether the last run ended in a win (a mode with a last wave), carried to the others in the wave message */
+let lastRunWon = false
 
 type WaveState = {
   wave: number // the current (or next) wave
@@ -165,7 +174,7 @@ function HostWaves() {
     const w = atStart
     const takeover = w.online && (w.wave > 1 || w.phase === 'fighting')
     if (takeover && w.phase === 'fighting' && w.left > 0) {
-      queue.current = waveRoster(w.wave).slice(-w.left)
+      queue.current = rosterFor(w.wave).slice(-w.left)
       useWaves.setState({ wave: w.wave, phase: 'fighting', nextAt: Infinity, left: queue.current.length })
       if (!tookOver.current) announce("L'hôte est parti", `Tu prends le relais · la vague ${w.wave} continue`, '🔁', 3)
       tookOver.current = true
@@ -193,6 +202,13 @@ function HostWaves() {
   }
   function waveDone() {
     const w = useWaves.getState()
+    // the last wave of a mode that has one (Examen final): the run is won
+    const last = rules().lastWave
+    if (last && w.wave >= last) {
+      lastRunWon = true
+      endRun(useRun.getState().id + 1, w.wave, { team: online(), won: true })
+      return
+    }
     {
       const bonus = 15 * w.wave
       announce(`Vague ${w.wave} terminée`, `+${bonus} DH · Entrée pour lancer la vague ${w.wave + 1}`, '🏆', 3.5, bonus, `Vague ${w.wave} terminée`)
@@ -235,18 +251,21 @@ function HostWaves() {
     else if (allDownAt.current === null) allDownAt.current = now
     else if (now - allDownAt.current >= ALL_DOWN_DELAY) {
       allDownAt.current = null
+      lastRunWon = false
       endRun(useRun.getState().id + 1, waveReached(), { team: online() })
       return
     }
     if (w.phase === 'waiting' && now >= w.nextAt) {
-      const roster = waveRoster(w.wave)
+      const roster = rosterFor(w.wave)
       queue.current = roster
       useWaves.setState({ phase: 'fighting', left: roster.length })
       const strongest = roster[roster.length - 1]
-      const teachers = waveBosses(w.wave)
-      const buff = waveBuff(w.wave)
+      const exam = rules().waveSet === 'bosses'
+      const teachers = exam ? roster : waveBosses(w.wave)
+      const buff = buffFor(w.wave)
       const tougher = buff > 1 ? ` · ennemis +${Math.round((buff - 1) * 100)}%` : ''
-      if (teachers.length) announce(`Vague ${w.wave} · BOSS`, `${teachers.map((k) => ENEMY_TYPES[k].name).join(' et ')} arrive${teachers.length > 1 ? 'nt' : ''} !${tougher}`, '🎓', 3.5)
+      if (exam) announce(`Épreuve ${w.wave} / ${rules().lastWave}`, `${ENEMY_TYPES[roster[0]].name} entre dans la salle${buff > 1 ? ` · +${Math.round((buff - 1) * 100)}%` : ''}`, '📝', 3.5)
+      else if (teachers.length) announce(`Vague ${w.wave} · BOSS`, `${teachers.map((k) => ENEMY_TYPES[k].name).join(' et ')} arrive${teachers.length > 1 ? 'nt' : ''} !${tougher}`, '🎓', 3.5)
       else announce(`Vague ${w.wave}`, `${roster.length} ennemis · jusqu'au niveau ${ENEMY_TYPES[strongest].level}${tougher}`, '⚔️', 2.5)
       sfx('windup')
     }
@@ -261,12 +280,12 @@ function HostWaves() {
       const r2 = (v: number) => Math.round(v * 100) / 100
       const e = [...hostEnemies].map(([k, m]) => [k, m.kind, r2(m.x), r2(m.y), r2(m.z), r2(m.yaw), m.action, Math.round(m.hp), r2(m.flashAt), m.max])
       const fresh = useWaves.getState()
-      send({ t: 'e', e, w: [fresh.wave, fresh.phase, 0, fresh.left, MAP_IDS.indexOf(useTravel.getState().map), useRun.getState().id] })
+      send({ t: 'e', e, w: [fresh.wave, fresh.phase, lastRunWon ? 1 : 0, fresh.left, MAP_IDS.indexOf(useTravel.getState().map), useRun.getState().id] })
     }
   })
 
   // Everyone in the wave gets the same buff (fixed when they come in)
-  const buff = waveBuff(useWaves.getState().wave)
+  const buff = buffFor(useWaves.getState().wave)
   return (
     <>
       {alive.map((e) => (
@@ -287,13 +306,13 @@ function ClientWaves() {
     const off = onNet((msg) => {
       // Only the host's enemies, and only what makes sense: known kinds, numbers in range
       if (msg.t !== 'e' || !fromHost(msg) || !Array.isArray(msg.w) || !Array.isArray(msg.e)) return
-      const [wave, phase, , left, mapIndex, runId] = msg.w as unknown[]
+      const [wave, phase, won, left, mapIndex, runId] = msg.w as unknown[]
       const w = num(wave, 1, 10000)
       if (w === null || (phase !== 'waiting' && phase !== 'fighting')) return
       const run = num(runId, 0, 1e9)
       if (run !== null && run !== knownRun) {
         if (knownRun === null) useRun.setState({ id: run })
-        else endRun(run, waveReached(), { team: true })
+        else endRun(run, waveReached(), { team: true, won: won === 1 })
         knownRun = run
       }
       waveSeen.wave = w

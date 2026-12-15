@@ -51,11 +51,11 @@ const BURST = 100
 const ABUSE_LIMIT = 300
 
 /** Anyone may send these */
-const PLAYER_TYPES = new Set(['hello', 's', 'hit', 'pvp', 'kill'])
+const PLAYER_TYPES = new Set(['hello', 's', 'hit', 'pvp', 'kill', 'team'])
 /** Only the host may send these */
-const HOST_TYPES = new Set(['e', 'hurt', 'ko', 'alert', 'pvp-score', 'shot', 'start', 'vis'])
+const HOST_TYPES = new Set(['e', 'hurt', 'ko', 'alert', 'pvp-score', 'shot', 'start', 'vis', 'shuffle'])
 /** Handled here, never relayed as sent */
-const SERVER_TYPES = new Set(['start', 'vis'])
+const SERVER_TYPES = new Set(['start', 'vis', 'shuffle'])
 
 // PvP limits (the game's own PvP damage curve tops out well below the cap)
 const PVP_MAX_DAMAGE = 60
@@ -83,6 +83,8 @@ type Env = { CoopRoom: DurableObjectNamespace<CoopRoom>; Lobby: DurableObjectNam
 export { Stats }
 type Player = {
   conn: Connection
+  /** Their seat token (keeps their team across a reload) */
+  seat: string
   profile: { name: string; look: number } | null
   tokens: number
   refilledAt: number
@@ -96,7 +98,7 @@ type Player = {
   lastKillAt: number
 }
 /** What a room remembers (kept in storage too, so it survives the 60 s after its last player) */
-type Meta = { mode: ModeId; vis: Visibility; name: string; state: RoomState; createdAt: number; seats: string[] }
+type Meta = { mode: ModeId; vis: Visibility; name: string; state: RoomState; createdAt: number; seats: string[]; teams?: Record<string, number> }
 
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g
 function cleanText(raw: unknown, max: number) {
@@ -197,10 +199,11 @@ export class CoopRoom extends Server<Env> {
       this.save()
     }
     this.ids.set(conn, id)
-    this.players.set(id, { conn, profile: null, tokens: BURST, refilledAt: Date.now(), dropped: 0, pose: null, hitTimes: [], lastHitBy: null, lastKillAt: 0 })
+    this.players.set(id, { conn, seat: mySeat, profile: null, tokens: BURST, refilledAt: Date.now(), dropped: 0, pose: null, hitTimes: [], lastHitBy: null, lastKillAt: 0 })
     const profiles: Record<string, unknown> = {}
     for (const [pid, p] of this.players) if (pid !== id && p.profile) profiles[pid] = p.profile
     conn.send(JSON.stringify({ t: 'welcome', id, host: this.host, mode: meta.mode, profiles, room: this.roomView(), seat: mySeat }))
+    if (this.rules.teams) this.placeInTeam(mySeat)
     this.report()
   }
 
@@ -286,6 +289,7 @@ export class CoopRoom extends Server<Env> {
         this.report()
       }
     }
+    if (msg.t === 'team') return this.switchTeam(id, msg.team)
     if (msg.t === 'pvp' && !this.pvpHitOk(id, me, msg)) return
     if (msg.t === 'kill') {
       // Only where players may hit each other, not too often, and the credit is ours to give:
@@ -308,7 +312,46 @@ export class CoopRoom extends Server<Env> {
     }
   }
 
-  /** The host starts the game (waiting room), or makes the room public or private */
+  // ---- Teams (modes with `teams`): kept by seat, so a reload keeps your team ----
+  teamOf(id: string) {
+    const p = this.players.get(id)
+    return p ? (this.meta?.teams?.[p.seat] ?? 0) : 0
+  }
+  /** How many players are in each team right now */
+  teamSizes(except?: string) {
+    const sizes = Array.from({ length: this.rules.teams }, () => 0)
+    for (const pid of this.players.keys()) if (pid !== except) sizes[this.teamOf(pid)]++
+    return sizes
+  }
+  /** A newcomer goes to the smaller team (a returning seat keeps its own) */
+  placeInTeam(seat: string) {
+    const meta = this.meta!
+    meta.teams ??= {}
+    if (meta.teams[seat] === undefined) {
+      const sizes = this.teamSizes([...this.players].find(([, p]) => p.seat === seat)?.[0])
+      meta.teams[seat] = sizes.indexOf(Math.min(...sizes))
+    }
+    this.teamsChanged()
+  }
+  /** Everyone hears who is in which team (by player id) */
+  teamsChanged() {
+    this.save()
+    const teams: Record<string, number> = {}
+    for (const pid of this.players.keys()) teams[pid] = this.teamOf(pid)
+    const out = JSON.stringify({ t: 'teams', teams })
+    for (const p of this.players.values()) p.conn.send(out)
+  }
+  /** A player picks a team in the waiting room (if it has room: half the players at most) */
+  switchTeam(id: string, team: unknown) {
+    const meta = this.meta!
+    const me = this.players.get(id)
+    if (!me || !this.rules.teams || meta.state !== 'waiting' || typeof team !== 'number' || !Number.isInteger(team) || team < 0 || team >= this.rules.teams) return
+    if (this.teamSizes(id)[team] >= Math.ceil(this.rules.maxPlayers / this.rules.teams)) return
+    meta.teams = { ...meta.teams, [me.seat]: team }
+    this.teamsChanged()
+  }
+
+  /** The host starts the game (waiting room), or makes the room public or private, or mixes the teams */
   hostCommand(msg: Record<string, unknown>) {
     const meta = this.meta!
     if (msg.t === 'start') {
@@ -319,6 +362,13 @@ export class CoopRoom extends Server<Env> {
       const out = JSON.stringify({ t: 'start', from: this.host, opts })
       for (const p of this.players.values()) p.conn.send(out)
       this.roomChanged()
+    } else if (msg.t === 'shuffle' && this.rules.teams && meta.state === 'waiting') {
+      // everyone in a random order, dealt into the teams in turn
+      const ids = [...this.players.keys()].sort(() => Math.random() - 0.5)
+      const teams: Record<string, number> = {}
+      ids.forEach((pid, i) => (teams[this.players.get(pid)!.seat] = i % this.rules.teams))
+      meta.teams = teams
+      this.teamsChanged()
     } else if (msg.t === 'vis' && (msg.vis === 'public' || msg.vis === 'private') && msg.vis !== meta.vis) {
       meta.vis = msg.vis
       this.roomChanged()
@@ -331,6 +381,8 @@ export class CoopRoom extends Server<Env> {
     const victim = this.players.get(msg.to)
     const d = msg.d
     if (!victim || typeof d !== 'number' || !Number.isFinite(d) || d <= 0) return false
+    // no hits on your own team (unless the mode says so)
+    if (this.rules.teams && !this.rules.friendlyFire && this.teamOf(from) === this.teamOf(msg.to)) return false
     msg.d = Math.min(d, PVP_MAX_DAMAGE)
     msg.kn = typeof msg.kn === 'number' && Number.isFinite(msg.kn) ? Math.max(0, Math.min(msg.kn, 14)) : 4
     const a = attacker.pose

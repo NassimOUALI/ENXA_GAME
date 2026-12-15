@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { MODE_LIST, MODES, modeOf, type ModeId } from '../../../shared/modes'
 import type { Refusal, RoomInfo, Visibility } from '../../../shared/protocol'
-import { checkRoom, listRooms, setVisibility, startGame, useNet } from '../../game/net'
+import { checkRoom, listRooms, pickTeam, setVisibility, shuffleTeams, startGame, TEAMS, useNet } from '../../game/net'
 import { useProfile } from '../../game/profile'
 import { Icon, Portrait } from './icons'
 
@@ -203,7 +203,7 @@ export function JoinByCode({ initial, onJoin, busy }: { initial: string; onJoin:
 
 /** The waiting room of modes that start together: who is in, and the host's Lancer */
 export function WaitingRoom({ myName, onLeave }: { myName: string; onLeave: () => void }) {
-  const { room, mode, players: others, host, id, vis, roomName } = useNet()
+  const { room, mode, players: others, host, id, vis, roomName, teams } = useNet()
   const look = useProfile((s) => s.look)
   const rules = MODES[mode]
   const count = Object.keys(others).length + 1
@@ -218,24 +218,58 @@ export function WaitingRoom({ myName, onLeave }: { myName: string; onLeave: () =
       <div className="sm-hint">
         Code : <b className="sm-code">{room}</b> · {vis === 'private' ? 'privée' : 'publique'} · {count}/{rules.maxPlayers}
       </div>
-      <div className="sm-players">
-        <div className="sm-player me">
-          <Portrait look={look} size={30} />
-          {myName} <span>(toi{amHost ? ' · hôte' : ''})</span>
+      {rules.teams ? (
+        // Modes with teams: one column per team; click a team to join it (if it has room)
+        <div className="sm-teams">
+          {TEAMS.slice(0, rules.teams).map((t, ti) => {
+            const members = [...(id ? [{ pid: id, name: myName, look, me: true }] : []), ...Object.entries(others).map(([pid, p]) => ({ pid, name: p.name, look: p.look, me: false }))].filter((m) => (teams[m.pid] ?? 0) === ti)
+            const mine = id !== null && (teams[id] ?? 0) === ti
+            const cap = Math.ceil(rules.maxPlayers / rules.teams)
+            return (
+              <div key={ti} className="sm-team" style={{ borderColor: t.color }}>
+                <div className="sm-team-head" style={{ color: t.color }}>
+                  {t.name} · {members.length}/{cap}
+                </div>
+                {members.map((m) => (
+                  <div key={m.pid} className={`sm-player${m.me ? ' me' : ''}`}>
+                    <Portrait look={m.look} size={26} />
+                    {m.name} {m.me ? <span>(toi{amHost ? ' · hôte' : ''})</span> : m.pid === host && <span>(hôte)</span>}
+                  </div>
+                ))}
+                {!mine && (
+                  <button className="sm-btn small" disabled={members.length >= cap} onClick={() => pickTeam(ti)}>
+                    Rejoindre les {t.name}
+                  </button>
+                )}
+              </div>
+            )
+          })}
         </div>
-        {Object.entries(others).map(([pid, p]) => (
-          <div key={pid} className="sm-player">
-            <Portrait look={p.look} size={30} />
-            {p.name} {pid === host && <span>(hôte)</span>}
+      ) : (
+        <div className="sm-players">
+          <div className="sm-player me">
+            <Portrait look={look} size={30} />
+            {myName} <span>(toi{amHost ? ' · hôte' : ''})</span>
           </div>
-        ))}
-      </div>
+          {Object.entries(others).map(([pid, p]) => (
+            <div key={pid} className="sm-player">
+              <Portrait look={p.look} size={30} />
+              {p.name} {pid === host && <span>(hôte)</span>}
+            </div>
+          ))}
+        </div>
+      )}
       {amHost ? (
         <>
           <button className="sm-btn gold wide" disabled={!enough} onClick={() => startGame()}>
             Lancer
           </button>
           {!enough && <div className="sm-hint">Il faut au moins {rules.minPlayers} joueurs pour lancer.</div>}
+          {rules.teams > 0 && (
+            <button className="sm-btn small" onClick={() => shuffleTeams()}>
+              Mélanger les équipes
+            </button>
+          )}
           <button className="sm-btn small" onClick={() => setVisibility(vis === 'public' ? 'private' : 'public')}>
             Rendre {vis === 'public' ? 'privée' : 'publique'}
           </button>
