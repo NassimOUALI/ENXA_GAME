@@ -26,14 +26,16 @@ export function saveName(name: string) {
 }
 
 // ---- Best wave (shown on the start menu, kept between visits) ----
+// One record per mode with waves: co-op (and solo) keep the old key, others get their own
 const BEST_KEY = 'ensa.bestWave'
-export function bestWave() {
-  const n = Number(localStorage.getItem(BEST_KEY))
+const bestKey = (mode: string) => (mode === 'coop' ? BEST_KEY : `${BEST_KEY}.${mode}`)
+export function bestWave(mode = 'coop') {
+  const n = Number(localStorage.getItem(bestKey(mode)))
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0
 }
-/** Saves the wave if it beats the record; returns whether it did */
-export function saveBestWave(wave: number) {
-  if (wave <= bestWave()) return false
-  localStorage.setItem(BEST_KEY, String(Math.floor(wave)))
+/** Saves the wave if it beats the mode's record; returns whether it did */
+export function saveBestWave(wave: number, mode = 'coop') {
+  if (wave <= bestWave(mode)) return false
+  localStorage.setItem(bestKey(mode), String(Math.floor(wave)))
   return true
 }

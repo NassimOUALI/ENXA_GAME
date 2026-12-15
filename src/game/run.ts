@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { useCombat } from './combat'
 import { saveBestWave, bestWave, useMenu } from './menu'
+import { useNet } from './net'
 import { clearPerks } from './perks'
 import { energyMax, stat, usePlayer } from './stats'
 import { useUi } from './ui'
@@ -65,8 +66,10 @@ useMenu.subscribe((s, prev) => {
  */
 export function endRun(id: number, wave: number, { show = true, team = false } = {}) {
   const r = useRun.getState()
-  const before = bestWave()
-  const record = saveBestWave(wave)
+  const net = useNet.getState()
+  const mode = net.status === 'online' ? net.mode : 'coop'
+  const before = bestWave(mode)
+  const record = saveBestWave(wave, mode)
   const results: Results | null = show ? { wave, kos: r.kos, dh: r.dh, seconds: now() - r.startedAt, best: Math.max(before, wave), record, team } : null
   useRun.setState({ id, kos: 0, dh: 0, startedAt: now(), results, respawn: r.respawn + 1, revive: { progress: 0, by: null } })
   // this run's perks go: back to the health and energy the gear gives

@@ -290,7 +290,13 @@ function Home({ onPlay, onMulti, go }: { onPlay: () => void; onMulti: () => void
           {it.tag && <em className="sm-new">{it.tag}</em>}
         </button>
       ))}
-      {bestWave() > 0 && <div className="sm-best">Meilleure vague : {bestWave()}</div>}
+      {(bestWave() > 0 || bestWave('survie') > 0) && (
+        <div className="sm-best">
+          {bestWave() > 0 && `Meilleure vague : ${bestWave()}`}
+          {bestWave() > 0 && bestWave('survie') > 0 && ' · '}
+          {bestWave('survie') > 0 && `Survie : ${bestWave('survie')}`}
+        </div>
+      )}
     </nav>
   )
 }

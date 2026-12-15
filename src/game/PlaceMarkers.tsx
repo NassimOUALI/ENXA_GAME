@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { CAFETERIA_SHOP } from './Cafeteria'
 import { IMPRIMERIE_SHOP } from './Imprimerie'
 import { useMenu } from './menu'
+import { rules } from './net'
 import { inMenu } from './pause'
 import { playerPosition } from './Player'
 import { useTravel } from './travel'
@@ -68,7 +69,7 @@ export function PlaceMarkers() {
     let raf = 0
     const draw = () => {
       // the tracker stops with the world while a menu is open: hide what it last saw
-      const hidden = inMenu() || useMenu.getState().open
+      const hidden = inMenu() || useMenu.getState().open || !rules().shops
       PLACES.forEach((_, i) => {
         const el = els.current[i]
         const m = hidden ? null : markers[i]

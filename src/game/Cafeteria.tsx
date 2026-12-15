@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { CURB_HEIGHT, mapPixelToWorld } from './constants'
 import { flagstoneTexture } from './textures'
+import { useRules } from './net'
 import { Interact } from './Interact'
 import { useUi } from './ui'
 
@@ -431,10 +432,11 @@ function Planters({ m }: { m: ReturnType<typeof useAssets>['m'] }) {
 export function Cafeteria() {
   const a = useAssets()
   const { m } = a
+  const shops = useRules().shops
   return (
     <>
       <ShopFront m={m} />
-      <Interact position={CAFETERIA_SHOP} label="Acheter · Mohemmad" onUse={() => useUi.getState().open({ kind: 'shop', shop: 'shop_cafeteria' })} />
+      <Interact position={CAFETERIA_SHOP} label="Acheter · Mohemmad" disabled={!shops} onUse={() => useUi.getState().open({ kind: 'shop', shop: 'shop_cafeteria' })} />
       <Terrace m={m} />
       {STAIR_TOWERS.map((t, i) => (
         <StairTower key={i} m={m} t={t} />

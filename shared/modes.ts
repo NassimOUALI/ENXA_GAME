@@ -15,6 +15,10 @@ export type ModeRules = {
   menusShelter: boolean
   /** 'down': you stay down until revived or the run ends; 'instant': straight back up elsewhere */
   respawn: 'down' | 'instant'
+  /** The Cafeteria and the Imprimerie can be used (their counters and markers show) */
+  shops: boolean
+  /** K.O.s before a student is out until the run ends (0 = no limit: a cleared wave gets them back up) */
+  lives: number
 }
 
 export type GameMode = ModeRules & {
@@ -42,6 +46,24 @@ export const MODES = {
     perks: true,
     menusShelter: true,
     respawn: 'down',
+    shops: true,
+    lives: 0,
+  },
+  survie: {
+    id: 'survie',
+    label: 'Survie',
+    blurb: 'Une seule vie : pas de boutiques, pas de bonus, personne pour te relever. Jusqu’où irez-vous ?',
+    minPlayers: 1,
+    maxPlayers: 4,
+    joinMidGame: false,
+    waves: true,
+    pvpHits: false,
+    revive: false,
+    perks: false,
+    menusShelter: true,
+    respawn: 'down',
+    shops: false,
+    lives: 1,
   },
   pvp: {
     id: 'pvp',
@@ -56,6 +78,8 @@ export const MODES = {
     perks: false,
     menusShelter: false,
     respawn: 'instant',
+    shops: true,
+    lives: 0,
   },
 } satisfies Record<string, GameMode>
 

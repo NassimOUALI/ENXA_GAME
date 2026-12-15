@@ -46,7 +46,8 @@ export function Tips() {
     const id = setInterval(() => {
       if (inMenu() || !rules().waves) return
       const next = due(useTips.getState().seen, dh0)
-      if (next) setShown(next)
+      // no shops in this mode: DH and the shops can wait for a game that has them
+      if (next && (rules().shops || next === 'wave')) setShown(next)
     }, 400)
     return () => clearInterval(id)
   }, [menuOpen, shown, dh0, seen])

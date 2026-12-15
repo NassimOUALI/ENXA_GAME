@@ -108,14 +108,16 @@ function Stat({ label, value, big }: { label: string; value: string; big?: boole
 export function DownBanner() {
   const down = useCombat((s) => s.down)
   const revive = useRun((s) => s.revive)
-  const coop = useRules().revive
+  const { revive: coop, lives } = useRules()
   const players = useNet((s) => s.players)
   if (!down) return null
+  // one life (Survie): out until the run ends, the others play on
+  const out = lives > 0 && Object.keys(players).length > 0
   const by = revive.by ? (players[revive.by]?.name ?? 'Un camarade') : null
   return (
     <div className="down-banner glass">
       <div className="down-title">K.O.</div>
-      <div className="down-text">{!coop ? 'Fin de la partie…' : by ? `${by} te relève…` : 'Un camarade peut te relever (E maintenu à côté de toi)'}</div>
+      <div className="down-text">{out ? 'Éliminé : tu regardes tes camarades jusqu’à la fin de la partie' : !coop ? 'Fin de la partie…' : by ? `${by} te relève…` : 'Un camarade peut te relever (E maintenu à côté de toi)'}</div>
       {coop && (
         <div className="down-track">
           <div style={{ width: `${revive.progress * 100}%` }} />
