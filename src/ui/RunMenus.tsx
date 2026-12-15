@@ -59,7 +59,7 @@ export function PauseMenu() {
   )
 }
 
-function duration(s: number) {
+export function duration(s: number) {
   const m = Math.floor(s / 60)
   return `${m}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 }
@@ -72,15 +72,21 @@ export function RunResults() {
   return (
     <div className="panel-backdrop" data-touch-ui>
       <div className="menu-card glass run-card">
-        <div className="menu-kicker">FIN DE LA PARTIE</div>
-        <h1 className="menu-title">{r.team ? "Toute l'équipe est K.O." : 'K.O. !'}</h1>
+        <div className="menu-kicker">{r.of ? 'EXAMEN FINAL' : 'FIN DE LA PARTIE'}</div>
+        <h1 className="menu-title">{r.won ? 'Examen réussi !' : r.of ? `Recalé à l’épreuve ${Math.max(1, r.wave)} / ${r.of}` : r.team ? "Toute l'équipe est K.O." : 'K.O. !'}</h1>
         <div className="run-stats">
-          <Stat label="Vague atteinte" value={String(r.wave)} big />
+          {r.won ? <Stat label="Temps" value={duration(r.seconds)} big /> : <Stat label={r.of ? 'Épreuve atteinte' : 'Vague atteinte'} value={String(r.wave)} big />}
           <Stat label="Ennemis mis K.O." value={String(r.kos)} />
           <Stat label="DH gagnés" value={`${r.dh} DH`} />
-          <Stat label="Durée" value={duration(r.seconds)} />
+          {!r.won && <Stat label="Durée" value={duration(r.seconds)} />}
         </div>
-        <div className={`run-best${r.record ? ' record' : ''}`}>{r.record ? `Nouveau record : vague ${r.best} !` : `Meilleure vague : ${r.best}`}</div>
+        {r.of ? (
+          <div className={`run-best${r.timeRecord ? ' record' : ''}`}>
+            {r.timeRecord ? `Nouveau record : ${duration(r.seconds)} !` : r.bestTime ? `Meilleur temps : ${duration(r.bestTime)}` : 'Pas encore de temps : bats les 6 profs'}
+          </div>
+        ) : (
+          <div className={`run-best${r.record ? ' record' : ''}`}>{r.record ? `Nouveau record : vague ${r.best} !` : `Meilleure vague : ${r.best}`}</div>
+        )}
         <div className="menu-sub">Ton argent et ton sac sont gardés. La prochaine partie repart de la vague 1.</div>
         <div className="run-actions">
           <button className="menu-btn primary wide" onClick={resume}>

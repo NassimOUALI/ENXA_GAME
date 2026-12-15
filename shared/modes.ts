@@ -19,6 +19,10 @@ export type ModeRules = {
   shops: boolean
   /** K.O.s before a student is out until the run ends (0 = no limit: a cleared wave gets them back up) */
   lives: number
+  /** Who comes in the waves: the usual Graded crowd, or only the teachers (one per wave, a little stronger each time) */
+  waveSet: 'normal' | 'bosses'
+  /** The run is won after this wave (0 = endless); the record is then the fastest time */
+  lastWave: number
 }
 
 export type GameMode = ModeRules & {
@@ -48,6 +52,26 @@ export const MODES = {
     respawn: 'down',
     shops: true,
     lives: 0,
+    waveSet: 'normal',
+    lastWave: 0,
+  },
+  examen: {
+    id: 'examen',
+    label: 'Examen final',
+    blurb: 'Que des profs, l’un après l’autre, de plus en plus forts. Bats les 6 le plus vite possible.',
+    minPlayers: 1,
+    maxPlayers: 4,
+    joinMidGame: false,
+    waves: true,
+    pvpHits: false,
+    revive: true,
+    perks: true,
+    menusShelter: true,
+    respawn: 'down',
+    shops: true,
+    lives: 0,
+    waveSet: 'bosses',
+    lastWave: 6,
   },
   survie: {
     id: 'survie',
@@ -64,6 +88,8 @@ export const MODES = {
     respawn: 'down',
     shops: false,
     lives: 1,
+    waveSet: 'normal',
+    lastWave: 0,
   },
   pvp: {
     id: 'pvp',
@@ -80,6 +106,8 @@ export const MODES = {
     respawn: 'instant',
     shops: true,
     lives: 0,
+    waveSet: 'normal',
+    lastWave: 0,
   },
 } satisfies Record<string, GameMode>
 

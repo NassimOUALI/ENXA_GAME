@@ -12,7 +12,8 @@ import { nameOf, usePvp, WIN_KILLS } from '../game/pvp'
 import { liveBosses, type BossInfo } from '../game/projectiles'
 import { Tips } from './Tips'
 import { QuickSlots } from './QuickSlots'
-import { DownBanner } from './RunMenus'
+import { DownBanner, duration } from './RunMenus'
+import { useRun } from '../game/run'
 import './panels.css'
 
 export function Hud() {
@@ -205,9 +206,11 @@ function BossBars() {
 function WaveBadge() {
   const { wave, phase, left } = useWaves()
   const canStart = useNet((s) => s.status !== 'online' || s.id === s.host)
+  const last = useRules().lastWave
   return (
     <div className="glass wave-badge">
-      <div className="wave-title">Vague {wave}</div>
+      <div className="wave-title">{last ? `Épreuve ${Math.min(wave, last)} / ${last}` : `Vague ${wave}`}</div>
+      {last > 0 && <ExamClock />}
       {phase === 'fighting' ? (
         <div className="wave-sub">{`${left} ennemi${left > 1 ? 's' : ''} restant${left > 1 ? 's' : ''}`}</div>
       ) : canStart ? (
@@ -219,6 +222,17 @@ function WaveBadge() {
       )}
     </div>
   )
+}
+
+/** Examen final: the time since the run started (the score), ticking */
+function ExamClock() {
+  const startedAt = useRun((s) => s.startedAt)
+  const [, tick] = useState(0)
+  useEffect(() => {
+    const id = setInterval(() => tick((n) => n + 1), 500)
+    return () => clearInterval(id)
+  }, [])
+  return <div className="wave-sub">⏱ {duration(performance.now() / 1000 - startedAt)}</div>
 }
 
 /** PvP: everyone's K.O.s, best first (top right, where the wave badge is in co-op) */
