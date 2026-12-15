@@ -169,7 +169,12 @@ export function Player() {
   useEffect(() => {
     const canvas = gl.domElement
     const lock = () => {
-      if (!useComputer.getState().active && !useUi.getState().panel && !useMenu.getState().open) canvas.requestPointerLock()
+      if (useComputer.getState().active || useUi.getState().panel || useMenu.getState().open) return
+      // iPhone and iPad Safari have no pointer lock (a tap here threw a TypeError every time)
+      if (typeof canvas.requestPointerLock !== 'function') return
+      // a click too soon after Échap is refused: nothing to report, the next click tries again
+      const r = canvas.requestPointerLock() as unknown as Promise<void> | undefined
+      r?.catch?.(() => {})
     }
     const onMove = (e: MouseEvent) => {
       if (document.pointerLockElement !== canvas) return
