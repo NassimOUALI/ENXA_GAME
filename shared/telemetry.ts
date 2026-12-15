@@ -23,6 +23,8 @@ export const STATS_EVENTS = {
   room_join_failed: { why: { id: 16 } },
   error: { msg: { text: 200 } },
   perf: { fps: { id: 8 } },
+  /** A Succès unlocked (src/game/achievements.ts), once per browser */
+  achievement: { id: { id: 32 } },
 } satisfies Record<string, Record<string, Field>>
 
 export type StatsEventName = keyof typeof STATS_EVENTS

@@ -212,6 +212,14 @@ const CAUSES = {
   pvp: 'Un autre joueur (PvP)', quit: 'Partie quittée', unknown: 'Inconnu',
 }
 const PERKS = { hp: 'Bonne santé (+20 santé max)', defense: 'Cuir épais (+3 défense)', attack: 'Poigne de fer (+3 attaque)', energy: 'Deuxième souffle (+20 énergie max)', heal: 'Pause café (soin complet)' }
+// the Succès' names (src/game/achievements.ts; the page can't import the game's code)
+const ACHIEVEMENTS = {
+  wave_1: 'Première vague', wave_10: 'Dixième vague', wave_20: 'Indestructible (vague 20)', survie_10: 'Survivant (vague 10 en Survie)',
+  boss_1: 'Premier prof', boss_3: 'Toutes les filières', boss_clean: 'Sans une égratignure', examen: 'Diplômé (Examen final)',
+  examen_5min: 'Major de promo (Examen < 5 min)', ko_run_50: 'Carnage (50 K.O. en une partie)', ko_100: 'Cent K.O.', buy_1: 'Premier achat',
+  cafeteria: 'Habitué de la cafét’', perks_all: 'Touche-à-tout (5 bonus)', revive_5: 'Secouriste (5 relevés)', pvp_1: 'Premier sang (PvP)',
+  pvp_10: 'Terreur du campus (10 K.O. PvP)', team_win: 'Esprit d’équipe', hide_safe: 'Introuvable (Cache-cache)', hide_all: 'Surveillant général (Cache-cache)',
+}
 const JOIN = { missing: 'Code inconnu', full: 'Partie complète', started: 'Déjà commencée', outdated: 'Ancienne version', badmode: 'Mode inconnu', taken: 'Code déjà pris', unreachable: 'Serveur injoignable' }
 const MAPS = { campus: 'Campus', library: 'Médiathèque', amphi: 'Espace amphi', buildings: 'Bâtiments' }
 const LENGTHS = ['< 1 min', '1–5 min', '5–15 min', '15–30 min', '30–60 min', '1 h et plus']
@@ -796,6 +804,8 @@ function render(d) {
     const offN = offered[p] || 0
     return { label: PERKS[p] || p, n: offN ? (100 * picked) / offN : 0, value: offN ? pct(picked, offN) : '–', lines: ['choisi ' + fmt(picked) + ' fois sur ' + fmt(offN) + ' où il était proposé'], picked, off: offN }
   }).sort((a, b) => b.n - a.n)
+  // each Succès is sent once per browser: unlocks / active players = the share of players who got it
+  const achs = group(c, 'ach').map(([id, n]) => ({ label: ACHIEVEMENTS[id] || id, n: cur.players ? (100 * n) / cur.players : 0, value: cur.players ? pct(n, cur.players) : '–', lines: [fmt(n) + ' joueurs l’ont débloqué sur la période'], got: n })).sort((a, b) => b.n - a.n)
   const balance = section('balance', 'Équilibrage', span,
     h('div', { class: 'cards two' },
       survival,
@@ -807,6 +817,8 @@ function render(d) {
         tableView('t-buy', ['Objet', 'Achats', 'DH'], buys.map((r) => [r.label, fmt(r.n), fmt(r.dh)]))),
       card('Bonus choisis quand ils sont proposés', 'taux de choix', bars(perks),
         tableView('t-perk', ['Bonus', 'Choisi', 'Proposé', 'Taux'], perks.map((r) => [r.label, fmt(r.picked), fmt(r.off), r.value]))),
+      card('Succès débloqués', 'part des joueurs actifs', bars(achs, { max: 20, empty: 'Aucun succès débloqué' }),
+        tableView('t-ach', ['Succès', 'Joueurs', 'Part'], achs.map((r) => [r.label, fmt(r.got), r.value]))),
     ))
 
   // ---- Santé technique ----
