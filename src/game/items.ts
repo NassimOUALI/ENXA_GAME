@@ -21,6 +21,7 @@ export type Effect = {
   description?: string
   trigger?: string // damage: what sets it off (charged_attack, ability_button)
   radius?: number // m, area effects
+  fire_rate?: number // spawn_turret: shots per second
 }
 
 export type Item = {
@@ -176,6 +177,8 @@ export function describeEffect(e: Effect): string {
       return `À l'impact : ${chance}${what.toLowerCase()}${time}`
     }
     case 'utility':
+      if (e.action === 'spawn_turret') return `Pose une tourelle : ${e.value} dégâts, ${e.fire_rate ?? 1} tirs/s pendant ${e.duration} s`
+      if (e.action === 'spawn_platform') return `Monte un échafaudage de ${e.value} m sous tes pieds pendant ${e.duration} s`
       if (e.action === 'shop_discount') return `-${e.value} % dans les boutiques`
       return e.action === 'inventory_slots' ? `+${e.value} places dans le sac` : (e.description ?? e.action ?? 'Utilitaire')
     case 'damage': {

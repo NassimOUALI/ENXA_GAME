@@ -44,6 +44,7 @@ function RemotePlayer({ id, name, look }: { id: string; name: string; look: Char
   const target = useMemo<Target>(
     () => ({
       position: new THREE.Vector3(),
+      player: true,
       hit: (raw, from, knock, heavy) => {
         const r = remotes.get(id)
         if (!r || r.shielded || r.hp <= 0 || shielded()) return

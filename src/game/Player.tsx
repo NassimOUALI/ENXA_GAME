@@ -430,6 +430,16 @@ export function Player() {
       rb.setTranslation({ x: spawn[0], y: spawn[1], z: spawn[2] }, true)
       rb.setLinvel({ x: 0, y: 0, z: 0 }, true)
     }
+    // Put on top of something that just went up under them (a Scaffold Kit)
+    if (playerHit.lift && !down) {
+      const l = playerHit.lift
+      rb.setTranslation({ x: l.x, y: l.y, z: l.z }, true)
+      rb.setLinvel({ x: 0, y: 0, z: 0 }, true)
+      p.x = l.x
+      p.y = l.y
+      p.z = l.z
+    }
+    playerHit.lift = null
     playerPosition.set(p.x, p.y, p.z)
     playerHit.position.copy(playerPosition)
 
