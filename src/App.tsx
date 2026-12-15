@@ -32,6 +32,9 @@ import { PlaceMarkers, PlaceTracker } from './game/PlaceMarkers'
 import './game/xp'
 import { closeWindow, installWindowKeys } from './game/windows'
 import { ResumeHint } from './ui/ResumeHint'
+import { useRules } from './game/net'
+import { HideSeekWorld } from './game/HideSeekWorld'
+import { HideSeekHud } from './ui/HideSeekHud'
 
 // Interior maps load only when the player first goes in
 const Library = lazy(() => import('./game/Library').then((m) => ({ default: m.Library })))
@@ -43,6 +46,8 @@ const debug = new URLSearchParams(location.search).has('debug')
 
 export default function App() {
   const map = useTravel((s) => s.map)
+  // Cache-cache is played at night
+  const night = useRules().hideSeek
   useEffect(() => {
     loadItems()
     // Tab opens and closes the bag
@@ -66,9 +71,9 @@ export default function App() {
       <Canvas shadows dpr={IS_TOUCH ? [1, 1.5] : [1, 2]} camera={{ fov: 60, near: 0.1, far: 1000 }}>
         {map === 'campus' && (
           <>
-            <Sky sunPosition={[40, 100, 60]} />
-            {!TOP_VIEW && <fog attach="fog" args={['#cfe6f5', 80, 300]} />}
-            <Sun />
+            {night ? <color attach="background" args={['#070b16']} /> : <Sky sunPosition={[40, 100, 60]} />}
+            {!TOP_VIEW && (night ? <fog attach="fog" args={['#070b16', 12, 70]} /> : <fog attach="fog" args={['#cfe6f5', 80, 300]} />)}
+            <Sun night={night} />
           </>
         )}
         <Suspense fallback={null}>
@@ -79,6 +84,7 @@ export default function App() {
             <Waves />
             <CoinShots />
             <Deployables />
+            <HideSeekWorld />
             <CombatFx />
             <RemotePlayers />
             <Revive />
@@ -102,6 +108,7 @@ export default function App() {
       <RunResults />
       <LoadingScreen />
       <RoomBadge />
+      <HideSeekHud />
     </KeyboardControls>
   )
 }

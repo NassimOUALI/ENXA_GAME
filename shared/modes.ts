@@ -29,6 +29,8 @@ export type ModeRules = {
   friendlyFire: boolean
   /** PvP: K.O.s that win the round (a team's K.O.s add up); 0 = no rounds */
   scoreToWin: number
+  /** Cache-cache: one player is the teacher and hunts the others, at night, in rounds (shared/hideSeek.ts) */
+  hideSeek: boolean
 }
 
 export type GameMode = ModeRules & {
@@ -63,6 +65,7 @@ export const MODES = {
     teams: 0,
     friendlyFire: false,
     scoreToWin: 0,
+    hideSeek: false,
   },
   examen: {
     id: 'examen',
@@ -84,6 +87,7 @@ export const MODES = {
     teams: 0,
     friendlyFire: false,
     scoreToWin: 0,
+    hideSeek: false,
   },
   survie: {
     id: 'survie',
@@ -105,6 +109,7 @@ export const MODES = {
     teams: 0,
     friendlyFire: false,
     scoreToWin: 0,
+    hideSeek: false,
   },
   pvp: {
     id: 'pvp',
@@ -126,6 +131,7 @@ export const MODES = {
     teams: 0,
     friendlyFire: true,
     scoreToWin: 10,
+    hideSeek: false,
   },
   equipes: {
     id: 'equipes',
@@ -147,6 +153,29 @@ export const MODES = {
     teams: 2,
     friendlyFire: false,
     scoreToWin: 15,
+    hideSeek: false,
+  },
+  cache: {
+    id: 'cache',
+    label: 'Cache-cache',
+    blurb: 'La nuit tombe sur le campus. Un joueur est le prof : 2 min 30 pour attraper tous les autres. Chacun son tour.',
+    minPlayers: 2,
+    maxPlayers: 4,
+    joinMidGame: false,
+    waves: false,
+    pvpHits: false,
+    revive: false,
+    perks: false,
+    menusShelter: false,
+    respawn: 'instant',
+    shops: false,
+    lives: 0,
+    waveSet: 'normal',
+    lastWave: 0,
+    teams: 0,
+    friendlyFire: false,
+    scoreToWin: 0,
+    hideSeek: true,
   },
 } satisfies Record<string, GameMode>
 
