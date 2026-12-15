@@ -95,8 +95,10 @@ const SPAWNS: Record<MapId, [number, number, number][]> = {
   buildings: [px([190, 410], 0), px([255, 440], 0), px(fToPx(14, 24), 0), px(fToPx(-14, -24), 0), px([410, 165], 0), px([490, 240], 0)],
 }
 
-/** Where an enemy comes in; `closest`: the nearest point far enough away (an enemy put back after getting stuck) */
-function pickSpawn(kind: EnemyKind, closest = false): [number, number, number] {
+const AVOID_STUCK = 25 // m: an enemy put back after getting stuck doesn't come in near that spot again
+
+/** Where an enemy comes in; `stuckAt`: where it got stuck (it's put back somewhere else, not on the same route) */
+function pickSpawn(kind: EnemyKind, stuckAt?: { x: number; z: number }): [number, number, number] {
   const points = SPAWNS[useTravel.getState().map]
   const dist = (p: [number, number, number]) => Math.hypot(p[0] - playerPosition.x, p[2] - playerPosition.z)
   let far = points.filter((p) => dist(p) > MIN_SPAWN_DISTANCE)
@@ -104,8 +106,12 @@ function pickSpawn(kind: EnemyKind, closest = false): [number, number, number] {
   if (!far.length) far = [...points].sort((a, b) => dist(b) - dist(a)).slice(0, 1)
   // the nearest far-enough points, so they arrive quickly
   far.sort((a, b) => dist(a) - dist(b))
+  if (stuckAt) {
+    const away = far.filter((p) => Math.hypot(p[0] - stuckAt.x, p[2] - stuckAt.z) > AVOID_STUCK)
+    if (away.length) far = away
+  }
   // a teacher comes in at the nearest point far enough away, so the fight starts soon and in view
-  const pool = closest ? far.slice(0, 1) : (ENEMY_TYPES[kind] as EnemyType).boss ? far.filter((p) => dist(p) > 18).slice(0, 1) : []
+  const pool = !stuckAt && (ENEMY_TYPES[kind] as EnemyType).boss ? far.filter((p) => dist(p) > 18).slice(0, 1) : []
   if (!pool.length) pool.push(...far.slice(0, NEAREST_SPAWNS))
   const [x, y, z] = pool[Math.floor(Math.random() * pool.length)] ?? points[0]
   return [x + (Math.random() - 0.5) * 3, y + 1.1 * enemyScale(kind), z + (Math.random() - 0.5) * 3]
@@ -289,7 +295,7 @@ function HostWaves() {
   return (
     <>
       {alive.map((e) => (
-        <Enemy key={e.key} netKey={e.key} type={e.kind} spawn={e.spawn} buff={buff} onGone={() => gone(e.key)} relocate={() => pickSpawn(e.kind, true)} />
+        <Enemy key={e.key} netKey={e.key} type={e.kind} spawn={e.spawn} buff={buff} onGone={() => gone(e.key)} relocate={(at) => pickSpawn(e.kind, at)} />
       ))}
       <Projectiles />
     </>
