@@ -72,6 +72,8 @@ type PlayerState = {
   spendDH: (amount: number) => boolean
   buy: (item: Item) => string | null
   use: (id: string) => string | null
+  /** Health just dropped under 20%: uses an auto_use item for that from the bag (Stop-Loss Order) */
+  lowHp: () => void
   equip: (id: string) => string | null
   unequip: (slot: Slot) => string | null
   /** Called every frame by the player: drains energy while sprinting, runs timed effects */
@@ -128,6 +130,13 @@ export function bagCapacity(equipped: Partial<Record<Slot, string>> = usePlayer.
 }
 
 /** Stacks the bag uses */
+/** What an item costs, with the gear's shop_discount (The Golden Ledger: -20%) */
+export function priceOf(item: Item) {
+  let off = 0
+  for (const id of Object.values(usePlayer.getState().equipped)) for (const e of itemOf(id)?.effects ?? []) if (e.type === 'utility' && e.action === 'shop_discount') off += e.value
+  return Math.max(0, Math.round(item.price * (1 - Math.min(90, off) / 100)))
+}
+
 export function bagUsed(bag: Record<string, number>) {
   let n = 0
   for (const [id, count] of Object.entries(bag)) n += Math.ceil(count / Math.max(1, itemOf(id)?.max_stack ?? 1))
@@ -176,6 +185,14 @@ export const usePlayer = create<PlayerState>()(
               buffs: [...get().buffs.filter((b) => !(b.item === item.id && b.stat === e.stat)), { item: item.id, stat: e.stat!, value: e.value, mode: e.mode ?? 'flat', until: t + e.duration }],
             })
             break
+          case 'on_hit':
+            // Stop-Loss Order: heals a % of max health when it goes off
+            if (e.action === 'restore' && e.stat === 'hp') {
+              const c = useCombat.getState()
+              const gain = e.mode === 'percent' ? (c.maxHp * e.value) / 100 : e.value
+              useCombat.setState({ hp: Math.min(c.maxHp, Math.max(1, Math.round(c.hp + gain))) })
+            }
+            break
           case 'status':
             set({ statuses: [...get().statuses.filter((s) => !(s.item === item.id && s.name === e.status)), { item: item.id, name: e.status ?? 'status', until: t + e.duration }] })
             break
@@ -209,15 +226,16 @@ export const usePlayer = create<PlayerState>()(
         buy: (item) => {
           const s = get()
           if (!isUnlocked(item.unlock)) return 'Pas encore débloqué'
-          if (s.dh < item.price) return 'Pas assez de DH'
+          const price = priceOf(item)
+          if (s.dh < price) return 'Pas assez de DH'
           const have = s.bag[item.id] ?? 0
           if (!item.stackable && (have > 0 || Object.values(s.equipped).includes(item.id))) return 'Tu en as déjà un'
           if (have >= item.max_stack * 20) return 'Tu en as assez'
           const bag = { ...s.bag, [item.id]: have + 1 }
           if (bagUsed(bag) > bagCapacity()) return 'Ton sac est plein'
-          set({ dh: s.dh - item.price, bag })
-          get().toast(`${item.name} acheté · -${item.price} DH`, '#64d2ff')
-          track('buy', { item: item.id, shop: item.shop, price: item.price })
+          set({ dh: s.dh - price, bag })
+          get().toast(`${item.name} acheté · -${price} DH`, '#64d2ff')
+          track('buy', { item: item.id, shop: item.shop, price })
           return null
         },
         use: (id) => {
@@ -234,6 +252,17 @@ export const usePlayer = create<PlayerState>()(
           for (const e of item.effects) applyNow(item, e)
           get().toast(`${item.name} utilisé`, 'var(--green)')
           return null
+        },
+        lowHp: () => {
+          const s = get()
+          const id = Object.keys(s.bag).find((k) => {
+            const item = itemOf(k)
+            return item?.auto_use && item.effects.some((e) => e.trigger === 'hp_below_20_percent')
+          })
+          if (!id) return
+          const c = useCombat.getState()
+          if (c.down || c.hp <= 0 || c.hp >= c.maxHp * 0.2) return
+          get().use(id)
         },
         equip: (id) => {
           const s = get()

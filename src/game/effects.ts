@@ -39,6 +39,22 @@ export function passive(name: string) {
   return n
 }
 
+/** % chance to dodge a hit completely: dodge_window, less with heavy gear (dodge_distance < 0) */
+export const dodgeChance = () => Math.min(60, Math.max(0, passive('dodge_window') * (1 + passive('dodge_distance') / 100)))
+/** Share of the push from a hit the student still gets: knockback_resistance and stun_resistance (at most -90%) */
+export const pushFactor = () => Math.max(0.1, (1 - Math.min(90, passive('knockback_resistance')) / 100) * (1 - Math.min(90, passive('stun_resistance')) / 100))
+/** % of the damage taken that comes back as DH (convert_damage_to_dh) */
+export function convertToDh() {
+  let n = 0
+  for (const id of Object.values(usePlayer.getState().equipped)) for (const e of itemOf(id)?.effects ?? []) if (e.action === 'convert_damage_to_dh') n += e.value
+  return n
+}
+/** Whether the gear can save the student from a K.O. (cheat_death, once per wave) */
+export function hasCheatDeath() {
+  for (const id of Object.values(usePlayer.getState().equipped)) for (const e of itemOf(id)?.effects ?? []) if (e.type === 'passive' && e.action === 'cheat_death') return true
+  return false
+}
+
 /** Whether the student has a status from something they used (shield, invulnerable, aggro_up...) */
 export function hasStatus(name: string) {
   const t = performance.now() / 1000

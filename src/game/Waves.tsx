@@ -15,7 +15,7 @@ import { useMenu } from './menu'
 import { clearShots, Projectiles } from './projectiles'
 import { inMenu } from './pause'
 import { endRun, useRun } from './run'
-import { useCombat } from './combat'
+import { cheatDeath, useCombat } from './combat'
 import { action, fromHost, num, onNet, online, remotes, rules, send, useNet, useRules } from './net'
 import { type MapId, useTravel } from './travel'
 
@@ -77,6 +77,10 @@ type WaveState = {
   left: number // enemies still standing or still to come in this wave
 }
 export const useWaves = create<WaveState>(() => ({ wave: 1, phase: 'waiting', nextAt: 0, left: 0 }))
+// A new wave (or a new run): the Legendary Keystone's cheat_death is ready again
+useWaves.subscribe((s, p) => {
+  if (s.wave !== p.wave) cheatDeath.used = false
+})
 
 type Spawned = { key: number; kind: EnemyKind; spawn: [number, number, number] }
 let spawnKey = 0
