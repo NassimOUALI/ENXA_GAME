@@ -47,9 +47,9 @@ export function nearestFoe(pos: THREE.Vector3): { id: string | null; position: T
 }
 
 /** An enemy blow: on our student, or sent to the player it hit */
-export function hurtPlayer(id: string | null, damage: number, from: THREE.Vector3, by: string) {
-  if (id === null) useCombat.getState().hurt(damage, from, { by })
-  else send({ t: 'hurt', to: id, d: damage, f: [from.x, from.y, from.z], k: by })
+export function hurtPlayer(id: string | null, damage: number, from: THREE.Vector3, by: string, knock?: number) {
+  if (id === null) useCombat.getState().hurt(damage, from, { by, knock })
+  else send({ t: 'hurt', to: id, d: damage, f: [from.x, from.y, from.z], k: by, ...(knock ? { kn: knock } : {}) })
 }
 
 /** A big alert for everyone in the room (wave start and end), with an optional DH bonus each */
@@ -91,7 +91,8 @@ onNet((msg) => {
       while (hurtTimes.length && now - hurtTimes[0] > 1) hurtTimes.shift()
       if (hurtTimes.length > 8) return
       const by = typeof msg.k === 'string' && /^[a-z0-9-]{1,24}$/.test(msg.k) ? msg.k : 'unknown'
-      useCombat.getState().hurt(d, _from.set(...f), { by })
+      const knock = msg.kn === undefined ? undefined : (num(msg.kn, 0, MAX_KNOCK) ?? undefined)
+      useCombat.getState().hurt(d, _from.set(...f), { by, knock })
       break
     }
     case 'hit': {

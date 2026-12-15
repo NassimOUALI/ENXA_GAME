@@ -20,10 +20,10 @@ import { hasStatus } from './effects'
 //  - report: a report thrown high, landing where a red circle shows, hurting all round it
 // ---------------------------------------------------------------------------------------------
 
-export type ShotKind = 'pr' | 'gear' | 'report'
+export type ShotKind = 'pr' | 'gear' | 'report' | 'flask'
 /** Who throws each (for the stats: what knocked the student out) */
-const SHOT_BOSS: Record<ShotKind, string> = { pr: 'boss-info', gear: 'boss-meca', report: 'boss-gestion' }
-const KINDS = new Set<ShotKind>(['pr', 'gear', 'report'])
+const SHOT_BOSS: Record<ShotKind, string> = { pr: 'boss-info', gear: 'boss-meca', report: 'boss-gestion', flask: 'assistant' }
+const KINDS = new Set<ShotKind>(['pr', 'gear', 'report', 'flask'])
 
 const PR_SPEED = 15
 const PR_SPREAD = 0.18 // rad between two cards
@@ -35,6 +35,11 @@ const GEAR_BOUNCES = 3
 const GEAR_LIFE = 5
 const REPORT_FLIGHT = 1.1 // s in the air
 const REPORT_AREA = 2.2 // m round where it lands
+// An Assistant's flask: a lower, quicker arc, a smaller splash
+const FLASK_FLIGHT = 0.85
+const FLASK_AREA = 1.6
+const flight = (k: ShotKind) => (k === 'flask' ? FLASK_FLIGHT : REPORT_FLIGHT)
+const area = (k: ShotKind) => (k === 'flask' ? FLASK_AREA : REPORT_AREA)
 const GRAVITY = 18
 const MAX = 40 // throws in the air at once, at most
 
@@ -113,7 +118,7 @@ function launch(kind: ShotKind, from: [number, number, number], to: [number, num
   } else {
     // lands on the ground under the student, in a high arc
     const land = new THREE.Vector3(to[0], groundAt(to[0], to[1] + 1.5, to[2]), to[2])
-    const T = REPORT_FLIGHT
+    const T = flight(kind)
     const vel = new THREE.Vector3((land.x - start.x) / T, (land.y - start.y + 0.5 * GRAVITY * T * T) / T, (land.z - start.z) / T)
     add({ ...base, kind, pos: start.clone(), vel, land })
   }
@@ -221,11 +226,13 @@ export function Projectiles() {
   const gears = useRef<THREE.InstancedMesh>(null)
   const reports = useRef<THREE.InstancedMesh>(null)
   const rings = useRef<THREE.InstancedMesh>(null)
+  const flasks = useRef<THREE.InstancedMesh>(null)
   const looks = useMemo(
     () => ({
       card: new THREE.MeshBasicMaterial({ map: cardTexture(), side: THREE.DoubleSide, toneMapped: false }),
       report: new THREE.MeshStandardMaterial({ map: reportTexture(), roughness: 0.9 }),
       gear: new THREE.MeshStandardMaterial({ color: '#9aa1a8', metalness: 0.8, roughness: 0.35 }),
+      flask: new THREE.MeshStandardMaterial({ color: '#7dff9a', emissive: '#30d158', emissiveIntensity: 0.8, roughness: 0.2, transparent: true, opacity: 0.85 }),
       ring: new THREE.MeshBasicMaterial({ color: '#ff3b30', transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide }),
       gearGeo: gearGeometry(),
     }),
@@ -291,16 +298,16 @@ export function Projectiles() {
         s.pos.addScaledVector(s.vel, dt)
         s.spin += (speed / GEAR_RADIUS) * dt
         if (!s.hit && Math.hypot(s.pos.x - _chest.x, s.pos.z - _chest.z) < GEAR_HIT && Math.abs(s.pos.y - _chest.y) < 1.4) hurt(s, s.pos)
-      } else if (!gone && s.kind === 'report') {
+      } else if (!gone && (s.kind === 'report' || s.kind === 'flask')) {
         s.vel.y -= GRAVITY * dt
         s.pos.addScaledVector(s.vel, dt)
         s.spin += dt * 6
-        if (now - s.born >= REPORT_FLIGHT && s.land) {
+        if (now - s.born >= flight(s.kind) && s.land) {
           // landed: everyone close enough to the circle is hit
           const d = Math.hypot(s.land.x - _chest.x, s.land.z - _chest.z)
-          if (d < REPORT_AREA && Math.abs(s.land.y - (_chest.y - 0.9)) < 2.5) hurt(s, s.land)
-          if (s.land.distanceTo(_chest) < 15) shake(0.25)
-          sfx('heavy')
+          if (d < area(s.kind) && Math.abs(s.land.y - (_chest.y - 0.9)) < 2.5) hurt(s, s.land)
+          if (s.land.distanceTo(_chest) < 15) shake(s.kind === 'flask' ? 0.12 : 0.25)
+          sfx(s.kind === 'flask' ? 'hit' : 'heavy')
           gone = true
         }
       }
@@ -311,6 +318,8 @@ export function Projectiles() {
     let nc = 0
     let ng = 0
     let nr = 0
+    let nf = 0
+    let nring = 0
     for (const s of shots) {
       if (s.kind === 'pr' && cards.current) {
         _e.set(0, Math.atan2(s.vel.x, s.vel.z), 0)
@@ -321,23 +330,25 @@ export function Projectiles() {
         _e.set(s.spin, Math.atan2(s.vel.x, s.vel.z) + Math.PI / 2, 0, 'YXZ')
         _q.setFromEuler(_e)
         gears.current.setMatrixAt(ng++, _m.compose(s.pos, _q, _s))
-      } else if (s.kind === 'report' && reports.current && rings.current && s.land) {
+      } else if ((s.kind === 'report' || s.kind === 'flask') && reports.current && flasks.current && rings.current && s.land) {
         _e.set(s.spin, s.spin * 0.6, 0)
         _q.setFromEuler(_e)
-        reports.current.setMatrixAt(nr, _m.compose(s.pos, _q, _s))
-        // the red circle grows as the report comes down
-        const k = Math.min(1, (now - s.born) / REPORT_FLIGHT)
+        if (s.kind === 'report') reports.current.setMatrixAt(nr++, _m.compose(s.pos, _q, _s))
+        else flasks.current.setMatrixAt(nf++, _m.compose(s.pos, _q, _s))
+        // the red circle grows as it comes down
+        const k = Math.min(1, (now - s.born) / flight(s.kind))
         _e.set(-Math.PI / 2, 0, 0)
         _q.setFromEuler(_e)
         _p.set(s.land.x, s.land.y + 0.05, s.land.z)
-        rings.current.setMatrixAt(nr++, _m.compose(_p, _q, _sc.setScalar(REPORT_AREA * (0.35 + 0.65 * k))))
+        rings.current.setMatrixAt(nring++, _m.compose(_p, _q, _sc.setScalar(area(s.kind) * (0.35 + 0.65 * k))))
       }
     }
     for (const [mesh, n] of [
       [cards.current, nc],
       [gears.current, ng],
       [reports.current, nr],
-      [rings.current, nr],
+      [flasks.current, nf],
+      [rings.current, nring],
     ] as const) {
       if (!mesh) continue
       for (let i = n; i < mesh.count; i++) mesh.setMatrixAt(i, HIDDEN)
@@ -353,6 +364,9 @@ export function Projectiles() {
       <instancedMesh ref={gears} args={[looks.gearGeo, looks.gear, MAX]} frustumCulled={false} castShadow />
       <instancedMesh ref={reports} args={[undefined, looks.report, MAX]} frustumCulled={false} castShadow>
         <boxGeometry args={[0.3, 0.05, 0.42]} />
+      </instancedMesh>
+      <instancedMesh ref={flasks} args={[undefined, looks.flask, MAX]} frustumCulled={false}>
+        <cylinderGeometry args={[0.09, 0.14, 0.32, 10]} />
       </instancedMesh>
       <instancedMesh ref={rings} args={[undefined, looks.ring, MAX]} frustumCulled={false}>
         <ringGeometry args={[0.85, 1, 40]} />
