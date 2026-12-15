@@ -109,7 +109,12 @@ export function installTelemetry() {
   // Leaving the start menu starts a run (the game's code isn't loaded yet the first time, so
   // run.ts can't see it); a game over or "Rejouer" is counted in run.ts
   useMenu.subscribe((s, prev) => {
-    if (prev.open && !s.open) track('run_start', { team: useNet.getState().status === 'online' })
+    if (prev.open && !s.open) {
+      track('run_start', { team: useNet.getState().status === 'online' })
+      // straight away, so the dashboard shows the game within seconds, not at the next minute
+      // (once the mode is known: the room's mode arrives just after the menu closes)
+      setTimeout(() => flush(true), 2_000)
+    }
   })
 }
 

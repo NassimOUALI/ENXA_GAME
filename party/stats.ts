@@ -209,7 +209,40 @@ export class Stats extends DurableObject<object> {
     const players = this.sql.exec<{ n: number }>('SELECT COUNT(DISTINCT anon) AS n FROM players WHERE day >= ?', since).one().n
     const s = this.sql.exec<{ n: number; avg: number | null; total: number | null }>('SELECT COUNT(*) AS n, AVG(last - first) AS avg, SUM(last - first) AS total FROM sessions WHERE day >= ?', since).one()
     const errors = this.sql.exec<{ msg: string; n: number; last: number }>('SELECT msg, SUM(n) AS n, MAX(last) AS last FROM errors WHERE day >= ? GROUP BY msg ORDER BY n DESC LIMIT 30', since).toArray()
-    return { days, since, counters, players, sessions: { count: s.n, avgMs: s.avg ?? 0, totalMs: s.total ?? 0 }, errors }
+    return { days, since, counters, players, sessions: { count: s.n, avgMs: s.avg ?? 0, totalMs: s.total ?? 0 }, errors, daily: this.daily(days), previous: this.previous(days) }
+  }
+
+  /** Day by day over the period (at least the last 14 days, so "today" has a trend too) */
+  daily(days: number) {
+    const span = Math.max(days, 14)
+    const since = dayOf(Date.now() - (span - 1) * DAY_MS)
+    const rows: Record<string, { day: string; players: number; sessions: number; avgMs: number; runs: number; runsStarted: number; dhSpent: number; peak: number; bestWave: number }> = {}
+    for (let i = span - 1; i >= 0; i--) {
+      const day = dayOf(Date.now() - i * DAY_MS)
+      rows[day] = { day, players: 0, sessions: 0, avgMs: 0, runs: 0, runsStarted: 0, dhSpent: 0, peak: 0, bestWave: 0 }
+    }
+    for (const r of this.sql.exec<{ day: string; n: number }>('SELECT day, COUNT(*) AS n FROM players WHERE day >= ? GROUP BY day', since)) if (rows[r.day]) rows[r.day].players = r.n
+    for (const r of this.sql.exec<{ day: string; n: number; avg: number | null }>('SELECT day, COUNT(*) AS n, AVG(last - first) AS avg FROM sessions WHERE day >= ? GROUP BY day', since)) {
+      if (!rows[r.day]) continue
+      rows[r.day].sessions = r.n
+      rows[r.day].avgMs = r.avg ?? 0
+    }
+    const keys: Record<string, 'runs' | 'runsStarted' | 'dhSpent' | 'peak' | 'bestWave'> = { runs: 'runs', runs_started: 'runsStarted', dh_spent: 'dhSpent', peak: 'peak', best_wave: 'bestWave' }
+    for (const r of this.sql.exec<{ day: string; key: string; n: number }>(`SELECT day, key, n FROM counters WHERE day >= ? AND key IN ('runs', 'runs_started', 'dh_spent', 'peak', 'best_wave')`, since)) {
+      if (rows[r.day]) rows[r.day][keys[r.key]] = r.n
+    }
+    return Object.values(rows)
+  }
+
+  /** The same totals for the period just before (to compare): yesterday for "today", the 7 days before... */
+  previous(days: number) {
+    const from = dayOf(Date.now() - (2 * days - 1) * DAY_MS)
+    const to = dayOf(Date.now() - (days - 1) * DAY_MS) // excluded
+    const players = this.sql.exec<{ n: number }>('SELECT COUNT(DISTINCT anon) AS n FROM players WHERE day >= ? AND day < ?', from, to).one().n
+    const s = this.sql.exec<{ n: number; avg: number | null; total: number | null }>('SELECT COUNT(*) AS n, AVG(last - first) AS avg, SUM(last - first) AS total FROM sessions WHERE day >= ? AND day < ?', from, to).one()
+    const sum = (key: string) => this.sql.exec<{ n: number | null }>('SELECT SUM(n) AS n FROM counters WHERE day >= ? AND day < ? AND key = ?', from, to, key).one().n ?? 0
+    const top = (key: string) => this.sql.exec<{ n: number | null }>('SELECT MAX(n) AS n FROM counters WHERE day >= ? AND day < ? AND key = ?', from, to, key).one().n ?? 0
+    return { players, sessions: s.n, avgMs: s.avg ?? 0, totalMs: s.total ?? 0, runs: sum('runs'), runSecs: sum('run_secs'), dhSpent: sum('dh_spent'), peak: top('peak'), bestWave: top('best_wave') }
   }
 
   /** Wrong passwords at /admin: at most 5 a minute (for everyone, since no IP is kept) */

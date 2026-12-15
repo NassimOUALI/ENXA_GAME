@@ -4,6 +4,7 @@ import { playerHit, useCombat } from './combat'
 import { closestTarget, cooldownOf, dhGain, enemyStatusOf, targetsNear, type EnemyFx } from './effects'
 import { useUi } from './ui'
 import { isUnlocked } from './progress'
+import { deploy } from './deployed'
 import { useItems, type Effect, type Item, type Slot, type StatId } from './items'
 import { perkBonus } from './perks'
 import { track } from './telemetry'
@@ -155,6 +156,11 @@ export const usePlayer = create<PlayerState>()(
       }
       const applyNow = (item: Item, e: Effect) => {
         const t = now()
+        // Things put down where the student stands (Arduino Turret, Scaffold Kit)
+        if (e.type === 'utility' && (e.action === 'spawn_turret' || e.action === 'spawn_platform')) {
+          deploy(e, playerHit.position)
+          return
+        }
         // Effects that land on enemies
         if (e.target === 'enemy' || e.target === 'area') {
           const st = enemyStatusOf(e.status)

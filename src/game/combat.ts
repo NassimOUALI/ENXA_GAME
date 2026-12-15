@@ -78,12 +78,15 @@ export const cheatDeath = { used: false }
 /** What hit the student last (see `hurt`'s `by`) */
 export const lastBlow = { by: '' }
 
-/** The student's side of a hit: where they are (set by Player) and the push they get (read by Player) */
-export const playerHit = { position: new THREE.Vector3(), knock: new THREE.Vector3() }
+/** The student's side of a hit: where they are (set by Player), the push they get (read by Player), and
+ * `lift`: a spot to put them on at once (on top of a Scaffold Kit) */
+export const playerHit = { position: new THREE.Vector3(), knock: new THREE.Vector3(), lift: null as THREE.Vector3 | null }
 
 /** Something the player's strikes can hit. Enemies add themselves while alive. */
 export type Target = {
   position: THREE.Vector3
+  /** Another student (PvP): turrets and the like leave them alone */
+  player?: boolean
   /**
    * knock: push speed in m/s; heavy: the last hit of a combo; by: the co-op player who hit (none =
    * us); fx: statuses the blow puts on it (stun, slow...); crit: a critical hit (shown bigger)
