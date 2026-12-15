@@ -27,6 +27,7 @@ import { type MapId, useTravel } from './travel'
 // ---------------------------------------------------------------------------------------------
 const MIN_SPAWN_DISTANCE = 12 // m: enemies never appear right next to the student
 const MAX_ALIVE = 9 // at most this many on the field at once; the rest join as others fall
+const NEAREST_SPAWNS = 3 // enemies come in at one of this many far-enough points nearest the student
 
 
 /** Cost of one enemy of each level in a wave's budget */
@@ -92,11 +93,11 @@ function pickSpawn(kind: EnemyKind, closest = false): [number, number, number] {
   let far = points.filter((p) => dist(p) > MIN_SPAWN_DISTANCE)
   // small rooms: if nothing is far enough, the farthest point there is
   if (!far.length) far = [...points].sort((a, b) => dist(b) - dist(a)).slice(0, 1)
-  // the nearer half of the far-enough points, so they arrive quickly
+  // the nearest far-enough points, so they arrive quickly
   far.sort((a, b) => dist(a) - dist(b))
   // a teacher comes in at the nearest point far enough away, so the fight starts soon and in view
   const pool = closest ? far.slice(0, 1) : (ENEMY_TYPES[kind] as EnemyType).boss ? far.filter((p) => dist(p) > 18).slice(0, 1) : []
-  if (!pool.length) pool.push(...far.slice(0, Math.max(3, Math.ceil(far.length / 2))))
+  if (!pool.length) pool.push(...far.slice(0, NEAREST_SPAWNS))
   const [x, y, z] = pool[Math.floor(Math.random() * pool.length)] ?? points[0]
   return [x + (Math.random() - 0.5) * 3, y + 1.1 * enemyScale(kind), z + (Math.random() - 0.5) * 3]
 }
