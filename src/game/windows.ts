@@ -21,6 +21,8 @@ export function captureMouse() {
   if (IS_TOUCH) return
   const canvas = document.querySelector('canvas')
   if (!canvas || document.pointerLockElement === canvas) return
+  // no pointer lock in this browser (iPhone and iPad Safari): nothing to capture, no click to ask for
+  if (typeof canvas.requestPointerLock !== 'function') return
   const refused = () => {
     if (!document.pointerLockElement && !anyWindow() && !useMenu.getState().open) useResume.setState({ needClick: true })
   }
