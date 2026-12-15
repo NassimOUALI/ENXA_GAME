@@ -7,7 +7,7 @@ import { targets, type Target } from './combat'
 import { hitContext } from './effects'
 import { sendHit, type EnemySnapshot } from './coop'
 import { PLAYER } from './constants'
-import { enemyScale, ENEMY_TYPES, type EnemyKind, type EnemyType } from './Enemy'
+import { enemyScale, ENEMY_TYPES, guardBlocks, RallyRing, type EnemyKind, type EnemyType } from './Enemy'
 import { hitStop, popup, sfx, shake } from './fx'
 import { reportBoss } from './projectiles'
 
@@ -28,6 +28,7 @@ export function GhostEnemy({ netKey }: { netKey: number }) {
   const visual = useRef<THREE.Group>(null)
   const bar = useRef<THREE.Group>(null)
   const fill = useRef<THREE.Mesh>(null)
+  const ring = useRef<THREE.Mesh>(null)
   const action = useRef<CharacterAction>('idle')
   const flashAt = useRef(-Infinity)
   const st = useRef({ lastHostFlash: -Infinity, predictedHp: ghosts.get(netKey)!.snap.max })
@@ -42,6 +43,12 @@ export function GhostEnemy({ netKey }: { netKey: number }) {
         if (damage <= 0) {
           sendHit(netKey, 0, from, 0, false, fx)
           return
+        }
+        // A Surveillant facing us blocks most of it (the host decides; this is our guess)
+        const g = ghosts.get(netKey)
+        if (knock > 0 && g && guardBlocks(kind, g.yaw, target.position, from, heavy, action.current)) {
+          damage = Math.max(1, Math.round(damage * 0.25))
+          popup(target.position.clone().setY(target.position.y + 0.6), 'Bloqué', 'status')
         }
         s.predictedHp = Math.max(0, s.predictedHp - damage)
         const ko = s.predictedHp === 0
@@ -82,6 +89,7 @@ export function GhostEnemy({ netKey }: { netKey: number }) {
     if (visual.current) visual.current.rotation.y = g.yaw
     target.position.copy(g.pos)
     action.current = snap.action
+    if (ring.current) ring.current.visible = snap.hp > 0
 
     const s = st.current
     // The host's word on health wins over our guess (other players hit it too)
@@ -110,6 +118,7 @@ export function GhostEnemy({ netKey }: { netKey: number }) {
       <group ref={visual} position-y={-centre}>
         <Character id={def.model} action={action} materials={def.materials} flashAt={flashAt} />
       </group>
+      {def.trait === 'rally' && <RallyRing y={-centre} ring={ring} />}
       <group ref={bar} position-y={centre + 0.12} visible={false}>
         <mesh>
           <planeGeometry args={[0.84, 0.1]} />

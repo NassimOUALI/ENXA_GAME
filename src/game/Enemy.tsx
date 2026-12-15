@@ -34,6 +34,14 @@ export type EnemyType = {
   materials?: Parameters<typeof Character>[0]['materials']
   /** Bosses: what they throw, how often (s), from how far (m, min and max), and how hard */
   boss?: { shot: ShotKind; every: number; min: number; max: number; damage: number }
+  /**
+   * Its own trick (regular enemies):
+   *  - rally: enemies near it are faster and hit harder (an orange ring on the ground)
+   *  - guard: blocks most of a hit from the front, unless it's a heavy hit or it is attacking
+   *  - ranged: keeps its distance and throws flasks that land on a circle
+   *  - charge: winds up, then rushes straight ahead; dazed if it runs into a wall
+   */
+  trait?: 'rally' | 'guard' | 'ranged' | 'charge'
 }
 
 const eyes = (color: string, glow: string) => ({ Eyes: { color, emissive: glow, emissiveIntensity: 4 } })
@@ -43,13 +51,13 @@ export const ENEMY_TYPES = {
   // 1: a student, grid-blue eyes
   graded: { level: 1, bar: '#e0413a', model: 'man-casual', name: 'Étudiant Graded', dropDH: [10, 20], hp: 40, attack: 8, speed: 3.3, sight: 14, materials: eyes('#7fd0ff', '#3fa9ff') },
   // 2: a class delegate: quicker, a little tougher
-  delegate: { level: 2, bar: '#ff9f0a', model: 'man-delegate', name: 'Délégué Graded', dropDH: [18, 30], hp: 70, attack: 11, speed: 3.8, sight: 16, materials: eyes('#ffd08a', '#ff9f0a') },
+  delegate: { level: 2, bar: '#ff9f0a', model: 'man-delegate', name: 'Délégué Graded', dropDH: [18, 30], hp: 70, attack: 11, speed: 3.8, sight: 16, materials: eyes('#ffd08a', '#ff9f0a'), trait: 'rally' },
   // 3: a hall monitor: tough, hits hard, slower
-  monitor: { level: 3, bar: '#ff453a', model: 'man-shirt', name: 'Surveillant Graded', dropDH: [35, 60], hp: 110, attack: 15, speed: 3.1, sight: 16, materials: eyes('#ff9b9b', '#ff3b30') },
+  monitor: { level: 3, bar: '#ff453a', model: 'man-shirt', name: 'Surveillant Graded', dropDH: [35, 60], hp: 110, attack: 15, speed: 3.1, sight: 16, materials: eyes('#ff9b9b', '#ff3b30'), trait: 'guard' },
   // 4: a lab assistant: fast and tough
-  assistant: { level: 4, bar: '#bf5af2', model: 'man-labcoat', name: 'Assistant Graded', dropDH: [60, 90], hp: 170, attack: 19, speed: 3.9, sight: 18, materials: eyes('#e3b6ff', '#bf5af2') },
+  assistant: { level: 4, bar: '#bf5af2', model: 'man-labcoat', name: 'Assistant Graded', dropDH: [60, 90], hp: 170, attack: 19, speed: 3.9, sight: 18, materials: eyes('#e3b6ff', '#bf5af2'), trait: 'ranged' },
   // 5: a head of department: a wall of health, crushing hits
-  head: { level: 5, bar: '#ffd60a', model: 'man-boss', name: 'Chef de département Graded', dropDH: [120, 180], hp: 280, attack: 26, speed: 3.4, sight: 20, materials: eyes('#fff2a8', '#ffd60a') },
+  head: { level: 5, bar: '#ffd60a', model: 'man-boss', name: 'Chef de département Graded', dropDH: [120, 180], hp: 280, attack: 26, speed: 3.4, sight: 20, materials: eyes('#fff2a8', '#ffd60a'), trait: 'charge' },
   // Bosses (every 5 waves): three teachers, all fictional, a head taller than anyone, who throw things
   // computer science: volleys of pull requests flying straight
   'boss-info': { level: 6, bar: '#30d158', model: 'prof-info', name: "Prof d'Informatique", dropDH: [350, 450], hp: 900, attack: 28, speed: 3.0, sight: 300, materials: eyes('#b6ffc8', '#30d158'), boss: { shot: 'pr', every: 2.4, min: 4, max: 26, damage: 12 } },
@@ -103,12 +111,53 @@ const FALL_LIMIT = 12
 const BOSS_HOLD = 0.35
 /** s between two turns of a confused enemy */
 const CONFUSED_TURN = 0.9
+// Délégué: how far its rally reaches, and how much it adds (speed and attack)
+export const RALLY_RADIUS = 7
+const RALLY_BOOST = 1.2
+// Surveillant: hits from within this angle of where it faces are blocked, and it takes this share
+const GUARD_COS = Math.cos(THREE.MathUtils.degToRad(65))
+const GUARD_TAKEN = 0.25
+// Assistant: throws a flask every few seconds from this far, and tries to stay about KEEP away
+const FLASK = { shot: 'flask' as ShotKind, every: 3.2, min: 5, max: 15, damage: 12 }
+const RANGED_KEEP = 9
+const RANGED_CLOSE = 4 // closer than this, it fights with its fists
+// Chef de département: the charge
+const CHARGE_EVERY = 7 // s between two charges
+const CHARGE_MIN = 5 // m: starts a charge from between these distances
+const CHARGE_MAX = 15
+const CHARGE_WINDUP = 0.8 // s standing, aiming (the cue to step aside)
+const CHARGE_TIME = 0.9 // s rushing
+const CHARGE_SPEED = 13
+const CHARGE_DAMAGE = 1.4 // x its attack
+const CHARGE_KNOCK = 11
+const CHARGE_DAZE = 1.6 // s dazed after running into a wall
+/** Where each living Délégué is (their rally) */
+const rallies = new Map<number, THREE.Vector3>()
+/** Whether a Surveillant facing `yaw` at `at` blocks a hit coming from `from` (shared with the co-op copy) */
+export function guardBlocks(kind: EnemyKind, yaw: number, at: THREE.Vector3, from: THREE.Vector3, heavy: boolean, action: CharacterAction) {
+  if ((ENEMY_TYPES[kind] as EnemyType).trait !== 'guard' || heavy) return false
+  if (action === 'windup' || action === 'punch' || action === 'death') return false
+  const dx = from.x - at.x
+  const dz = from.z - at.z
+  const d = Math.hypot(dx, dz) || 1
+  return (Math.sin(yaw) * dx + Math.cos(yaw) * dz) / d > GUARD_COS
+}
+/** The orange ring under a Délégué: how far its rally reaches */
+export function RallyRing({ y, ring }: { y: number; ring?: React.Ref<THREE.Mesh> }) {
+  return (
+    <mesh ref={ring} rotation-x={-Math.PI / 2} position-y={y + 0.06} renderOrder={1}>
+      <ringGeometry args={[RALLY_RADIUS - 0.12, RALLY_RADIUS, 72]} />
+      <meshBasicMaterial color="#ff9f0a" transparent opacity={0.28} depthWrite={false} side={THREE.DoubleSide} />
+    </mesh>
+  )
+}
 let enemyIds = 0
 const devEnemies = new Map<number, React.RefObject<RapierRigidBody | null>>()
 if (import.meta.env.DEV) (window as unknown as { __enemies: unknown }).__enemies = devEnemies
 
 const _to = new THREE.Vector3()
 const _q = new THREE.Quaternion()
+const yawOf = (q: THREE.Quaternion) => 2 * Math.atan2(q.y, q.w)
 
 type EnemyProps = {
   type: EnemyKind
@@ -128,6 +177,8 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: Enemy
   const goneRef = useRef(onGone)
   goneRef.current = onGone
   const def: EnemyType = ENEMY_TYPES[type]
+  // What it throws: a boss's own throw, or an Assistant's flasks
+  const thrower = def.boss ?? (def.trait === 'ranged' ? FLASK : undefined)
   const maxHp = Math.round(def.hp * buff)
   const attack = Math.round(def.attack * buff)
   const baseSpeed = def.speed * Math.min(1.25, 1 + (buff - 1) / 8)
@@ -138,6 +189,7 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: Enemy
   const visual = useRef<THREE.Group>(null)
   const bar = useRef<THREE.Group>(null)
   const fill = useRef<THREE.Mesh>(null)
+  const ring = useRef<THREE.Mesh>(null)
   const action = useRef<CharacterAction>('idle')
   const flashAt = useRef(-Infinity)
   const id = useMemo(() => ++enemyIds, [])
@@ -167,7 +219,7 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: Enemy
   // way it goes round the student while waiting for its turn
   // fx: statuses on it (until when, strength); dotBy: who infected it (the K.O. reward)
   const fx = useRef(new Map<EnemyStatus, { until: number; v: number }>())
-  const s = useRef({ dotAt: 0, dotBy: undefined as string | undefined, wander: new THREE.Vector3(), wanderAt: 0, best: Infinity, progressAt: performance.now() / 1000, circleDir: Math.random() < 0.5 ? -1 : 1, hp: maxHp, throwAt: -Infinity, thrown: true, nextThrow: performance.now() / 1000 + 2.5, punchAt: -Infinity, landed: true, nextPunch: 0, staggerUntil: 0, knock: new THREE.Vector3(), diedAt: -Infinity, gone: false, steerAt: Math.random() * STEER_EVERY, steer: 0, steerSide: Math.random() < 0.5 ? -1 : 1 })
+  const s = useRef({ dotAt: 0, dotBy: undefined as string | undefined, wander: new THREE.Vector3(), wanderAt: 0, best: Infinity, progressAt: performance.now() / 1000, circleDir: Math.random() < 0.5 ? -1 : 1, hp: maxHp, throwAt: -Infinity, thrown: true, nextThrow: performance.now() / 1000 + 2.5, punchAt: -Infinity, landed: true, nextPunch: 0, staggerUntil: 0, knock: new THREE.Vector3(), diedAt: -Infinity, gone: false, chargeAt: -Infinity, nextCharge: performance.now() / 1000 + 3 + Math.random() * 3, chargeHit: false, chargeDir: new THREE.Vector3(), rallied: false, steerAt: Math.random() * STEER_EVERY, steer: 0, steerSide: Math.random() < 0.5 ? -1 : 1 })
 
   // Hittable by the student while alive
   const target = useMemo<Target>(
@@ -187,6 +239,15 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: Enemy
         }
         // Only statuses (an item), or nothing left to do
         if (damage <= 0) return
+        // A Surveillant facing the blow takes only a little of it, and doesn't flinch
+        const q = visual.current?.quaternion
+        if (knock > 0 && q && now >= st.staggerUntil && guardBlocks(type, yawOf(q), target.position, from, heavy, action.current)) {
+          damage = Math.max(1, Math.round(damage * GUARD_TAKEN))
+          knock = 0
+          popup(target.position.clone().setY(target.position.y + 0.6), 'Bloqué', 'status')
+        }
+        // Rushing at full speed, a Chef de département doesn't stop for a hit
+        if (now - st.chargeAt >= CHARGE_WINDUP && now - st.chargeAt < CHARGE_WINDUP + CHARGE_TIME) knock = 0
         // Armour broken, defense lowered: it takes more
         for (const k of ['armor_break', 'weak'] as const) {
           const f = fx.current.get(k)
@@ -197,6 +258,7 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: Enemy
         if (knock > 0) {
           st.staggerUntil = now + (heavy ? HEAVY_STAGGER : STAGGER)
           st.punchAt = -Infinity // a hit interrupts his attack, even mid wind-up
+          if (now - st.chargeAt < CHARGE_WINDUP) st.chargeAt = -Infinity // and a charge being aimed
           st.knock.subVectors(target.position, from).setY(0).normalize().multiplyScalar(knock)
         }
         flashAt.current = now
@@ -213,6 +275,7 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: Enemy
           st.knock.multiplyScalar(1.6)
           targets.delete(target)
           leaveAttack(id)
+          rallies.delete(id)
           fx.current.clear()
           // A teacher beaten: their filière opens (shop and Imprimerie weapons)
           if (def.boss) bossBeaten(type)
@@ -241,6 +304,7 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: Enemy
     return () => {
       targets.delete(target)
       leaveAttack(id)
+      rallies.delete(id)
       if (netKey !== undefined) {
         enemyHitHandlers.delete(netKey)
         hostEnemies.delete(netKey)
@@ -253,13 +317,14 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: Enemy
     if (netKey === undefined || !online()) return
     const t = target.position
     const q = visual.current?.quaternion
-    hostEnemies.set(netKey, { kind: type, x: t.x, y: t.y, z: t.z, yaw: q ? 2 * Math.atan2(q.y, q.w) : 0, action: action.current, hp: s.current.hp, max: maxHp, flashAt: flashAt.current })
+    hostEnemies.set(netKey, { kind: type, x: t.x, y: t.y, z: t.z, yaw: q ? yawOf(q) : 0, action: action.current, hp: s.current.hp, max: maxHp, flashAt: flashAt.current })
   }
 
   useFrame(({ camera }, dt) => {
     const rb = body.current
     if (!rb) return
     const st = s.current
+    if (ring.current) ring.current.visible = st.hp > 0
     const now = performance.now() / 1000
     const t = rb.translation()
     target.position.set(t.x, t.y, t.z)
@@ -287,6 +352,7 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: Enemy
       }
       if (now - st.diedAt > RESPAWN) {
         st.hp = maxHp
+        st.diedAt = -Infinity
         rb.setTranslation({ x: spawn[0], y: spawn[1], z: spawn[2] }, true)
         targets.add(target)
       }
@@ -315,9 +381,19 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: Enemy
       target.hit(Math.round(dot.v), target.position, 0, false, st.dotBy)
       if (st.hp <= 0) return
     }
-    const speed = baseSpeed * (slow ? Math.max(0.2, 1 - slow.v / 100) : 1)
+    // A Délégué rallies those round it; one near another Délégué gets the rally too
+    if (def.trait === 'rally') rallies.set(id, target.position)
+    let rallied = false
+    for (const [k, p] of rallies) if (k !== id && p.distanceToSquared(target.position) < RALLY_RADIUS * RALLY_RADIUS) rallied = true
+    if (rallied && !st.rallied) popup(target.position.clone().setY(target.position.y + 0.8), 'Motivé', 'status')
+    st.rallied = rallied
+    const boost = rallied ? RALLY_BOOST : 1
+    const hitFor = Math.round(attack * boost)
+    const speed = baseSpeed * boost * (slow ? Math.max(0.2, 1 - slow.v / 100) : 1)
     const punching = !held && now - st.punchAt < PUNCH_TIME
-    const throwing = !held && !!def.boss && now - st.throwAt < THROW_TIME
+    const throwing = !held && !!thrower && now - st.throwAt < THROW_TIME
+    const chargeFor = now - st.chargeAt
+    const charging = !held && chargeFor < CHARGE_WINDUP + CHARGE_TIME
     const staggered = now < st.staggerUntil || !!held
     // The Cheat Sheet's aggro_up: every Graded comes for our student at once, and hits sooner
     const aggro = foe.id === null && hasStatus('aggro_up')
@@ -340,6 +416,33 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: Enemy
       }
       vx = st.wander.x * speed * 0.6
       vz = st.wander.z * speed * 0.6
+    } else if (charging) {
+      if (chargeFor < CHARGE_WINDUP) {
+        // Aiming: stands still, turned toward the student; the way it will go is set at the end
+        _to.divideScalar(dist || 1)
+        st.chargeDir.set(_to.x, 0, _to.z)
+      } else {
+        vx = st.chargeDir.x * CHARGE_SPEED
+        vz = st.chargeDir.z * CHARGE_SPEED
+        // Runs into the student: a big blow, thrown back hard
+        if (!st.chargeHit && dist < reach + 0.4 && sameLevel) {
+          st.chargeHit = true
+          hurtPlayer(foe.id, Math.round(hitFor * CHARGE_DAMAGE), target.position, type, CHARGE_KNOCK)
+          if (foe.id === null) {
+            hitStop(0.1)
+            shake(0.5)
+          }
+        }
+        // Runs into a wall: dazed for a moment, an opening to hit it
+        if (chargeFor > CHARGE_WINDUP + 0.15 && Math.hypot(v.x, v.z) < CHARGE_SPEED * 0.3) {
+          st.chargeAt = -Infinity
+          fx.current.set('stun', { until: now + CHARGE_DAZE, v: 0 })
+          popup(target.position.clone().setY(target.position.y + 0.8), 'Sonné', 'status')
+          sfx('heavy')
+          if (dist < 15) shake(0.3)
+          vx = vz = 0
+        }
+      }
     } else if (punching) {
       // Land the punch if the student is still in reach
       // Land the punch if the student is still in reach; a short lunge with the swing
@@ -352,23 +455,35 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: Enemy
       if (!st.landed && into >= PUNCH_IMPACT) {
         st.landed = true
         if (dist < reach + 0.35 && sameLevel) {
-          hurtPlayer(foe.id, attack, target.position, type)
+          hurtPlayer(foe.id, hitFor, target.position, type)
           if (foe.id === null) hitStop(0.07)
         } else sfx('swing')
       }
     } else if (throwing) {
       // A boss's throw: stands still, holds it back, then lets go at the student
-      if (!st.thrown && now - st.throwAt >= THROW_WINDUP && def.boss) {
+      if (!st.thrown && now - st.throwAt >= THROW_WINDUP && thrower) {
         st.thrown = true
         _to.divideScalar(dist || 1)
         const hand: [number, number, number] = [t.x + _to.x * 0.6 * size, t.y + 0.8 * size, t.z + _to.z * 0.6 * size]
-        throwShot(def.boss.shot, hand, [foePos.x, foePos.y, foePos.z], Math.round(def.boss.damage * buff))
+        throwShot(thrower.shot, hand, [foePos.x, foePos.y, foePos.z], Math.round(thrower.damage * buff * boost))
       }
-    } else if (def.boss && now >= st.nextThrow && dist > def.boss.min && dist < def.boss.max && Math.abs(foePos.y - t.y) < 3) {
+    } else if (thrower && now >= st.nextThrow && dist > thrower.min && dist < thrower.max && Math.abs(foePos.y - t.y) < 3) {
       st.throwAt = now
       st.thrown = false
-      st.nextThrow = now + def.boss.every * (0.8 + Math.random() * 0.4)
+      st.nextThrow = now + thrower.every * (0.8 + Math.random() * 0.4)
       sfx('windup')
+    } else if (def.trait === 'charge' && now >= st.nextCharge && dist > CHARGE_MIN && dist < CHARGE_MAX && sameLevel) {
+      st.chargeAt = now
+      st.chargeHit = false
+      st.nextCharge = now + CHARGE_EVERY * (0.8 + Math.random() * 0.4)
+      popup(target.position.clone().setY(target.position.y + 1.1 * size), '!', 'status')
+      sfx('windup')
+    } else if (def.trait === 'ranged' && dist > RANGED_CLOSE && dist < thrower!.max + 4 && sameLevel) {
+      // An Assistant keeps its distance between throws, sidestepping
+      _to.divideScalar(dist || 1)
+      const out = THREE.MathUtils.clamp((RANGED_KEEP - dist) * 0.6, -1, 1)
+      vx = (-_to.z * st.circleDir * 0.45 - _to.x * out) * speed
+      vz = (_to.x * st.circleDir * 0.45 - _to.z * out) * speed
     } else if (!attacker && dist < CIRCLE + 1 && sameLevel) {
       // Waiting for a turn: walk round the student, keeping to the ring
       _to.divideScalar(dist || 1)
@@ -404,7 +519,8 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: Enemy
     if (relocate) {
       // Not stuck: already round the student, held back by a status, or below a student who is
       // upstairs (they'll come down). Stranded on a roof or a floor above counts as stuck too.
-      const near = sameLevel && dist < CIRCLE + 1.5
+      // (an Assistant holding back to throw is where it means to be)
+      const near = sameLevel && (dist < CIRCLE + 1.5 || (def.trait === 'ranged' && dist < FLASK.max + 4))
       const below = t.y < foePos.y - 1.5
       if (near || below || held || rooted || slow) {
         st.best = dist
@@ -429,7 +545,7 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: Enemy
     }
     const into = now - st.punchAt
     const thrownFor = now - st.throwAt
-    action.current = throwing ? (thrownFor < THROW_WINDUP ? 'windup' : 'punch') : into < WINDUP ? 'windup' : into < PUNCH_TIME ? 'punch' : staggered ? 'idle' : Math.hypot(vx, vz) > 0.5 && !staggered ? (Math.hypot(vx, vz) > 4 ? 'run' : 'walk') : 'idle'
+    action.current = charging ? (chargeFor < CHARGE_WINDUP ? 'windup' : 'run') : throwing ? (thrownFor < THROW_WINDUP ? 'windup' : 'punch') : into < WINDUP ? 'windup' : into < PUNCH_TIME ? 'punch' : staggered ? 'idle' : Math.hypot(vx, vz) > 0.5 && !staggered ? (Math.hypot(vx, vz) > 4 ? 'run' : 'walk') : 'idle'
     // A boss's health shows across the top of the screen instead of over its head
     if (def.boss) reportBoss(netKey ?? -1, def.name, def.bar, st.hp, maxHp)
 
@@ -451,6 +567,7 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: Enemy
       <group ref={visual} position-y={-centre}>
         <Character id={def.model} action={action} materials={def.materials} flashAt={flashAt} />
       </group>
+      {def.trait === 'rally' && <RallyRing y={-centre} ring={ring} />}
       <group ref={bar} position-y={centre + 0.12} visible={false}>
         <mesh>
           <planeGeometry args={[0.84, 0.1]} />
