@@ -70,6 +70,10 @@ export function loadItems() {
 
 
 export const STAT_LABELS: Record<string, string> = {
+  stun_resistance: 'Résistance aux coups',
+  knockback_resistance: 'Résistance au recul',
+  dodge_window: 'Esquive',
+  dodge_distance: 'Esquive',
   hp: 'Santé',
   energy: 'Énergie',
   focus: 'Concentration',
@@ -158,6 +162,7 @@ export function describeEffect(e: Effect): string {
       return `${amount} ${label}${time}`
     case 'passive':
       // on gear, health and energy are the maximum
+      if (e.action === 'cheat_death') return 'Une fois par vague : survit à un K.O. avec 1 PV'
       return e.stat ? `${amount} ${e.stat === 'hp' || e.stat === 'energy' ? `${label} max` : label} (équipé)` : (e.description ?? 'Passif')
     case 'status':
       return `${STATUS_LABELS[e.status ?? ''] ?? e.status ?? 'Statut'}${time}`

@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { create } from 'zustand'
 import { popup, sfx, shake } from './fx'
-import { damageTakenFactor, hasStatus, type EnemyFx } from './effects'
+import { damageTakenFactor, dodgeChance, hasCheatDeath, hasStatus, pushFactor, type EnemyFx } from './effects'
 import { sheltered } from './pause'
 import { stat, STRESS_PER_HIT, usePlayer } from './stats'
 
@@ -40,20 +40,35 @@ export const useCombat = create<CombatState>((set, get) => ({
       popup(playerHit.position, 'Bloqué', 'hit')
       return
     }
+    // Gear with dodge_window: a chance to dodge it completely (not in PvP, where hits are balanced)
+    if (!opts?.pierce && Math.random() * 100 < dodgeChance()) {
+      popup(playerHit.position, 'Esquivé', 'hit')
+      return
+    }
     // Defense (base + equipment + buffs) is taken off each hit, then gear (damage_taken) and a
     // shield change what is left; every hit adds stress
     const taken = Math.max(1, Math.round((opts?.pierce ? damage : damage - stat('defense')) * damageTakenFactor()))
-    set({ hp: Math.max(0, get().hp - taken), hurtAt: performance.now() / 1000 })
+    let hp = Math.max(0, get().hp - taken)
+    // The Legendary Keystone (cheat_death): once per wave, a blow that would knock out leaves 1 HP
+    if (hp === 0 && !opts?.pierce && !cheatDeath.used && hasCheatDeath()) {
+      cheatDeath.used = true
+      hp = 1
+      popup(playerHit.position, 'Sauvé !', 'hit')
+    }
+    set({ hp, hurtAt: performance.now() / 1000 })
     lastBlow.by = opts?.by ?? 'unknown'
     sfx('hurt')
     shake(0.45)
     popup(playerHit.position, `-${taken}`, 'hurt')
-    if (from) playerHit.knock.subVectors(playerHit.position, from).setY(0).normalize().multiplyScalar(opts?.knock ?? 4.5)
+    if (from) playerHit.knock.subVectors(playerHit.position, from).setY(0).normalize().multiplyScalar((opts?.knock ?? 4.5) * pushFactor())
     const p = usePlayer.getState()
     usePlayer.setState({ stress: Math.min(100, p.stress + STRESS_PER_HIT) })
   },
   reset: () => set({ hp: get().maxHp, down: false }),
 }))
+
+/** cheat_death's one charge per wave (Waves gives it back when a new wave starts) */
+export const cheatDeath = { used: false }
 
 /** What hit the student last (see `hurt`'s `by`) */
 export const lastBlow = { by: '' }
