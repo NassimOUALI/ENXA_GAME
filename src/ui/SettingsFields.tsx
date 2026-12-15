@@ -2,7 +2,7 @@ import { SENSITIVITY, useSettings } from '../game/settings'
 
 /** The player's settings (mouse sensitivity, volume, inverted camera): in the pause menu and the start menu's OPTIONS */
 export function SettingsFields() {
-  const { sensitivity, volume, invertY } = useSettings()
+  const { sensitivity, volume, invertY, telemetry } = useSettings()
   return (
     <>
       <label className="run-setting">
@@ -18,6 +18,10 @@ export function SettingsFields() {
       <label className="run-check">
         <input type="checkbox" checked={invertY} onChange={(e) => useSettings.setState({ invertY: e.target.checked })} />
         Inverser la caméra (haut / bas)
+      </label>
+      <label className="run-check">
+        <input type="checkbox" checked={telemetry} onChange={(e) => useSettings.setState({ telemetry: e.target.checked })} />
+        Envoyer des statistiques anonymes
       </label>
     </>
   )

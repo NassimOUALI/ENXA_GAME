@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>ENXA GAME · Tableau de bord</title>
+<style nonce="{{NONCE}}">
+  :root { --bg:#0d1117; --card:#161b22; --line:#30363d; --text:#e6edf3; --dim:#8b949e; --gold:#e3a72f; --blue:#58a6ff; --green:#3fb950; --red:#ff7b72; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; padding: 12px 20px; background: rgba(13,17,23,.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+  header h1 { margin: 0; font-size: 17px; letter-spacing: .02em; }
+  header h1 b { color: var(--blue); } header h1 i { color: var(--gold); font-style: normal; }
+  .grow { flex: 1; }
+  .tabs { display: flex; gap: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 3px; }
+  .tabs button, .logout { font: inherit; color: var(--dim); background: none; border: 0; padding: 6px 12px; border-radius: 7px; cursor: pointer; }
+  .tabs button[aria-pressed="true"] { background: var(--gold); color: #111; font-weight: 700; }
+  .logout { border: 1px solid var(--line); }
+  .stamp { color: var(--dim); font-size: 13px; }
+  main { max-width: 1200px; margin: 0 auto; padding: 18px 20px 60px; display: grid; gap: 26px; }
+  h2 { margin: 0 0 4px; font-size: 19px; } h2 small { color: var(--dim); font-weight: 400; font-size: 13px; margin-left: 6px; }
+  .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+  .cards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; min-width: 0; }
+  .card h3 { margin: 0 0 10px; font-size: 14px; color: var(--dim); font-weight: 600; }
+  .stat .v { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .stat .k { color: var(--dim); font-size: 13px; }
+  .stat .s { color: var(--dim); font-size: 11.5px; margin-top: 2px; }
+  .bars { display: grid; gap: 6px; }
+  .bar { display: grid; grid-template-columns: minmax(70px, 38%) 1fr auto; gap: 8px; align-items: center; font-size: 13.5px; }
+  .bar span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar .track { height: 10px; background: #21262d; border-radius: 5px; overflow: hidden; }
+  .bar .fill { height: 100%; background: var(--blue); border-radius: 5px; }
+  .bar .num { font-variant-numeric: tabular-nums; color: var(--dim); text-align: right; min-width: 3ch; }
+  .empty { color: var(--dim); font-style: italic; }
+  .table { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { color: var(--dim); font-weight: 600; }
+  td.msg { white-space: normal; word-break: break-word; min-width: 220px; }
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: 12px; background: #21262d; }
+  .pill.wait { color: var(--gold); } .pill.play { color: var(--green); }
+  .err { color: var(--red); }
+  @media (max-width: 600px) {
+    header { padding: 10px 12px; } main { padding: 14px 12px 40px; }
+    .cards { grid-template-columns: 1fr; } .grid { grid-template-columns: repeat(2, 1fr); }
+    .stat .v { font-size: 23px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1><b>ENXA</b> <i>GAME</i> · Tableau de bord</h1>
+  <div class="grow"></div>
+  <div class="tabs" role="group" aria-label="Période">
+    <button data-days="1" aria-pressed="true">Aujourd'hui</button>
+    <button data-days="7" aria-pressed="false">7 jours</button>
+    <button data-days="30" aria-pressed="false">30 jours</button>
+  </div>
+  <span class="stamp" id="stamp">Chargement…</span>
+  <form method="post" action="/admin/logout"><button class="logout">Se déconnecter</button></form>
+</header>
+<main id="main"></main>
+<script nonce="{{NONCE}}">
+'use strict'
+// Data: GET /admin/data?days=1|7|30 (party/admin.ts), every 10 s. Built with DOM nodes and
+// textContent only: room and player names come from players, never treat them as HTML.
+const SPAN_LABEL = { 1: "aujourd'hui (UTC)", 7: '7 derniers jours', 30: '30 derniers jours' }
+const MODES = { solo: 'Solo', coop: 'Coop', pvp: 'PvP' }
+const CAUSES = {
+  graded: 'Étudiant Graded', delegate: 'Délégué Graded', monitor: 'Surveillant Graded', assistant: 'Assistant Graded', head: 'Chef de département Graded',
+  'boss-info': "Prof d'Informatique", 'boss-meca': 'Prof de Mécanique', 'boss-gestion': 'Prof de Gestion',
+  pvp: 'Un autre joueur (PvP)', quit: 'Partie quittée', unknown: 'Inconnu',
+}
+const PERKS = { hp: 'Bonne santé (+20 santé max)', defense: 'Cuir épais (+3 défense)', attack: 'Poigne de fer (+3 attaque)', energy: 'Deuxième souffle (+20 énergie max)', heal: 'Pause café (soin complet)' }
+const JOIN = { missing: 'Code inconnu', full: 'Partie complète', started: 'Déjà commencée', outdated: 'Ancienne version', badmode: 'Mode inconnu', taken: 'Code déjà pris', unreachable: 'Serveur injoignable' }
+const MAPS = { campus: 'Campus', library: 'Médiathèque', amphi: 'Espace amphi' }
+let items = {}
+fetch('https://nassimouali.github.io/ENXA_GAME/data/items.json').then((r) => r.json()).then((d) => { for (const i of d.items || []) items[i.id] = i.name }).catch(() => {})
+
+let days = 1
+let timer = 0
+
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag)
+  for (const [k, v] of Object.entries(props || {})) {
+    if (k === 'class') el.className = v
+    else if (k === 'style') el.style.cssText = v
+    else el.setAttribute(k, v)
+  }
+  for (const k of kids.flat()) if (k != null && k !== false) el.append(k instanceof Node ? k : String(k))
+  return el
+}
+const fmt = (n) => Math.round(n).toLocaleString('fr-FR')
+function dur(ms) {
+  const m = Math.round(ms / 60000)
+  if (m < 1) return Math.round(ms / 1000) + ' s'
+  if (m < 60) return m + ' min'
+  return Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0')
+}
+const ago = (t, now) => 'il y a ' + dur(now - t)
+const empty = () => h('p', { class: 'empty' }, 'Pas encore de données')
+
+/** Counters whose key starts with `prefix:` → [[name, n], …], biggest first */
+function group(c, prefix) {
+  const out = []
+  for (const [k, n] of Object.entries(c)) if (k.startsWith(prefix + ':')) out.push([k.slice(prefix.length + 1), n])
+  return out.sort((a, b) => b[1] - a[1])
+}
+function stat(label, value, span) {
+  return h('div', { class: 'card stat' }, h('div', { class: 'v' }, value), h('div', { class: 'k' }, label), span ? h('div', { class: 's' }, span) : null)
+}
+/** Horizontal bars; rows = [[label, n, extra?]] */
+function bars(rows, opts = {}) {
+  if (!rows.length) return empty()
+  const top = Math.max(...rows.map((r) => r[1])) || 1
+  return h('div', { class: 'bars' }, rows.slice(0, opts.max || 12).map(([label, n, extra]) =>
+    h('div', { class: 'bar' }, h('span', { title: label }, label), h('div', { class: 'track' }, h('div', { class: 'fill', style: 'width:' + Math.max(2, (100 * n) / top) + '%' + (opts.color ? ';background:' + opts.color : '') })), h('span', { class: 'num' }, extra || fmt(n)))))
+}
+function card(title, span, ...body) {
+  return h('div', { class: 'card' }, h('h3', null, title, span ? h('small', { style: 'font-weight:400;margin-left:6px' }, '· ' + span) : null), ...body)
+}
+function section(title, span, ...body) {
+  return h('section', null, h('h2', null, title, span ? h('small', null, span) : null), ...body)
+}
+
+function render(d) {
+  const now = d.now
+  const c = d.report.counters
+  const span = SPAN_LABEL[d.report.days]
+  const main = document.getElementById('main')
+  const L = d.live
+
+  // ---- En ce moment ----
+  const rooms = d.rooms.slice().sort((a, b) => b.players - a.players)
+  const byState = { waiting: 0, playing: 0 }
+  const roomModes = {}
+  for (const r of rooms) { byState[r.state] = (byState[r.state] || 0) + 1; roomModes[r.mode] = (roomModes[r.mode] || 0) + 1 }
+  const nowSec = section('En ce moment', 'mis à jour toutes les 10 s',
+    h('div', { class: 'grid' },
+      stat('joueurs en jeu', fmt(L.playing), 'signe de vie il y a moins de 2 min'),
+      ...['solo', 'coop', 'pvp'].map((m) => stat(MODES[m], fmt(L.byMode[m] || 0), 'en jeu maintenant')),
+      stat('sur le menu', fmt(L.menu), 'maintenant'),
+      stat('parties ouvertes', fmt(rooms.length), fmt(byState.waiting || 0) + ' en attente · ' + fmt(byState.playing || 0) + ' en cours'),
+    ),
+    h('div', { class: 'card table', style: 'margin-top:12px' }, h('h3', null, 'Parties ouvertes ' + (Object.keys(roomModes).length ? '(' + Object.entries(roomModes).map(([m, n]) => (MODES[m] || m) + ' ' + n).join(' · ') + ')' : '')),
+      rooms.length ? h('table', null,
+        h('thead', null, h('tr', null, ['Code', 'Nom', 'Mode', 'Joueurs', 'Hôte', 'État', 'Vague', 'Carte', 'Ouverte depuis', 'Visibilité'].map((t) => h('th', null, t)))),
+        h('tbody', null, rooms.map((r) => h('tr', null,
+          h('td', null, r.code.toUpperCase()), h('td', null, r.name), h('td', null, MODES[r.mode] || r.mode), h('td', null, r.players + ' / ' + r.max), h('td', null, r.hostName),
+          h('td', null, h('span', { class: 'pill ' + (r.state === 'waiting' ? 'wait' : 'play') }, r.state === 'waiting' ? 'En attente' : 'En cours')),
+          h('td', null, r.mode === 'coop' ? (r.wave || '–') : '–'), h('td', null, MAPS[r.map] || r.map), h('td', null, dur(now - r.createdAt)), h('td', null, r.vis === 'private' ? 'Privée' : 'Publique'))))) : empty()))
+
+  // ---- Fréquentation ----
+  const sessions = c.sessions || 0
+  const phones = c['device:phone'] || 0
+  const desktops = c['device:desktop'] || 0
+  const visits = section('Fréquentation', span,
+    h('div', { class: 'grid' },
+      stat('joueurs uniques', fmt(d.report.players), span),
+      stat('sessions', fmt(sessions), span),
+      stat('durée moyenne d\'une session', d.report.sessions.count ? dur(d.report.sessions.avgMs) : '–', span),
+      stat('temps de jeu total', dur(d.report.sessions.totalMs), span),
+      stat('pic de joueurs en jeu', fmt(c.peak || 0), span),
+      stat('parties jouées', fmt(c.runs || 0), fmt(c['runs:solo'] || 0) + ' seul · ' + fmt(c['runs:team'] || 0) + ' en équipe'),
+      stat('téléphone / ordinateur', sessions ? Math.round((100 * phones) / Math.max(1, phones + desktops)) + ' % / ' + Math.round((100 * desktops) / Math.max(1, phones + desktops)) + ' %' : '–', fmt(phones) + ' / ' + fmt(desktops) + ' sessions'),
+    ))
+
+  // ---- Équilibrage ----
+  const waves = group(c, 'wave').map(([w, n]) => [Number(w), n]).sort((a, b) => a[0] - b[0])
+  const maxWave = waves.length ? waves[waves.length - 1][0] : 0
+  let waveRows
+  if (maxWave > 20) {
+    const buckets = {}
+    for (const [w, n] of waves) { const b = Math.floor(w / 5) * 5; buckets[b] = (buckets[b] || 0) + n }
+    waveRows = Object.entries(buckets).map(([b, n]) => ['Vagues ' + b + '–' + (Number(b) + 4), n])
+  } else waveRows = waves.map(([w, n]) => ['Vague ' + w, n])
+  const bosses = group(c, 'boss').map(([b, n]) => [CAUSES[b] || b, n, fmt(n) + ' · vague moy. ' + (n ? Math.round((c['boss_wave:' + b] || 0) / n) : '–')])
+  const buys = group(c, 'buy').map(([id, n]) => [items[id] || id, n, fmt(n) + ' · ' + fmt(c['buy_dh:' + id] || 0) + ' DH'])
+  const offered = Object.fromEntries(group(c, 'perk_offered'))
+  const perks = group(c, 'perk_picked').map(([p, n]) => [PERKS[p] || p, n, fmt(n) + ' / ' + fmt(offered[p] || 0) + ' (' + (offered[p] ? Math.round((100 * n) / offered[p]) : 0) + ' %)'])
+  for (const p of Object.keys(offered)) if (!c['perk_picked:' + p]) perks.push([PERKS[p] || p, 0, '0 / ' + fmt(offered[p]) + ' (0 %)'])
+  const balance = section('Équilibrage', span,
+    h('div', { class: 'cards' },
+      card('Jusqu\'où vont les parties', span, waveRows.length ? h('p', { style: 'margin:0 0 8px;color:var(--dim);font-size:13px' }, 'Meilleure vague : ' + fmt(c.best_wave || 0) + ' · durée moyenne : ' + (c.runs ? dur((1000 * (c.run_secs || 0)) / c.runs) : '–')) : null, bars(waveRows, { max: 30 })),
+      card('Ce qui met les joueurs K.O.', span, bars(group(c, 'ko').map(([k, n]) => [CAUSES[k] || k, n]), { color: 'var(--red)' })),
+      card('Profs battus (et à quelle vague)', span, bars(bosses, { color: 'var(--green)' })),
+      card('Objets les plus achetés', span, h('p', { style: 'margin:0 0 8px;color:var(--dim);font-size:13px' }, fmt(c.dh_spent || 0) + ' DH dépensés'), bars(buys, { color: 'var(--gold)' })),
+      card('Bonus choisis quand proposés', span, bars(perks.sort((a, b) => b[1] - a[1]))),
+    ))
+
+  // ---- Santé ----
+  const fps = ['<20', '20-40', '40-60', '60+'].map((b) => [b + ' ips', c['fps:' + b] || 0]).filter((r) => r[1] > 0)
+  const health = section('Santé', span,
+    h('div', { class: 'cards' },
+      card('Erreurs (par message)', span, d.report.errors.length ? h('div', { class: 'table' }, h('table', null,
+        h('thead', null, h('tr', null, ['Message', 'Fois', 'Dernière'].map((t) => h('th', null, t)))),
+        h('tbody', null, d.report.errors.map((e) => h('tr', null, h('td', { class: 'msg err' }, e.msg), h('td', null, fmt(e.n)), h('td', null, ago(e.last, now))))))) : empty()),
+      card('Images par seconde (moyenne sur la 1re minute)', span, bars(fps)),
+      card('Échecs pour rejoindre une partie', span, bars(group(c, 'join_fail').map(([k, n]) => [JOIN[k] || k, n]), { color: 'var(--red)' })),
+      card('Versions du jeu encore utilisées', span, bars(group(c, 'version').map(([v, n]) => ['v' + v, n, fmt(n) + ' sessions']))),
+    ))
+
+  main.replaceChildren(nowSec, visits, balance, health)
+  const stamp = document.getElementById('stamp')
+  stamp.textContent = 'Mis à jour à ' + new Date(now).toLocaleTimeString('fr-FR')
+  stamp.className = 'stamp'
+}
+
+async function load() {
+  clearTimeout(timer)
+  try {
+    const r = await fetch('/admin/data?days=' + days, { cache: 'no-store', credentials: 'same-origin' })
+    if (r.status === 401) return location.reload()
+    if (!r.ok) throw new Error('HTTP ' + r.status)
+    render(await r.json())
+  } catch (e) {
+    const s = document.getElementById('stamp')
+    s.textContent = 'Serveur injoignable, nouvel essai dans 10 s'
+    s.className = 'stamp err'
+  }
+  timer = setTimeout(load, 10000)
+}
+for (const b of document.querySelectorAll('.tabs button')) {
+  b.addEventListener('click', () => {
+    days = Number(b.dataset.days)
+    for (const o of document.querySelectorAll('.tabs button')) o.setAttribute('aria-pressed', String(o === b))
+    load()
+  })
+}
+load()
+</script>
+</body>
+</html>

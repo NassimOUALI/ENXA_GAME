@@ -322,7 +322,7 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: Enemy
       if (!st.landed && into >= PUNCH_IMPACT) {
         st.landed = true
         if (dist < reach + 0.35 && sameLevel) {
-          hurtPlayer(foe.id, attack, target.position)
+          hurtPlayer(foe.id, attack, target.position, type)
           if (foe.id === null) hitStop(0.07)
         } else sfx('swing')
       }

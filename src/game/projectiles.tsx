@@ -20,6 +20,8 @@ import { hasStatus } from './effects'
 // ---------------------------------------------------------------------------------------------
 
 export type ShotKind = 'pr' | 'gear' | 'report'
+/** Who throws each (for the stats: what knocked the student out) */
+const SHOT_BOSS: Record<ShotKind, string> = { pr: 'boss-info', gear: 'boss-meca', report: 'boss-gestion' }
 const KINDS = new Set<ShotKind>(['pr', 'gear', 'report'])
 
 const PR_SPEED = 15
@@ -240,7 +242,7 @@ export function Projectiles() {
       s.hit = true
       // A Portable Firewall's barrier stops what the teachers throw
       if (hasStatus('barrier')) return
-      useCombat.getState().hurt(s.damage, at)
+      useCombat.getState().hurt(s.damage, at, { by: SHOT_BOSS[s.kind] })
     }
 
     for (let i = shots.length - 1; i >= 0; i--) {
