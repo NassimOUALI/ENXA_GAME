@@ -4,7 +4,7 @@ import { playerHit, useCombat } from './combat'
 import { CURB_HEIGHT, mapPixelToWorld, SPAWN_POINTS } from './constants'
 import { sfx } from './fx'
 import { savedName } from './menu'
-import { clampNum, fromHost, isHost, isPvp, num, onNet, remotes, send, useNet, vec3 } from './net'
+import { clampNum, fromHost, isHost, isPvp, num, onNet, remotes, rules, send, teamOf, teammates, TEAMS, useNet, vec3 } from './net'
 import { useUi } from './ui'
 
 // PvP rooms: the students fight each other instead of the waves (first written in PR #1 by YChahidi).
@@ -15,8 +15,8 @@ import { useUi } from './ui'
 // When the victim goes down their game sends 'kill'; the server fills in who gets the credit (the
 // last player who really hit them) and tells everyone, and every game keeps the score.
 
-/** First to this many K.O.s wins the round; then the score starts again */
-export const WIN_KILLS = 10
+/** The most K.O.s a score can show (a round is won at the mode's scoreToWin, 10 or 15) */
+const SCORE_MAX = 100
 /** s of protection after a respawn (can't be hit, can't hit) */
 const SHIELD_TIME = 2.5
 /** Most entries in the kill feed */
@@ -71,11 +71,23 @@ function record(killer: string | null, victim: string) {
   const me = useNet.getState().id
   if (killer === me) sfx('ko')
   if (victim === me && killer) useUi.getState().showAlert('K.O.', `par ${nameOf(killer)}`, '💥', 2)
-  // Round over: everyone's game sees the same K.O.s, so everyone shows it and starts again
-  if (killer && kills[killer] >= WIN_KILLS) {
-    useUi.getState().showAlert(`${nameOf(killer)} gagne la manche`, `${WIN_KILLS} K.O. · nouvelle manche`, '🏆', 4)
+  // Round over: everyone's game sees the same K.O.s, so everyone shows it and starts again.
+  // With teams, a team's K.O.s add up
+  const win = rules().scoreToWin
+  if (!killer || !win) return
+  const team = teamOf(killer)
+  const score = team >= 0 ? teamScore(kills, team) : kills[killer]
+  if (score >= win) {
+    useUi.getState().showAlert(team >= 0 ? `Les ${TEAMS[team].name} gagnent la manche` : `${nameOf(killer)} gagne la manche`, `${win} K.O. · nouvelle manche`, '🏆', 4)
     usePvp.setState({ kills: {}, deaths: {} })
   }
+}
+
+/** A team's K.O.s: its players' added up */
+export function teamScore(kills: Record<string, number>, team: number) {
+  let n = 0
+  for (const [id, k] of Object.entries(kills)) if (teamOf(id) === team) n += k
+  return n
 }
 
 /**
@@ -126,7 +138,7 @@ onNet((msg) => {
       break
     // Another player hit us: check it could have happened before taking it
     case 'pvp': {
-      if (!isPvp() || shielded() || useCombat.getState().hp <= 0 || !msg.from) break
+      if (!isPvp() || shielded() || useCombat.getState().hp <= 0 || !msg.from || teammates(msg.from, useNet.getState().id)) break
       const who = remotes.get(msg.from)
       const d = num(msg.d, 0, MAX_PVP_HIT)
       const f = vec3(msg.f)
@@ -150,7 +162,7 @@ onNet((msg) => {
       break
     case 'pvp-score':
       if (!isPvp() || !fromHost(msg)) break
-      usePvp.setState({ kills: cleanScores(msg.kills, WIN_KILLS), deaths: cleanScores(msg.deaths, 1e6) })
+      usePvp.setState({ kills: cleanScores(msg.kills, SCORE_MAX), deaths: cleanScores(msg.deaths, 1e6) })
       break
     case 'leave': {
       const id = msg.id as string

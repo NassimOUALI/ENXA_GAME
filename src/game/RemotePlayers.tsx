@@ -7,7 +7,8 @@ import { PLAYER_LOOKS, type CharacterAction, type CharacterId } from './characte
 import { weaponModel } from './character/weapons'
 import { targets, type Target } from './combat'
 import { hitStop, popup, sfx, shake } from './fx'
-import { isPvp, remotes, send, useNet } from './net'
+import { isPvp, remotes, send, teammates, TEAMS, useNet } from './net'
+import { MODES } from '../../shared/modes'
 import { pvpDamage, shielded } from './pvp'
 import { useTravel } from './travel'
 
@@ -27,6 +28,8 @@ export function RemotePlayers() {
 }
 
 function RemotePlayer({ id, name, look }: { id: string; name: string; look: CharacterId }) {
+  // modes with teams: the name in the team's colour (re-read when the teams change)
+  const team = useNet((s) => (MODES[s.mode].teams && s.status === 'online' ? (s.teams[id] ?? 0) : -1))
   const group = useRef<THREE.Group>(null)
   const action = useRef<CharacterAction>('idle')
   const actionId = useRef(0)
@@ -64,8 +67,8 @@ function RemotePlayer({ id, name, look }: { id: string; name: string; look: Char
     if (!g) return
     const here = !!r && r.map === useTravel.getState().map
     g.visible = here
-    // Hittable only in a PvP room, on the same map, and not while protected after a respawn
-    if (!r || !here || !isPvp() || r.shielded || r.hp <= 0) targets.delete(target)
+    // Hittable only in a PvP room, on the same map, not while protected after a respawn, and not a teammate
+    if (!r || !here || !isPvp() || r.shielded || r.hp <= 0 || teammates(useNet.getState().id, id)) targets.delete(target)
     else targets.add(target)
     if (!r || !here) return
     // Glide toward the last known pose (updates arrive ~15 times a second)
@@ -111,7 +114,9 @@ function RemotePlayer({ id, name, look }: { id: string; name: string; look: Char
     <group ref={group} visible={false}>
       <Character id={look} action={action} actionId={actionId} held={heldHolder} flashAt={flashAt} />
       <Html position={[0, 2.15, 0]} center zIndexRange={[4, 0]}>
-        <div className="name-tag">{name}</div>
+        <div className="name-tag" style={team >= 0 ? { color: TEAMS[team].color, borderColor: TEAMS[team].color } : undefined}>
+          {name}
+        </div>
       </Html>
       <group ref={bar} position-y={1.95} visible={false}>
         <mesh>

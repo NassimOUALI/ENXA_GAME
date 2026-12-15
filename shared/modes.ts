@@ -23,6 +23,12 @@ export type ModeRules = {
   waveSet: 'normal' | 'bosses'
   /** The run is won after this wave (0 = endless); the record is then the fastest time */
   lastWave: number
+  /** 0: everyone for themselves; 2: two teams (picked in the waiting room, checked by the server) */
+  teams: number
+  /** Teammates can hurt each other (only with teams) */
+  friendlyFire: boolean
+  /** PvP: K.O.s that win the round (a team's K.O.s add up); 0 = no rounds */
+  scoreToWin: number
 }
 
 export type GameMode = ModeRules & {
@@ -54,6 +60,9 @@ export const MODES = {
     lives: 0,
     waveSet: 'normal',
     lastWave: 0,
+    teams: 0,
+    friendlyFire: false,
+    scoreToWin: 0,
   },
   examen: {
     id: 'examen',
@@ -72,6 +81,9 @@ export const MODES = {
     lives: 0,
     waveSet: 'bosses',
     lastWave: 6,
+    teams: 0,
+    friendlyFire: false,
+    scoreToWin: 0,
   },
   survie: {
     id: 'survie',
@@ -90,6 +102,9 @@ export const MODES = {
     lives: 1,
     waveSet: 'normal',
     lastWave: 0,
+    teams: 0,
+    friendlyFire: false,
+    scoreToWin: 0,
   },
   pvp: {
     id: 'pvp',
@@ -108,6 +123,30 @@ export const MODES = {
     lives: 0,
     waveSet: 'normal',
     lastWave: 0,
+    teams: 0,
+    friendlyFire: true,
+    scoreToWin: 10,
+  },
+  equipes: {
+    id: 'equipes',
+    label: 'PvP en équipes',
+    blurb: 'Bleus contre Rouges : pas de coups entre coéquipiers, la première équipe à 15 K.O. gagne.',
+    minPlayers: 2,
+    maxPlayers: 4,
+    joinMidGame: false,
+    waves: false,
+    pvpHits: true,
+    revive: false,
+    perks: false,
+    menusShelter: false,
+    respawn: 'instant',
+    shops: true,
+    lives: 0,
+    waveSet: 'normal',
+    lastWave: 0,
+    teams: 2,
+    friendlyFire: false,
+    scoreToWin: 15,
   },
 } satisfies Record<string, GameMode>
 
