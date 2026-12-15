@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { openBranchShops, useProgress } from '../game/progress'
 import { describeEffect, FILIERE_LABELS, FILIERE_ORDER, RARITY_LABELS, UNLOCK_LABELS, useItems, type Item } from '../game/items'
-import { usePlayer } from '../game/stats'
+import { priceOf, usePlayer } from '../game/stats'
 import { useUi } from '../game/ui'
 import './panels.css'
 import { closeWindow } from '../game/windows'
@@ -98,7 +98,7 @@ export function Shop() {
                   <span className="dot" style={{ background: data.rarities[i.rarity]?.color }} />
                   {i.name}
                   <span className={`price${i.unlock && !isOpen(i.unlock) ? ' locked' : ''}`}>
-                    {i.unlock && !isOpen(i.unlock) ? 'Verrouillé' : `${i.price} DH`}
+                    {i.unlock && !isOpen(i.unlock) ? 'Verrouillé' : `${priceOf(i)} DH`}
                   </span>
                 </button>
                 </Fragment>
@@ -119,8 +119,8 @@ export function Shop() {
                   ))}
                 </ul>
                 <div className="panel-actions">
-                  <button className="panel-btn" disabled={itemLocked || dh < item.price} onClick={buy}>
-                    Acheter · {item.price} DH
+                  <button className="panel-btn" disabled={itemLocked || dh < priceOf(item)} onClick={buy}>
+                    Acheter · {priceOf(item)} DH
                   </button>
                   <span className="panel-owned">Possédé : {owned}</span>
                 </div>

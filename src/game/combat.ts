@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { create } from 'zustand'
 import { popup, sfx, shake } from './fx'
-import { damageTakenFactor, dodgeChance, hasCheatDeath, hasStatus, pushFactor, type EnemyFx } from './effects'
+import { convertToDh, damageTakenFactor, dodgeChance, hasCheatDeath, hasStatus, pushFactor, type EnemyFx } from './effects'
 import { sheltered } from './pause'
 import { stat, STRESS_PER_HIT, usePlayer } from './stats'
 
@@ -56,6 +56,11 @@ export const useCombat = create<CombatState>((set, get) => ({
       popup(playerHit.position, 'Sauvé !', 'hit')
     }
     set({ hp, hurtAt: performance.now() / 1000 })
+    // The Golden Ledger (convert_damage_to_dh): part of the damage taken comes back as DH
+    const back = (convertToDh() * taken) / 100
+    if (back >= 0.5) usePlayer.getState().earnDH(back, 'Golden Ledger')
+    // Health under 20%: a Stop-Loss Order in the bag goes off by itself
+    if (hp > 0 && hp < get().maxHp * 0.2) usePlayer.getState().lowHp()
     lastBlow.by = opts?.by ?? 'unknown'
     sfx('hurt')
     shake(0.45)
