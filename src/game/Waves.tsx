@@ -64,7 +64,9 @@ export function waveRoster(n: number): EnemyKind[] {
 export const examBoss = (n: number): EnemyKind => BOSSES[(n - 1) % BOSSES.length]
 export const examBuff = (n: number) => 1 + 0.2 * Math.max(0, n - 1)
 /** Who comes in wave n, and how much stronger, in this room's mode */
-const rosterFor = (n: number) => (rules().waveSet === 'bosses' ? [examBoss(n)] : waveRoster(n))
+/** Dev only: window.__roster = ['monitor', ...] makes every wave those enemies (test scripts) */
+const devRoster = () => (import.meta.env.DEV ? (window as unknown as { __roster?: EnemyKind[] }).__roster : undefined)
+const rosterFor = (n: number) => devRoster()?.slice() ?? (rules().waveSet === 'bosses' ? [examBoss(n)] : waveRoster(n))
 const buffFor = (n: number) => (rules().waveSet === 'bosses' ? examBuff(n) : waveBuff(n))
 /** Whether the last run ended in a win (a mode with a last wave), carried to the others in the wave message */
 let lastRunWon = false

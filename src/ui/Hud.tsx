@@ -28,7 +28,7 @@ export function Hud() {
   const stress = usePlayer((s) => s.stress)
   const dh = usePlayer((s) => s.dh)
   const panel = useUi((s) => s.panel)
-  const { waves, pvpHits } = useRules()
+  const { waves, pvpHits, hideSeek } = useRules()
   // Red flash for a moment after each hit
   const [flash, setFlash] = useState(false)
   useEffect(() => {
@@ -69,7 +69,7 @@ export function Hud() {
       {!panel && <DownBanner />}
       {!panel && !atComputer && <QuickSlots />}
       {!panel && !atComputer && <Tips />}
-      {!panel && !atComputer && (waves ? <WaveBadge /> : <PvpScore />)}
+      {!panel && !atComputer && !hideSeek && (waves ? <WaveBadge /> : <PvpScore />)}
       {waves && !panel && !atComputer && <BossBars />}
       {pvpHits && <KillFeed />}
       {IS_TOUCH && !panel && !atComputer && (
