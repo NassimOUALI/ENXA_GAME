@@ -5,6 +5,7 @@ import { CONTROLS_HELP } from '../game/controls'
 import { bestTime, bestWave, cleanName, LINK_ROOM, NAME_MAX, saveName, savedName, useMenu } from '../game/menu'
 import { createRoom, disconnect, joinRoom, checkRoom, seatIn, setVisibility, useNet, type CreateOptions } from '../game/net'
 import { levelOf, setLook, useProfile } from '../game/profile'
+import { dismissIosTip, installed, inviteToRoom, qrCode, roomLink, showIosTip } from '../game/share'
 import { lookColour, PLAYER_LOOKS } from '../game/character/characters'
 import { Icon, Portrait, type IconName } from './menu/icons'
 import { CreateRoom, JoinByCode, REFUSAL_TEXT, RoomList, UNREACHABLE, WaitingRoom } from './menu/Multiplayer'
@@ -20,7 +21,7 @@ import './menu/startMenu.css'
 type Screen = 'home' | 'name' | 'multi' | 'create' | 'code' | 'options' | 'controls' | 'customize'
 const BASE = import.meta.env.BASE_URL
 /** QUITTER only makes sense where the page can close itself (an installed app) */
-const CAN_QUIT = typeof matchMedia !== 'undefined' && matchMedia('(display-mode: standalone)').matches
+const CAN_QUIT = installed()
 const CONNECT_TIMEOUT_MS = 8000
 
 function setRoomInUrl(room: string | null) {
@@ -224,6 +225,7 @@ export function Menu() {
       <div className="sm-shade" />
       <img className="sm-logo" src={`${BASE}ui/logo.svg`} alt="ENXA GAME — The fight for Agadir" />
       <ProfileCard onSettings={() => setScreen('options')} />
+      {screen === 'home' && !waiting && <IosTip />}
       <div className={`sm-left${screen === 'home' && !waiting ? '' : ' wide'}`}>
         {content}
         {busy && <div className="sm-status">Connexion…</div>}
@@ -401,17 +403,16 @@ export function RoomBadge() {
   const mode = useNet((s) => s.mode)
   const vis = useNet((s) => s.vis)
   const [copied, setCopied] = useState(false)
+  const [qr, setQr] = useState(false)
   if (!room || status === 'off' || status === 'refused') return null
   const others = Object.entries(players)
   const rules = MODES[mode]
-  const copy = () => {
-    const url = new URL(location.href)
-    url.search = `?room=${room}`
-    navigator.clipboard?.writeText(url.toString()).then(() => {
+  const invite = () =>
+    inviteToRoom(room).then((how) => {
+      if (how !== 'copied') return
       setCopied(true)
       setTimeout(() => setCopied(false), 1500)
     })
-  }
   return (
     <div className="room-badge glass">
       <div className="room-head">
@@ -420,10 +421,14 @@ export function RoomBadge() {
           {vis === 'private' ? ' (privée)' : ''} · {room}
         </span>
         <span className="room-count">{status === 'online' ? `${others.length + 1}/${rules.maxPlayers}` : 'reconnexion…'}</span>
-        <button className="room-copy" onClick={copy}>
+        <button className="room-copy" onClick={invite}>
           {copied ? 'Lien copié' : 'Inviter'}
         </button>
+        <button className={`room-copy room-qr-btn${qr ? ' on' : ''}`} aria-label="QR code de la partie" onClick={() => setQr(!qr)}>
+          QR
+        </button>
       </div>
+      {qr && <img className="room-qr" src={qrCode(roomLink(room))} alt={`QR code pour rejoindre la partie ${room}`} />}
       <div className="room-player">
         {savedName() || 'Toi'} <span className="room-you">(toi{host === id ? ' · hôte' : ''})</span>
       </div>
@@ -438,6 +443,29 @@ export function RoomBadge() {
           Rendre {vis === 'public' ? 'privée' : 'publique'}
         </button>
       )}
+    </div>
+  )
+}
+
+/** iPhone, Safari: how to put the game on the home screen (once; × hides it for good) */
+function IosTip() {
+  const [show, setShow] = useState(showIosTip)
+  if (!show) return null
+  return (
+    <div className="sm-tip">
+      <span>
+        Installe le jeu : touche <b>Partager</b> → <b>Sur l’écran d’accueil</b>
+      </span>
+      <button
+        className="sm-tip-close"
+        aria-label="Fermer"
+        onClick={() => {
+          dismissIosTip()
+          setShow(false)
+        }}
+      >
+        ×
+      </button>
     </div>
   )
 }

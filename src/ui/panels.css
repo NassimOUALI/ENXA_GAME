@@ -1177,6 +1177,22 @@
 .room-vis {
   margin-top: 6px;
 }
+/* The room's QR code (share.ts), under the badge's head */
+.room-copy.room-qr-btn {
+  margin-left: 0;
+}
+.room-copy.room-qr-btn.on {
+  background: var(--blue);
+  color: #fff;
+}
+.room-qr {
+  display: block;
+  width: 160px;
+  height: 160px;
+  margin: 2px auto 8px;
+  border-radius: 6px;
+  image-rendering: pixelated;
+}
 
 /* The × at the top left of every window (CloseButton.tsx) */
 .x-close {

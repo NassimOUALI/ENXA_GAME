@@ -1,7 +1,10 @@
+import { useEffect, useState } from 'react'
+import { MODES } from '../../shared/modes'
 import { useCombat } from '../game/combat'
-import { saveBestWave, useMenu } from '../game/menu'
+import { savedName, saveBestWave, useMenu } from '../game/menu'
 import { disconnect, online, useNet, useRules } from '../game/net'
-import { endRun, useRun } from '../game/run'
+import { endRun, useRun, type Results } from '../game/run'
+import { scoreFile, shareScore, type ScoreCard } from '../game/share'
 import { SettingsFields } from './SettingsFields'
 import { useUi } from '../game/ui'
 import { waveReached } from '../game/Waves'
@@ -68,36 +71,79 @@ export function duration(s: number) {
 export function RunResults() {
   const open = useUi((s) => s.panel?.kind === 'results')
   const r = useRun((s) => s.results)
+  const mode = useNet((s) => (s.status === 'online' ? MODES[s.mode].label : 'Solo'))
   if (!open || !r) return null
+  const title = r.won ? 'Examen réussi !' : r.of ? `Recalé à l’épreuve ${Math.max(1, r.wave)} / ${r.of}` : r.team ? "Toute l'équipe est K.O." : 'K.O. !'
+  const best = r.of
+    ? r.timeRecord
+      ? `Nouveau record : ${duration(r.seconds)} !`
+      : r.bestTime
+        ? `Meilleur temps : ${duration(r.bestTime)}`
+        : 'Pas encore de temps : bats les 6 profs'
+    : r.record
+      ? `Nouveau record : vague ${r.best} !`
+      : `Meilleure vague : ${r.best}`
+  const card: ScoreCard = {
+    mode,
+    title,
+    value: r.won ? duration(r.seconds) : String(r.wave),
+    label: r.won ? 'Temps' : r.of ? 'Épreuve atteinte' : 'Vague atteinte',
+    record: best,
+    name: savedName() || 'Étudiant',
+    kos: r.kos,
+  }
   return (
     <div className="panel-backdrop" data-touch-ui>
       <div className="menu-card glass run-card">
         <div className="menu-kicker">{r.of ? 'EXAMEN FINAL' : 'FIN DE LA PARTIE'}</div>
-        <h1 className="menu-title">{r.won ? 'Examen réussi !' : r.of ? `Recalé à l’épreuve ${Math.max(1, r.wave)} / ${r.of}` : r.team ? "Toute l'équipe est K.O." : 'K.O. !'}</h1>
+        <h1 className="menu-title">{title}</h1>
         <div className="run-stats">
-          {r.won ? <Stat label="Temps" value={duration(r.seconds)} big /> : <Stat label={r.of ? 'Épreuve atteinte' : 'Vague atteinte'} value={String(r.wave)} big />}
+          {r.won ? <Stat label="Temps" value={duration(r.seconds)} big /> : <Stat label={card.label} value={String(r.wave)} big />}
           <Stat label="Ennemis mis K.O." value={String(r.kos)} />
           <Stat label="DH gagnés" value={`${r.dh} DH`} />
           {!r.won && <Stat label="Durée" value={duration(r.seconds)} />}
         </div>
-        {r.of ? (
-          <div className={`run-best${r.timeRecord ? ' record' : ''}`}>
-            {r.timeRecord ? `Nouveau record : ${duration(r.seconds)} !` : r.bestTime ? `Meilleur temps : ${duration(r.bestTime)}` : 'Pas encore de temps : bats les 6 profs'}
-          </div>
-        ) : (
-          <div className={`run-best${r.record ? ' record' : ''}`}>{r.record ? `Nouveau record : vague ${r.best} !` : `Meilleure vague : ${r.best}`}</div>
-        )}
+        <div className={`run-best${r.timeRecord || (!r.of && r.record) ? ' record' : ''}`}>{best}</div>
         <div className="menu-sub">Ton argent et ton sac sont gardés. La prochaine partie repart de la vague 1.</div>
         <div className="run-actions">
           <button className="menu-btn primary wide" onClick={resume}>
             {r.team ? 'Continuer' : 'Rejouer'}
           </button>
+          <ShareScore results={r} card={card} />
           <button className="menu-btn wide" onClick={() => quitToMenu(false)}>
             {r.team ? 'Quitter la partie' : 'Menu principal'}
           </button>
         </div>
       </div>
     </div>
+  )
+}
+
+/** Partager mon score: the picture is drawn as soon as the results show, so the share sheet opens at once */
+function ShareScore({ results, card }: { results: Results; card: ScoreCard }) {
+  const [file, setFile] = useState<File | null>(null)
+  const [done, setDone] = useState<string | null>(null)
+  useEffect(() => {
+    let live = true
+    setFile(null)
+    setDone(null)
+    scoreFile(card)
+      .then((f) => live && setFile(f))
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+    // one picture per run
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [results])
+  const share = () => {
+    if (!file) return
+    shareScore(file, card).then((how) => how === 'saved' && setDone('Image enregistrée'))
+  }
+  return (
+    <button className="menu-btn wide" disabled={!file} onClick={share}>
+      {done ?? (file ? 'Partager mon score' : 'Préparation de l’image…')}
+    </button>
   )
 }
 

@@ -3,6 +3,7 @@ import { MODE_LIST, MODES, modeOf, type ModeId } from '../../../shared/modes'
 import type { Refusal, RoomInfo, Visibility } from '../../../shared/protocol'
 import { checkRoom, listRooms, pickTeam, setVisibility, shuffleTeams, startGame, TEAMS, useNet } from '../../game/net'
 import { useProfile } from '../../game/profile'
+import { inviteToRoom, qrCode, roomLink } from '../../game/share'
 import { Icon, Portrait } from './icons'
 
 // The multiplayer screens of the start menu: the open rooms (the lobby), creating a room, joining
@@ -209,6 +210,14 @@ export function WaitingRoom({ myName, onLeave }: { myName: string; onLeave: () =
   const count = Object.keys(others).length + 1
   const amHost = host === id
   const enough = count >= rules.minPlayers
+  const [copied, setCopied] = useState(false)
+  const invite = () =>
+    room &&
+    inviteToRoom(room).then((how) => {
+      if (how !== 'copied') return
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1500)
+    })
   return (
     <div className="sm-panel">
       <div className="sm-panel-head">
@@ -218,6 +227,18 @@ export function WaitingRoom({ myName, onLeave }: { myName: string; onLeave: () =
       <div className="sm-hint">
         Code : <b className="sm-code">{room}</b> · {vis === 'private' ? 'privée' : 'publique'} · {count}/{rules.maxPlayers}
       </div>
+      {room && (
+        // Friends next to you scan it with their phone; the others get the link
+        <div className="sm-invite">
+          <img className="sm-qr" src={qrCode(roomLink(room))} alt={`QR code pour rejoindre la partie ${room}`} />
+          <div>
+            <div className="sm-hint">Scanne pour rejoindre, ou envoie le lien.</div>
+            <button className="sm-btn small" onClick={invite}>
+              {copied ? 'Lien copié' : 'Inviter'}
+            </button>
+          </div>
+        </div>
+      )}
       {rules.teams ? (
         // Modes with teams: one column per team; click a team to join it (if it has room)
         <div className="sm-teams">
