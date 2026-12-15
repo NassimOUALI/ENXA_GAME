@@ -7,7 +7,8 @@ import { useCombat } from './combat'
 import { sfx, shake } from './fx'
 import { fromHost, num, onNet, online, send, vec3 } from './net'
 import { playerPosition } from './Player'
-import { useTravel } from './travel'
+import { type MapId, useTravel } from './travel'
+import { MAP_ORDER } from '../../shared/protocol'
 import { hasStatus } from './effects'
 
 // ---------------------------------------------------------------------------------------------
@@ -45,6 +46,8 @@ type Shot = {
   bounces: number
   spin: number
   land?: THREE.Vector3 // report: where it comes down
+  /** The map it was thrown on: it only exists there (a teacher can follow you into a building and throw) */
+  map: MapId
 }
 const shots: Shot[] = []
 /** Everything in the air disappears (a run ends) */
@@ -55,8 +58,9 @@ export function clearShots() {
 
 /** A boss throws: fly it here, and tell the others (host only calls this) */
 export function throwShot(kind: ShotKind, from: [number, number, number], to: [number, number, number], damage: number) {
-  launch(kind, from, to, damage)
-  if (online()) send({ t: 'shot', k: kind, f: from.map(r2), at: to.map(r2), d: damage })
+  const map = useTravel.getState().map
+  launch(kind, from, to, damage, map)
+  if (online()) send({ t: 'shot', k: kind, f: from.map(r2), at: to.map(r2), d: damage, m: MAP_ORDER.indexOf(map) })
 }
 const r2 = (v: number) => Math.round(v * 100) / 100
 
@@ -68,19 +72,22 @@ onNet((msg) => {
   const f = vec3(msg.f)
   const to = vec3(msg.at)
   const d = num(msg.d, 0, 120)
-  if (!KINDS.has(kind) || !f || !to || d === null) return
+  // the host's map (an older host doesn't say: the campus, as before)
+  const m = msg.m === undefined ? 0 : num(msg.m, 0, MAP_ORDER.length - 1)
+  if (!KINDS.has(kind) || !f || !to || d === null || m === null) return
   const now = performance.now() / 1000
   shotTimes.push(now)
   while (shotTimes.length && now - shotTimes[0] > 1) shotTimes.shift()
   if (shotTimes.length > 12) return
-  launch(kind, f, to, Math.round(d))
+  launch(kind, f, to, Math.round(d), MAP_ORDER[Math.floor(m)] as MapId)
 })
 
 /** Where the ground is under a point (set by the Projectiles component, which has the physics) */
 let groundAt: (x: number, y: number, z: number) => number = (_x, y) => y - 1
 
-function launch(kind: ShotKind, from: [number, number, number], to: [number, number, number], damage: number) {
-  if (useTravel.getState().map !== 'campus') return
+function launch(kind: ShotKind, from: [number, number, number], to: [number, number, number], damage: number, map: MapId) {
+  // thrown on another map than ours: nothing to see or dodge here
+  if (useTravel.getState().map !== map) return
   const now = performance.now() / 1000
   const start = new THREE.Vector3(...from)
   const dir = new THREE.Vector3(to[0] - from[0], 0, to[2] - from[2])
@@ -90,7 +97,7 @@ function launch(kind: ShotKind, from: [number, number, number], to: [number, num
     shots.push(s)
     if (shots.length > MAX) shots.shift()
   }
-  const base = { born: now, damage, hit: false, bounces: 0, spin: 0 }
+  const base = { born: now, damage, hit: false, bounces: 0, spin: 0, map }
   if (kind === 'pr') {
     // aimed at the chest, flying level; a fan of three
     const aimY = to[1] - start.y
@@ -234,7 +241,7 @@ export function Projectiles() {
     if (worldPaused()) return
     const dt = Math.min(delta, 0.05)
     const now = performance.now() / 1000
-    const here = useTravel.getState().map === 'campus'
+    const map = useTravel.getState().map
     _chest.copy(playerPosition)
     const hurt = (s: Shot, at: THREE.Vector3) => {
       s.hit = true
@@ -245,7 +252,7 @@ export function Projectiles() {
 
     for (let i = shots.length - 1; i >= 0; i--) {
       const s = shots[i]
-      let gone = !here || now - s.born > (s.kind === 'gear' ? GEAR_LIFE : 4)
+      let gone = s.map !== map || now - s.born > (s.kind === 'gear' ? GEAR_LIFE : 4)
       if (!gone && s.kind === 'pr') {
         const step = s.vel.length() * dt
         const ray = new rapier.Ray(s.pos, _p.copy(s.vel).normalize())
