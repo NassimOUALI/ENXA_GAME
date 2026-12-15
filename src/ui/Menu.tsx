@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { version } from '../../package.json'
 import { MODES } from '../../shared/modes'
 import { CONTROLS_HELP } from '../game/controls'
-import { bestWave, cleanName, LINK_ROOM, NAME_MAX, saveName, savedName, useMenu } from '../game/menu'
+import { bestTime, bestWave, cleanName, LINK_ROOM, NAME_MAX, saveName, savedName, useMenu } from '../game/menu'
 import { createRoom, disconnect, joinRoom, checkRoom, seatIn, setVisibility, useNet, type CreateOptions } from '../game/net'
 import { levelOf, setLook, useProfile } from '../game/profile'
 import { lookColour, PLAYER_LOOKS } from '../game/character/characters'
@@ -290,7 +290,14 @@ function Home({ onPlay, onMulti, go }: { onPlay: () => void; onMulti: () => void
           {it.tag && <em className="sm-new">{it.tag}</em>}
         </button>
       ))}
-      {bestWave() > 0 && <div className="sm-best">Meilleure vague : {bestWave()}</div>}
+      {(() => {
+        const records = [
+          bestWave() > 0 && `Meilleure vague : ${bestWave()}`,
+          bestWave('survie') > 0 && `Survie : ${bestWave('survie')}`,
+          bestTime('examen') > 0 && `Examen : ${Math.floor(bestTime('examen') / 60)}:${String(Math.floor(bestTime('examen') % 60)).padStart(2, '0')}`,
+        ].filter(Boolean)
+        return records.length ? <div className="sm-best">{records.join(' · ')}</div> : null
+      })()}
     </nav>
   )
 }

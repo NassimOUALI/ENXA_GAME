@@ -575,3 +575,9 @@
     height: 36px;
   }
 }
+
+/* Waiting room of a mode with teams: one column per team */
+.sm-teams { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.sm-team { display: grid; gap: 6px; align-content: start; padding: 10px; border: 1px solid; border-radius: 12px; background: rgba(0, 0, 0, 0.22); }
+.sm-team-head { font-weight: 800; font-size: 14px; letter-spacing: 0.02em; }
+@media (max-width: 600px) { .sm-teams { grid-template-columns: 1fr; } }

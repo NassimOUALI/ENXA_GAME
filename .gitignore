@@ -41,3 +41,5 @@ party/worker-configuration.d.ts
 
 # Notes passed between agents (local only)
 tasks/
+# local Worker secrets (ADMIN_TOKEN for the dashboard)
+.dev.vars

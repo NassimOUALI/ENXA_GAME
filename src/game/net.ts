@@ -3,6 +3,7 @@ import { create } from 'zustand'
 import type { CharacterAction } from './character/characters'
 import type { MapId } from './travel'
 import { useProfile } from './profile'
+import { track } from './telemetry'
 import { DEFAULT_MODE, isModeId, MODES, type GameMode, type ModeId } from '../../shared/modes'
 import { LOOKS, PROTOCOL, REFUSALS, type Refusal, type RoomCheck, type RoomInfo, type RoomState, type Visibility } from '../../shared/protocol'
 
@@ -37,8 +38,10 @@ type NetState = {
   vis: Visibility
   /** 'waiting': in the waiting room (modes that start together); 'playing': in the game */
   roomState: RoomState
+  /** Modes with teams: player id (us included) -> team 0 or 1, as the server says */
+  teams: Record<string, number>
 }
-const OFF = { status: 'off', room: null, id: null, host: null, mode: DEFAULT_MODE, players: {}, refused: null, roomName: '', vis: 'public', roomState: 'playing' } satisfies NetState
+const OFF = { status: 'off', room: null, id: null, host: null, mode: DEFAULT_MODE, players: {}, refused: null, roomName: '', vis: 'public', roomState: 'playing', teams: {} } satisfies NetState
 export const useNet = create<NetState>(() => ({ ...OFF }))
 /** The rules of the current room's mode (solo plays by co-op's) */
 const rulesOf = (s: NetState): GameMode => (s.status === 'online' ? MODES[s.mode] : MODES[DEFAULT_MODE])
@@ -126,17 +129,18 @@ export function makeRoomCode() {
 }
 
 // ---- Rooms: creating and joining are different things (party/index.ts) ----
-const HTTP = `${location.protocol === 'https:' || !/^(localhost|127\.|192\.168\.|10\.)/.test(HOST) ? 'https' : 'http'}://${HOST}`
+/** The server's web address (the lobby, the stats) */
+export const SERVER_HTTP = `${location.protocol === 'https:' || !/^(localhost|127\.|192\.168\.|10\.)/.test(HOST) ? 'https' : 'http'}://${HOST}`
 /** The open public rooms, for the menu (throws when the server can't be reached) */
 export async function listRooms(): Promise<RoomInfo[]> {
-  const r = await fetch(`${HTTP}/lobby/rooms`, { cache: 'no-store' })
+  const r = await fetch(`${SERVER_HTTP}/lobby/rooms`, { cache: 'no-store' })
   if (!r.ok) throw new Error(`lobby ${r.status}`)
   const body = (await r.json()) as { rooms?: RoomInfo[] }
   return Array.isArray(body.rooms) ? body.rooms : []
 }
 /** Is there a room with this code, and can we get in? (the socket's answer stays the last word) */
 export async function checkRoom(code: string): Promise<RoomCheck> {
-  const r = await fetch(`${HTTP}/lobby/rooms/${code.toLowerCase()}`, { cache: 'no-store' })
+  const r = await fetch(`${SERVER_HTTP}/lobby/rooms/${code.toLowerCase()}`, { cache: 'no-store' })
   if (!r.ok) throw new Error(`lobby ${r.status}`)
   return (await r.json()) as RoomCheck
 }
@@ -203,6 +207,7 @@ function refused(why: Refusal) {
     return
   }
   if (net.room) sessionStorage.removeItem(seatKey(net.room))
+  track('room_join_failed', { why })
   useNet.setState({ ...OFF, status: 'refused', refused: why, room: net.room })
 }
 
@@ -217,6 +222,31 @@ export function disconnect() {
 export function startGame(opts: Record<string, unknown> = {}) {
   send({ t: 'start', opts })
 }
+/** Modes with teams: join that team (waiting room only; the server says no if it's full) */
+export function pickTeam(team: number) {
+  send({ t: 'team', team })
+}
+/** Host only: mix the teams at random (waiting room) */
+export function shuffleTeams() {
+  send({ t: 'shuffle' })
+}
+/** A player's team (-1: no teams in this mode) */
+export function teamOf(id: string | null | undefined) {
+  const s = useNet.getState()
+  if (!rulesOf(s).teams || !id) return -1
+  return s.teams[id] ?? 0
+}
+/** Both in the same team, and teammates can't hit each other here */
+export const teammates = (a: string | null | undefined, b: string | null | undefined) => {
+  const r = rules()
+  return !!r.teams && !r.friendlyFire && teamOf(a) === teamOf(b)
+}
+/** The teams' names and colours */
+export const TEAMS = [
+  { name: 'Bleus', color: '#64d2ff' },
+  { name: 'Rouges', color: '#ff6b6b' },
+]
+
 /** Host only: public (listed) or private (code only) */
 export function setVisibility(vis: Visibility) {
   send({ t: 'vis', vis })
@@ -247,6 +277,14 @@ function receive(msg: NetMessage) {
     case 'room':
       useNet.setState(roomOf(msg))
       break
+    case 'teams': {
+      // only from the server (no 'from'): known players, team 0 or 1
+      if (msg.from !== undefined || !msg.teams || typeof msg.teams !== 'object') break
+      const teams: Record<string, number> = {}
+      for (const [pid, t] of Object.entries(msg.teams as Record<string, unknown>)) if ((t === 0 || t === 1) && pid.length <= 64) teams[pid] = t
+      useNet.setState({ teams })
+      break
+    }
     case 'hello':
       if (!msg.from) return
       useNet.setState({ players: { ...net.players, [msg.from]: profileOf(msg.profile) } })

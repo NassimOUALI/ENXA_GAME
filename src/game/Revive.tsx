@@ -48,7 +48,7 @@ export function Revive() {
     window.addEventListener('blur', blur)
     // A cleared wave gets everyone back up
     const offWaves = useWaves.subscribe((s, prev) => {
-      if (s.wave > prev.wave && useCombat.getState().down) {
+      if (s.wave > prev.wave && useCombat.getState().down && rules().lives === 0) {
         standUp(REVIVE_HP)
         usePlayer.getState().toast('Vague terminée · tu te relèves', 'var(--green)')
       }

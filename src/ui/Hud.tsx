@@ -7,12 +7,13 @@ import { usePerks } from '../game/perks'
 import { IS_TOUCH } from '../game/touch'
 import { useUi } from '../game/ui'
 import { startWave, useWaves } from '../game/Waves'
-import { useNet, useRules } from '../game/net'
-import { nameOf, usePvp, WIN_KILLS } from '../game/pvp'
+import { teamOf, TEAMS, useNet, useRules } from '../game/net'
+import { nameOf, teamScore, usePvp } from '../game/pvp'
 import { liveBosses, type BossInfo } from '../game/projectiles'
 import { Tips } from './Tips'
 import { QuickSlots } from './QuickSlots'
-import { DownBanner } from './RunMenus'
+import { DownBanner, duration } from './RunMenus'
+import { useRun } from '../game/run'
 import './panels.css'
 
 export function Hud() {
@@ -205,9 +206,11 @@ function BossBars() {
 function WaveBadge() {
   const { wave, phase, left } = useWaves()
   const canStart = useNet((s) => s.status !== 'online' || s.id === s.host)
+  const last = useRules().lastWave
   return (
     <div className="glass wave-badge">
-      <div className="wave-title">Vague {wave}</div>
+      <div className="wave-title">{last ? `Épreuve ${Math.min(wave, last)} / ${last}` : `Vague ${wave}`}</div>
+      {last > 0 && <ExamClock />}
       {phase === 'fighting' ? (
         <div className="wave-sub">{`${left} ennemi${left > 1 ? 's' : ''} restant${left > 1 ? 's' : ''}`}</div>
       ) : canStart ? (
@@ -221,21 +224,45 @@ function WaveBadge() {
   )
 }
 
+/** Examen final: the time since the run started (the score), ticking */
+function ExamClock() {
+  const startedAt = useRun((s) => s.startedAt)
+  const [, tick] = useState(0)
+  useEffect(() => {
+    const id = setInterval(() => tick((n) => n + 1), 500)
+    return () => clearInterval(id)
+  }, [])
+  return <div className="wave-sub">⏱ {duration(performance.now() / 1000 - startedAt)}</div>
+}
+
 /** PvP: everyone's K.O.s, best first (top right, where the wave badge is in co-op) */
 function PvpScore() {
   const kills = usePvp((s) => s.kills)
   const deaths = usePvp((s) => s.deaths)
   const players = useNet((s) => s.players)
   const me = useNet((s) => s.id)
+  const { label, teams, scoreToWin } = useRules()
+  useNet((s) => s.teams) // re-draw when the teams change
   const ids = [...(me ? [me] : []), ...Object.keys(players)]
-  const rows = ids.map((id) => ({ id, k: kills[id] ?? 0, d: deaths[id] ?? 0 })).sort((a, b) => b.k - a.k || a.d - b.d)
+  const rows = ids.map((id) => ({ id, k: kills[id] ?? 0, d: deaths[id] ?? 0, team: teamOf(id) })).sort((a, b) => a.team - b.team || b.k - a.k || a.d - b.d)
   return (
     <div className="glass wave-badge pvp-score">
-      <div className="wave-title">PvP</div>
-      <div className="wave-sub">premier à {WIN_KILLS} K.O.</div>
+      <div className="wave-title">{label}</div>
+      <div className="wave-sub">{teams ? `première équipe à ${scoreToWin} K.O.` : `premier à ${scoreToWin} K.O.`}</div>
+      {teams > 0 && (
+        <div className="pvp-row">
+          {TEAMS.slice(0, teams).map((t, i) => (
+            <span key={i} style={{ color: t.color, fontWeight: 700 }}>
+              {t.name} {teamScore(kills, i)}
+            </span>
+          ))}
+        </div>
+      )}
       {rows.map((r) => (
         <div key={r.id} className={`pvp-row${r.id === me ? ' me' : ''}`}>
-          <span className="pvp-name">{nameOf(r.id)}</span>
+          <span className="pvp-name" style={r.team >= 0 ? { color: TEAMS[r.team].color } : undefined}>
+            {nameOf(r.id)}
+          </span>
           <span className="pvp-kd">
             {r.k} <span className="pvp-dim">/ {r.d}</span>
           </span>
