@@ -18,6 +18,8 @@ export const STATS_EVENTS = {
   /** cause: what knocked the student out (enemy kind, boss, 'pvp'), or 'quit' */
   run_end: { wave, kos: { n: [0, 9999] }, dh: { n: [0, 1e6] }, secs: { n: [0, 86400] }, team: { b: true }, cause: { id: 24 } },
   boss_beaten: { boss: { id: 24 }, wave },
+  /** a dodge roll; perfect: a hit came right as it started */
+  dodge: { perfect: { b: true } },
   buy: { item: { id: 40 }, shop: { id: 40 }, price: { n: [0, 1e6] } },
   perk: { picked: { id: 24 }, offered: { ids: 3 } },
   room_join_failed: { why: { id: 16 } },

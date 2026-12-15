@@ -743,6 +743,8 @@ function render(d) {
     h('div', { class: 'minis' },
       mini('Durée', runs ? dur(avgRun) : '–'),
       mini('Ennemis mis K.O.', perRun('run_kos') == null ? '–' : fmt1(perRun('run_kos'))),
+      mini('Roulades', perRun('dodge') == null ? '–' : fmt1(perRun('dodge'))),
+      mini('Esquives parfaites', perRun('perfect_dodge') == null ? '–' : fmt1(perRun('perfect_dodge'))),
       mini('DH gagnés', perRun('run_dh') == null ? '–' : fmt(perRun('run_dh'))),
       mini('DH dépensés', runs ? fmt((c.dh_spent || 0) / runs) : '–')),
     v2 < runs ? h('p', { class: 'help' }, 'K.O. et DH gagnés : comptés depuis le 15 décembre 2026 (' + fmt(v2) + ' parties).') : null)

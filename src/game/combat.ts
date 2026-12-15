@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { create } from 'zustand'
-import { popup, sfx, shake } from './fx'
+import { popup, sfx, shake, slowMo } from './fx'
+import { online } from './net'
 import { convertToDh, damageTakenFactor, dodgeChance, hasCheatDeath, hasStatus, pushFactor, type EnemyFx } from './effects'
 import { sheltered } from './pause'
 import { stat, STRESS_PER_HIT, usePlayer } from './stats'
@@ -35,6 +36,18 @@ export const useCombat = create<CombatState>((set, get) => ({
   hurt: (damage, from, opts) => {
     // Nobody hurts a student who is in a menu (except in PvP), or who is already down
     if (sheltered() || get().down) return
+    // Mid-roll: untouchable. Right as it started: a perfect dodge (see dodgeRoll)
+    const sinceRoll = performance.now() / 1000 - dodgeRoll.at
+    if (sinceRoll < ROLL.time) {
+      if (sinceRoll < ROLL.perfect && !dodgeRoll.perfect) {
+        dodgeRoll.perfect = true
+        dodgeRoll.finisherUntil = performance.now() / 1000 + ROLL.finisherFor
+        popup(playerHit.position, 'Esquive parfaite !', 'crit')
+        // Solo only: slowing one screen in a shared game would only desync it from the others
+        if (!online()) slowMo(0.4, 0.4)
+      } else popup(playerHit.position, 'Esquivé', 'hit')
+      return
+    }
     // Invulnerable (an item): nothing gets through
     if (hasStatus('invulnerable')) {
       popup(playerHit.position, 'Bloqué', 'hit')
@@ -71,6 +84,14 @@ export const useCombat = create<CombatState>((set, get) => ({
   },
   reset: () => set({ hp: get().maxHp, down: false }),
 }))
+
+/**
+ * The dodge roll (started by Player): ~4 m in `time` s, untouchable meanwhile, costs energy, then a
+ * cooldown. A blow that would have landed in its first `perfect` s is a perfect dodge: the next
+ * hit within `finisherFor` s is a free heavy finisher.
+ */
+export const ROLL = { distance: 4, time: 0.35, energy: 20, cooldown: 0.8, perfect: 0.15, finisherFor: 3 }
+export const dodgeRoll = { at: -Infinity, perfect: false, finisherUntil: -Infinity }
 
 /** cheat_death's one charge per wave (Waves gives it back when a new wave starts) */
 export const cheatDeath = { used: false }
@@ -153,4 +174,4 @@ export function nearestTarget(origin: THREE.Vector3, forward: THREE.Vector3, ran
   return best
 }
 
-if (import.meta.env.DEV) (window as unknown as { __combat: unknown }).__combat = { useCombat, targets, strike }
+if (import.meta.env.DEV) (window as unknown as { __combat: unknown }).__combat = { useCombat, targets, strike, dodgeRoll }

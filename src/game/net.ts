@@ -90,7 +90,7 @@ export function vec3(v: unknown, limit = 2000): [number, number, number] | null 
   const out = v.map((c) => num(c, -limit, limit))
   return out.every((c) => c !== null) ? (out as [number, number, number]) : null
 }
-const ACTION_LIST: CharacterAction[] = ['idle', 'walk', 'run', 'jump', 'windup', 'death', 'jab', 'punch', 'hook', 'swing', 'backswing', 'chop', 'slam', 'bigslam', 'thrust', 'lunge', 'whip', 'spin']
+const ACTION_LIST: CharacterAction[] = ['idle', 'walk', 'run', 'jump', 'windup', 'death', 'jab', 'punch', 'hook', 'swing', 'backswing', 'chop', 'slam', 'bigslam', 'thrust', 'lunge', 'whip', 'spin', 'roll']
 const ACTIONS = new Set<string>(ACTION_LIST)
 export const action = (v: unknown): CharacterAction => (typeof v === 'string' && ACTIONS.has(v) ? (v as CharacterAction) : 'idle')
 const MAPS = new Set<string>(['campus', 'library', 'buildings', 'amphi'] satisfies MapId[])

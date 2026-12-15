@@ -27,6 +27,7 @@ const MOVE_LABELS: Record<Control, [string, string]> = {
 export const CONTROLS_HELP: ControlHelp[] = [
   ...keyMap.map((k) => ({ label: MOVE_LABELS[k.name][0], keys: k.keys.map(keyName).filter(Boolean), touch: MOVE_LABELS[k.name][1] })),
   { label: 'Frapper', keys: ['Clic gauche'], touch: 'Bouton Frapper' },
+  { label: 'Roulade (esquive)', keys: ['C', 'Clic droit'], touch: 'Bouton Roulade' },
   { label: 'Regarder', keys: ['Souris'], touch: 'Glisser à droite de l’écran' },
   { label: 'Zoom', keys: ['Molette'] },
   { label: 'Interagir (portes, boutiques, relever)', keys: ['E'], touch: 'Bouton E' },
