@@ -21,6 +21,8 @@ export type ModeRules = {
   lives: number
   /** Who comes in the waves: the usual Graded crowd, or only the teachers (one per wave, a little stronger each time) */
   waveSet: 'normal' | 'bosses'
+  /** From wave 6, about 1 regular enemy in 10 is an elite (a modifier, a glow, more health and DH); never the teachers */
+  elites: boolean
   /** The run is won after this wave (0 = endless); the record is then the fastest time */
   lastWave: number
   /** 0: everyone for themselves; 2: two teams (picked in the waiting room, checked by the server) */
@@ -61,6 +63,7 @@ export const MODES = {
     shops: true,
     lives: 0,
     waveSet: 'normal',
+    elites: true,
     lastWave: 0,
     teams: 0,
     friendlyFire: false,
@@ -83,6 +86,7 @@ export const MODES = {
     shops: true,
     lives: 0,
     waveSet: 'bosses',
+    elites: false,
     lastWave: 6,
     teams: 0,
     friendlyFire: false,
@@ -105,6 +109,7 @@ export const MODES = {
     shops: false,
     lives: 1,
     waveSet: 'normal',
+    elites: true,
     lastWave: 0,
     teams: 0,
     friendlyFire: false,
@@ -127,6 +132,7 @@ export const MODES = {
     shops: true,
     lives: 0,
     waveSet: 'normal',
+    elites: false,
     lastWave: 0,
     teams: 0,
     friendlyFire: true,
@@ -149,6 +155,7 @@ export const MODES = {
     shops: true,
     lives: 0,
     waveSet: 'normal',
+    elites: false,
     lastWave: 0,
     teams: 2,
     friendlyFire: false,
@@ -171,6 +178,7 @@ export const MODES = {
     shops: false,
     lives: 0,
     waveSet: 'normal',
+    elites: false,
     lastWave: 0,
     teams: 0,
     friendlyFire: false,

@@ -5,7 +5,7 @@ import { create } from 'zustand'
 import { AMPHI_SPAWNS } from './amphiPlan'
 import { fToPx } from './buildingPlans'
 import { CURB_HEIGHT, mapPixelToWorld, SPAWN_POINTS } from './constants'
-import { BOSSES, Enemy, enemyScale, ENEMY_TYPES, waveBuff, type EnemyKind, type EnemyType } from './Enemy'
+import { BOSSES, Enemy, enemyScale, ELITE_CHANCE, ELITE_FROM_WAVE, ELITE_IDS, ELITES, ENEMY_TYPES, waveBuff, type EliteMod, type EnemyKind, type EnemyType } from './Enemy'
 import { sfx } from './fx'
 import { playerPosition } from './Player'
 import { announce, hostEnemies, waveSeen } from './coop'
@@ -68,6 +68,17 @@ export const examBuff = (n: number) => 1 + 0.2 * Math.max(0, n - 1)
 const devRoster = () => (import.meta.env.DEV ? (window as unknown as { __roster?: EnemyKind[] }).__roster : undefined)
 const rosterFor = (n: number) => devRoster()?.slice() ?? (rules().waveSet === 'bosses' ? [examBoss(n)] : waveRoster(n))
 const buffFor = (n: number) => (rules().waveSet === 'bosses' ? examBuff(n) : waveBuff(n))
+/** Dev only: window.__elite = 'explosif' (or 'any') makes every regular enemy an elite (test scripts) */
+const devElite = () => (import.meta.env.DEV ? (window as unknown as { __elite?: EliteMod | 'any' }).__elite : undefined)
+/** Elites: from wave 6, about 1 regular enemy in 10, one modifier each; never a teacher */
+function withElites(kinds: EnemyKind[], wave: number): Queued[] {
+  const forced = devElite()
+  return kinds.map((kind) => {
+    const may = !(ENEMY_TYPES[kind] as EnemyType).boss && rules().elites && (forced || (wave >= ELITE_FROM_WAVE && Math.random() < ELITE_CHANCE))
+    if (!may) return { kind }
+    return { kind, elite: forced && forced !== 'any' ? forced : ELITE_IDS[Math.floor(Math.random() * ELITE_IDS.length)] }
+  })
+}
 /** Whether the last run ended in a win (a mode with a last wave), carried to the others in the wave message */
 let lastRunWon = false
 
@@ -84,7 +95,8 @@ useWaves.subscribe((s, p) => {
   if (s.wave !== p.wave) cheatDeath.used = false
 })
 
-type Spawned = { key: number; kind: EnemyKind; spawn: [number, number, number] }
+type Queued = { kind: EnemyKind; elite?: EliteMod }
+type Spawned = Queued & { key: number; spawn: [number, number, number] }
 let spawnKey = 0
 
 /** Open floor where enemies can come in, on each map: x, floor height, z */
@@ -157,7 +169,7 @@ export function Waves() {
 
 function HostWaves() {
   const [alive, setAlive] = useState<Spawned[]>([])
-  const queue = useRef<EnemyKind[]>([])
+  const queue = useRef<Queued[]>([])
   const sentAt = useRef(0)
   /** When every student was first seen down (null: someone is standing) */
   const allDownAt = useRef<number | null>(null)
@@ -186,7 +198,7 @@ function HostWaves() {
     const w = atStart
     const takeover = w.online && (w.wave > 1 || w.phase === 'fighting')
     if (takeover && w.phase === 'fighting' && w.left > 0) {
-      queue.current = rosterFor(w.wave).slice(-w.left)
+      queue.current = withElites(rosterFor(w.wave).slice(-w.left), w.wave)
       useWaves.setState({ wave: w.wave, phase: 'fighting', nextAt: Infinity, left: queue.current.length })
       if (!tookOver.current) announce("L'hôte est parti", `Tu prends le relais · la vague ${w.wave} continue`, '🔁', 3)
       tookOver.current = true
@@ -236,10 +248,10 @@ function HostWaves() {
     if (lastMap.current === map) return
     lastMap.current = map
     let down = 0
-    const following: EnemyKind[] = []
+    const following: Queued[] = []
     for (const e of alive) {
       if ((hostEnemies.get(e.key)?.hp ?? 1) <= 0) down++
-      else following.push(e.kind)
+      else following.push({ kind: e.kind, elite: e.elite })
     }
     queue.current = [...following, ...queue.current]
     hostEnemies.clear()
@@ -269,7 +281,8 @@ function HostWaves() {
     }
     if (w.phase === 'waiting' && now >= w.nextAt) {
       const roster = rosterFor(w.wave)
-      queue.current = roster
+      queue.current = withElites(roster, w.wave)
+      const elites = queue.current.filter((q) => q.elite).length
       useWaves.setState({ phase: 'fighting', left: roster.length })
       const strongest = roster[roster.length - 1]
       const exam = rules().waveSet === 'bosses'
@@ -278,19 +291,23 @@ function HostWaves() {
       const tougher = buff > 1 ? ` · ennemis +${Math.round((buff - 1) * 100)}%` : ''
       if (exam) announce(`Épreuve ${w.wave} / ${rules().lastWave}`, `${ENEMY_TYPES[roster[0]].name} entre dans la salle${buff > 1 ? ` · +${Math.round((buff - 1) * 100)}%` : ''}`, '📝', 3.5)
       else if (teachers.length) announce(`Vague ${w.wave} · BOSS`, `${teachers.map((k) => ENEMY_TYPES[k].name).join(' et ')} arrive${teachers.length > 1 ? 'nt' : ''} !${tougher}`, '🎓', 3.5)
-      else announce(`Vague ${w.wave}`, `${roster.length} ennemis · jusqu'au niveau ${ENEMY_TYPES[strongest].level}${tougher}`, '⚔️', 2.5)
+      else announce(`Vague ${w.wave}`, `${roster.length} ennemis · jusqu'au niveau ${ENEMY_TYPES[strongest].level}${elites ? ` · ${elites} élite${elites > 1 ? 's' : ''}` : ''}${tougher}`, '⚔️', 2.5)
       sfx('windup')
     }
     // Bring enemies in while there is room on the field (not while the next map is loading)
     if (w.phase === 'fighting' && queue.current.length && alive.length < MAX_ALIVE && useTravel.getState().phase === 'idle') {
-      const kind = queue.current.shift()!
-      setAlive((list) => [...list, { key: ++spawnKey, kind, spawn: pickSpawn(kind) }])
+      const next = queue.current.shift()!
+      setAlive((list) => [...list, { ...next, key: ++spawnKey, spawn: pickSpawn(next.kind) }])
     }
     // Co-op: the enemies and the wave, for the others, 10 times a second
     if (online() && now - sentAt.current >= 0.1) {
       sentAt.current = now
       const r2 = (v: number) => Math.round(v * 100) / 100
-      const e = [...hostEnemies].map(([k, m]) => [k, m.kind, r2(m.x), r2(m.y), r2(m.z), r2(m.yaw), m.action, Math.round(m.hp), r2(m.flashAt), m.max])
+      // an elite's row carries two more: its modifier, and whether a Blindé's armour still holds (older games ignore them)
+      const e = [...hostEnemies].map(([k, m]) => {
+        const row = [k, m.kind, r2(m.x), r2(m.y), r2(m.z), r2(m.yaw), m.action, Math.round(m.hp), r2(m.flashAt), m.max]
+        return m.elite ? [...row, m.elite, m.armour ? 1 : 0] : row
+      })
       const fresh = useWaves.getState()
       send({ t: 'e', e, w: [fresh.wave, fresh.phase, lastRunWon ? 1 : 0, fresh.left, MAP_IDS.indexOf(useTravel.getState().map), useRun.getState().id] })
     }
@@ -301,7 +318,7 @@ function HostWaves() {
   return (
     <>
       {alive.map((e) => (
-        <Enemy key={e.key} netKey={e.key} type={e.kind} spawn={e.spawn} buff={buff} onGone={() => gone(e.key)} relocate={(at) => pickSpawn(e.kind, at)} />
+        <Enemy key={e.key} netKey={e.key} type={e.kind} elite={e.elite} spawn={e.spawn} buff={buff} onGone={() => gone(e.key)} relocate={(at) => pickSpawn(e.kind, at)} />
       ))}
       <Projectiles />
     </>
@@ -336,17 +353,18 @@ function ClientWaves() {
       let changed = false
       for (const row of rows) {
         if (!Array.isArray(row)) continue
-        const [k, kind, x, y, z, yaw, act, hp, flashAt, maxHp] = row as unknown[]
+        const [k, kind, x, y, z, yaw, act, hp, flashAt, maxHp, elite, armour] = row as unknown[]
         if (typeof kind !== 'string' || !Object.hasOwn(ENEMY_TYPES, kind)) continue
         const key = num(k, 0, 1e9)
         const px = num(x, -2000, 2000)
         const py = num(y, -2000, 2000)
         const pz = num(z, -2000, 2000)
         if (key === null || px === null || py === null || pz === null) continue
-        // full health: at least the base, at most 10 times it (the wave buff)
+        // full health: at least the base, at most 10 times it (the wave buff, x2.5 for an elite)
         const base = ENEMY_TYPES[kind as EnemyKind].hp
         const max = Math.round(num(maxHp, base, base * 10) ?? base)
-        const snap = { kind, x: px, y: py, z: pz, yaw: num(yaw, -10, 10) ?? 0, action: action(act), hp: num(hp, 0, max) ?? 0, flashAt: num(flashAt, -1e12, 1e12) ?? 0, max }
+        const mod = typeof elite === 'string' && Object.hasOwn(ELITES, elite) ? (elite as EliteMod) : undefined
+        const snap = { kind, x: px, y: py, z: pz, yaw: num(yaw, -10, 10) ?? 0, action: action(act), hp: num(hp, 0, max) ?? 0, flashAt: num(flashAt, -1e12, 1e12) ?? 0, max, elite: mod, armour: armour === 1 }
         seen.add(key)
         const g = ghosts.get(key)
         if (g) g.snap = snap

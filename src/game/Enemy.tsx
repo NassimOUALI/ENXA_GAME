@@ -1,13 +1,15 @@
+import { Html } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { CapsuleCollider, RigidBody, useRapier, type RapierRigidBody } from '@react-three/rapier'
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, type RefObject } from 'react'
 import * as THREE from 'three'
 import { Character } from './character/Character'
 import { CHARACTERS, type CharacterAction, type CharacterId } from './character/characters'
 import { targets, type Target } from './combat'
-import { enemyHitHandlers, hostEnemies, hurtPlayer, nearestFoe } from './coop'
+import { enemyHitHandlers, hostEnemies, hurtPlayer, hurtPlayersNear, nearestFoe } from './coop'
 import { online, send } from './net'
 import { hitStop, isFrozen, popup, sfx, shake, timeScale } from './fx'
+import { playerPosition } from './Player'
 import { worldPaused } from './pause'
 import { PLAYER } from './constants'
 import { usePlayer } from './stats'
@@ -151,6 +153,107 @@ export function RallyRing({ y, ring }: { y: number; ring?: React.Ref<THREE.Mesh>
     </mesh>
   )
 }
+
+// Elites (from wave 6, about 1 regular enemy in 10, never a teacher; Waves picks them): one
+// modifier each, shown by a glow in its colour and its name over its head. 2.5 times the health,
+// 3 times the DH.
+export const ELITES = {
+  rapide: { name: 'Rapide', color: '#64d2ff' }, // 40% faster
+  blinde: { name: 'Blindé', color: '#d8e2ec' }, // half damage until its armour breaks
+  explosif: { name: 'Explosif', color: '#ff7a1a' }, // blows up a moment after its K.O.
+  vampire: { name: 'Vampire', color: '#bf5af2' }, // heals when it hits
+  enrage: { name: 'Enragé', color: '#ff3b30' }, // hits faster when nearly down
+} as const
+export type EliteMod = keyof typeof ELITES
+export const ELITE_IDS = Object.keys(ELITES) as EliteMod[]
+export const ELITE_FROM_WAVE = 6
+export const ELITE_CHANCE = 0.1
+const ELITE_HP = 2.5
+const ELITE_DH = 3
+const RAPIDE_SPEED = 1.4
+// Blindé: takes this share of each blow, until armor_break (an item) or this many hits break the armour
+export const ARMOUR_TAKEN = 0.5
+const ARMOUR_HITS = 5
+// Explosif: goes off this long after its K.O., hurting every student this close (x its attack)
+export const BLAST_DELAY = 1.5
+const BLAST_RADIUS = 3
+const BLAST_DAMAGE = 1.5
+// Vampire: each blow that lands gives it back this share of its full health
+const VAMPIRE_HEAL = 0.1
+// Enragé: under this share of its health, its attacks come round this much sooner
+export const ENRAGED_AT = 0.3
+const ENRAGED_COOLDOWN = 0.4
+
+/** What the elite marks need each frame: when it went down (-Infinity: standing), and its state */
+export type EliteInfo = { diedAt: number; enraged: boolean; armour: boolean }
+
+/** An elite's glow, name and (Explosif) the red ring that grows until it goes off; also on the co-op copies */
+export function EliteMarks({ elite, centre, size, info }: { elite: EliteMod; centre: number; size: number; info: RefObject<EliteInfo> }) {
+  const { name, color } = ELITES[elite]
+  const aura = useRef<THREE.Mesh>(null)
+  const floor = useRef<THREE.Mesh>(null)
+  const blast = useRef<THREE.Group>(null)
+  const tag = useRef<HTMLDivElement>(null)
+  const boomed = useRef(false)
+  useFrame(() => {
+    const i = info.current
+    const now = performance.now() / 1000
+    const down = i.diedAt > -Infinity
+    if (aura.current && floor.current) {
+      aura.current.visible = floor.current.visible = !down
+      // a slow pulse, a fast one when enraged
+      ;(aura.current.material as THREE.MeshBasicMaterial).opacity = 0.28 + 0.12 * Math.sin(now * (i.enraged ? 14 : 4))
+    }
+    if (tag.current) {
+      tag.current.style.display = down ? 'none' : ''
+      tag.current.textContent = elite === 'blinde' && !i.armour ? 'Blindé · brisé' : i.enraged ? 'Enragé !' : name
+    }
+    // The blast's telegraph: a red ring growing to its full reach, then the bang
+    if (blast.current) {
+      const k = down ? (now - i.diedAt) / BLAST_DELAY : 0
+      blast.current.visible = down && k < 1
+      blast.current.scale.setScalar(Math.max(0.01, k) * BLAST_RADIUS)
+      if (!down) boomed.current = false
+      else if (k >= 1 && !boomed.current) {
+        boomed.current = true
+        const at = blast.current.getWorldPosition(new THREE.Vector3())
+        popup(at.clone().setY(at.y + 1), 'BOUM', 'ko')
+        sfx('ko')
+        if (at.distanceTo(playerPosition) < BLAST_RADIUS * 3) shake(0.5)
+      }
+    }
+  })
+  return (
+    <>
+      <mesh ref={aura} position-y={0.05 * size} scale={size}>
+        <capsuleGeometry args={[PLAYER.radius * 1.5, PLAYER.halfHeight * 2 + 0.1, 4, 14]} />
+        <meshBasicMaterial color={color} transparent opacity={0.3} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.BackSide} />
+      </mesh>
+      <mesh ref={floor} rotation-x={-Math.PI / 2} position-y={-centre + 0.05}>
+        <circleGeometry args={[0.75 * size, 32]} />
+        <meshBasicMaterial color={color} transparent opacity={0.35} depthWrite={false} />
+      </mesh>
+      {elite === 'explosif' && (
+        <group ref={blast} position-y={-centre + 0.07} visible={false}>
+          <mesh rotation-x={-Math.PI / 2} renderOrder={1}>
+            <ringGeometry args={[0.9, 1, 64]} />
+            <meshBasicMaterial color="#ff3b30" transparent opacity={0.85} depthWrite={false} side={THREE.DoubleSide} />
+          </mesh>
+          <mesh rotation-x={-Math.PI / 2} renderOrder={1}>
+            <circleGeometry args={[0.9, 64]} />
+            <meshBasicMaterial color="#ff3b30" transparent opacity={0.22} depthWrite={false} side={THREE.DoubleSide} />
+          </mesh>
+        </group>
+      )}
+      <Html position={[0, centre + 0.45, 0]} center zIndexRange={[4, 0]}>
+        <div ref={tag} className="name-tag" style={{ color, borderColor: color, border: `1px solid ${color}` }}>
+          {name}
+        </div>
+      </Html>
+    </>
+  )
+}
+
 let enemyIds = 0
 const devEnemies = new Map<number, React.RefObject<RapierRigidBody | null>>()
 if (import.meta.env.DEV) (window as unknown as { __enemies: unknown }).__enemies = devEnemies
@@ -170,18 +273,20 @@ type EnemyProps = {
   buff?: number
   /** Wave enemies: a new place to come in from, when this one is stuck or fell under the map */
   relocate?: (stuckAt: { x: number; z: number }) => [number, number, number]
+  /** An elite's modifier (Waves picks them) */
+  elite?: EliteMod
 }
 
-export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: EnemyProps) {
+export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate, elite }: EnemyProps) {
   const sight = onGone ? 400 : ENEMY_TYPES[type].sight
   const goneRef = useRef(onGone)
   goneRef.current = onGone
   const def: EnemyType = ENEMY_TYPES[type]
   // What it throws: a boss's own throw, or an Assistant's flasks
   const thrower = def.boss ?? (def.trait === 'ranged' ? FLASK : undefined)
-  const maxHp = Math.round(def.hp * buff)
+  const maxHp = Math.round(def.hp * buff * (elite ? ELITE_HP : 1))
   const attack = Math.round(def.attack * buff)
-  const baseSpeed = def.speed * Math.min(1.25, 1 + (buff - 1) / 8)
+  const baseSpeed = def.speed * Math.min(1.25, 1 + (buff - 1) / 8) * (elite === 'rapide' ? RAPIDE_SPEED : 1)
   const size = enemyScale(type)
   const centre = CENTRE * size
   const reach = REACH * size
@@ -193,6 +298,7 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: Enemy
   const action = useRef<CharacterAction>('idle')
   const flashAt = useRef(-Infinity)
   const id = useMemo(() => ++enemyIds, [])
+  const eliteInfo = useRef<EliteInfo>({ diedAt: -Infinity, enraged: false, armour: elite === 'blinde' })
   const { world, rapier } = useRapier()
   // The angle to turn from (dx, dz) so the next `look` metres are clear, 0 when the way is open.
   // Two rays, one at each shoulder, so it doesn't clip a corner; enemies and students don't count.
@@ -219,7 +325,7 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: Enemy
   // way it goes round the student while waiting for its turn
   // fx: statuses on it (until when, strength); dotBy: who infected it (the K.O. reward)
   const fx = useRef(new Map<EnemyStatus, { until: number; v: number }>())
-  const s = useRef({ dotAt: 0, dotBy: undefined as string | undefined, wander: new THREE.Vector3(), wanderAt: 0, best: Infinity, progressAt: performance.now() / 1000, circleDir: Math.random() < 0.5 ? -1 : 1, hp: maxHp, throwAt: -Infinity, thrown: true, nextThrow: performance.now() / 1000 + 2.5, punchAt: -Infinity, landed: true, nextPunch: 0, staggerUntil: 0, knock: new THREE.Vector3(), diedAt: -Infinity, gone: false, chargeAt: -Infinity, nextCharge: performance.now() / 1000 + 3 + Math.random() * 3, chargeHit: false, chargeDir: new THREE.Vector3(), rallied: false, steerAt: Math.random() * STEER_EVERY, steer: 0, steerSide: Math.random() < 0.5 ? -1 : 1 })
+  const s = useRef({ dotAt: 0, dotBy: undefined as string | undefined, wander: new THREE.Vector3(), wanderAt: 0, best: Infinity, progressAt: performance.now() / 1000, circleDir: Math.random() < 0.5 ? -1 : 1, hp: maxHp, throwAt: -Infinity, thrown: true, nextThrow: performance.now() / 1000 + 2.5, punchAt: -Infinity, landed: true, nextPunch: 0, staggerUntil: 0, knock: new THREE.Vector3(), diedAt: -Infinity, gone: false, chargeAt: -Infinity, nextCharge: performance.now() / 1000 + 3 + Math.random() * 3, chargeHit: false, chargeDir: new THREE.Vector3(), rallied: false, armourHits: 0, blasted: false, steerAt: Math.random() * STEER_EVERY, steer: 0, steerSide: Math.random() < 0.5 ? -1 : 1 })
 
   // Hittable by the student while alive
   const target = useMemo<Target>(
@@ -253,6 +359,19 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: Enemy
           const f = fx.current.get(k)
           if (f && f.until > now) damage = Math.round(damage * (1 + f.v / 100))
         }
+        // A Blindé elite takes half of it, until armor_break or a few hits break its armour
+        const ei = eliteInfo.current
+        if (ei.armour) {
+          if ((fx.current.get('armor_break')?.until ?? 0) > now) ei.armour = false
+          else {
+            damage = Math.max(1, Math.round(damage * ARMOUR_TAKEN))
+            if (++st.armourHits >= ARMOUR_HITS) ei.armour = false
+          }
+          if (!ei.armour) {
+            popup(target.position.clone().setY(target.position.y + 0.9), 'Armure brisée', 'status')
+            sfx('heavy')
+          }
+        }
         st.hp = Math.max(0, st.hp - damage)
         // A tick of damage over time (knock 0) doesn't stop it in its tracks
         if (knock > 0) {
@@ -272,6 +391,7 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: Enemy
         }
         if (ko) {
           st.diedAt = now
+          eliteInfo.current.diedAt = now
           st.knock.multiplyScalar(1.6)
           targets.delete(target)
           leaveAttack(id)
@@ -280,7 +400,7 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: Enemy
           // A teacher beaten: their filière opens (shop and Imprimerie weapons)
           if (def.boss) bossBeaten(type)
           // The K.O. reward goes to whoever landed it
-          const dh = Math.min(1500, Math.round((def.dropDH[0] + Math.random() * (def.dropDH[1] - def.dropDH[0])) * buff))
+          const dh = Math.min(1500, Math.round((def.dropDH[0] + Math.random() * (def.dropDH[1] - def.dropDH[0])) * buff * (elite ? ELITE_DH : 1)))
           if (by) send({ t: 'ko', to: by, dh, name: def.name })
           else {
             usePlayer.getState().earnDH(dh, def.name)
@@ -317,7 +437,7 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: Enemy
     if (netKey === undefined || !online()) return
     const t = target.position
     const q = visual.current?.quaternion
-    hostEnemies.set(netKey, { kind: type, x: t.x, y: t.y, z: t.z, yaw: q ? yawOf(q) : 0, action: action.current, hp: s.current.hp, max: maxHp, flashAt: flashAt.current })
+    hostEnemies.set(netKey, { kind: type, x: t.x, y: t.y, z: t.z, yaw: q ? yawOf(q) : 0, action: action.current, hp: s.current.hp, max: maxHp, flashAt: flashAt.current, elite, armour: eliteInfo.current.armour })
   }
 
   useFrame(({ camera }, dt) => {
@@ -343,6 +463,11 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: Enemy
       st.knock.multiplyScalar(Math.exp(-6 * dt))
       rb.setLinvel({ x: st.knock.x, y: v.y, z: st.knock.z }, true)
       if (bar.current) bar.current.visible = false
+      // An Explosif elite goes off a moment after its K.O. (EliteMarks shows the ring growing)
+      if (elite === 'explosif' && !st.blasted && now - st.diedAt >= BLAST_DELAY) {
+        st.blasted = true
+        hurtPlayersNear(target.position, BLAST_RADIUS, Math.round(attack * BLAST_DAMAGE), type)
+      }
       if (goneRef.current) {
         if (now - st.diedAt > 3.5 && !st.gone) {
           st.gone = true
@@ -353,6 +478,7 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: Enemy
       if (now - st.diedAt > RESPAWN) {
         st.hp = maxHp
         st.diedAt = -Infinity
+        eliteInfo.current.diedAt = -Infinity
         rb.setTranslation({ x: spawn[0], y: spawn[1], z: spawn[2] }, true)
         targets.add(target)
       }
@@ -388,6 +514,18 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: Enemy
     if (rallied && !st.rallied) popup(target.position.clone().setY(target.position.y + 0.8), 'Motivé', 'status')
     st.rallied = rallied
     const boost = rallied ? RALLY_BOOST : 1
+    // An Enragé elite nearly down: its attacks come round much sooner
+    const enraged = elite === 'enrage' && st.hp < maxHp * ENRAGED_AT
+    if (enraged && !eliteInfo.current.enraged) popup(target.position.clone().setY(target.position.y + 0.9), 'Enragé !', 'status')
+    eliteInfo.current.enraged = enraged
+    const rest = enraged ? ENRAGED_COOLDOWN : 1
+    // A Vampire elite: a blow that lands gives it some health back
+    const drink = () => {
+      if (elite !== 'vampire' || st.hp >= maxHp) return
+      const heal = Math.min(maxHp - st.hp, Math.round(maxHp * VAMPIRE_HEAL))
+      st.hp += heal
+      popup(target.position.clone().setY(target.position.y + 0.9), `+${heal}`, 'status')
+    }
     const hitFor = Math.round(attack * boost)
     const speed = baseSpeed * boost * (slow ? Math.max(0.2, 1 - slow.v / 100) : 1)
     const punching = !held && now - st.punchAt < PUNCH_TIME
@@ -428,6 +566,7 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: Enemy
         if (!st.chargeHit && dist < reach + 0.4 && sameLevel) {
           st.chargeHit = true
           hurtPlayer(foe.id, Math.round(hitFor * CHARGE_DAMAGE), target.position, type, CHARGE_KNOCK)
+          drink()
           if (foe.id === null) {
             hitStop(0.1)
             shake(0.5)
@@ -456,6 +595,7 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: Enemy
         st.landed = true
         if (dist < reach + 0.35 && sameLevel) {
           hurtPlayer(foe.id, hitFor, target.position, type)
+          drink()
           if (foe.id === null) hitStop(0.07)
         } else sfx('swing')
       }
@@ -470,12 +610,12 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: Enemy
     } else if (thrower && now >= st.nextThrow && dist > thrower.min && dist < thrower.max && Math.abs(foePos.y - t.y) < 3) {
       st.throwAt = now
       st.thrown = false
-      st.nextThrow = now + thrower.every * (0.8 + Math.random() * 0.4)
+      st.nextThrow = now + thrower.every * (0.8 + Math.random() * 0.4) * rest
       sfx('windup')
     } else if (def.trait === 'charge' && now >= st.nextCharge && dist > CHARGE_MIN && dist < CHARGE_MAX && sameLevel) {
       st.chargeAt = now
       st.chargeHit = false
-      st.nextCharge = now + CHARGE_EVERY * (0.8 + Math.random() * 0.4)
+      st.nextCharge = now + CHARGE_EVERY * (0.8 + Math.random() * 0.4) * rest
       popup(target.position.clone().setY(target.position.y + 1.1 * size), '!', 'status')
       sfx('windup')
     } else if (def.trait === 'ranged' && dist > RANGED_CLOSE && dist < thrower!.max + 4 && sameLevel) {
@@ -494,7 +634,7 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: Enemy
       if (now >= st.nextPunch) {
         st.punchAt = now
         st.landed = false
-        st.nextPunch = now + (COOLDOWN + Math.random() * 0.6) * (aggro ? 0.6 : 1)
+        st.nextPunch = now + (COOLDOWN + Math.random() * 0.6) * (aggro ? 0.6 : 1) * rest
         sfx('windup')
       }
     } else if (dist < sight && sameLevel) {
@@ -570,6 +710,7 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: Enemy
         <Character id={def.model} action={action} materials={def.materials} flashAt={flashAt} />
       </group>
       {def.trait === 'rally' && <RallyRing y={-centre} ring={ring} />}
+      {elite && <EliteMarks elite={elite} centre={centre} size={size} info={eliteInfo} />}
       <group ref={bar} position-y={centre + 0.12} visible={false}>
         <mesh>
           <planeGeometry args={[0.84, 0.1]} />
