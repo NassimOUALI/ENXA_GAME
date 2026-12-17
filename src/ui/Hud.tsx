@@ -102,7 +102,7 @@ export function Hud() {
           className="glass"
           style={{ position: 'fixed', left: 16, bottom: 16, padding: '10px 14px', borderRadius: 16, fontSize: 12, lineHeight: 1.7, color: 'var(--label-2)', pointerEvents: 'none' }}
         >
-          <Keys k="Clic" t="caméra" /> <Keys k="P" t="pause" />
+          <Keys k="Clic" t="caméra" /> <Keys k="P" t="pause" /> <Keys k="C" t="roulade" />
           <br />
           <Keys k="ZQSD / WASD" t="marcher" /> <Keys k="Maj" t="courir" /> <Keys k="Espace" t="sauter" /> <Keys k="Clic gauche" t="frapper" />
           <br />
