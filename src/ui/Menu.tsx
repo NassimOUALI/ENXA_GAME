@@ -5,6 +5,7 @@ import { CONTROLS_HELP } from '../game/controls'
 import { bestTime, bestWave, cleanName, LINK_ROOM, NAME_MAX, saveName, savedName, useMenu } from '../game/menu'
 import { createRoom, disconnect, joinRoom, checkRoom, seatIn, setVisibility, useNet, type CreateOptions } from '../game/net'
 import { levelOf, setLook, useProfile } from '../game/profile'
+import { ACHIEVEMENTS, useAchievements } from '../game/achievements'
 import { dismissIosTip, installed, inviteToRoom, qrCode, roomLink, showIosTip } from '../game/share'
 import { lookColour, PLAYER_LOOKS } from '../game/character/characters'
 import { Icon, Portrait, type IconName } from './menu/icons'
@@ -18,7 +19,7 @@ import './menu/startMenu.css'
 // a column of buttons on the left, the profile card top right, a footer. Arrows and Enter move
 // through the buttons. Multiplayer: the open rooms, create, join by code, the waiting room.
 
-type Screen = 'home' | 'name' | 'multi' | 'create' | 'code' | 'options' | 'controls' | 'customize'
+type Screen = 'home' | 'name' | 'multi' | 'create' | 'code' | 'options' | 'controls' | 'customize' | 'achievements'
 const BASE = import.meta.env.BASE_URL
 /** QUITTER only makes sense where the page can close itself (an installed app) */
 const CAN_QUIT = installed()
@@ -213,6 +214,12 @@ export function Menu() {
         </div>
       </Sub>
     )
+  else if (screen === 'achievements')
+    content = (
+      <Sub title="Succès" onBack={() => back()}>
+        <Achievements />
+      </Sub>
+    )
   else if (screen === 'customize')
     content = (
       <Sub title="Personnaliser" onBack={() => back()}>
@@ -249,6 +256,7 @@ function Home({ onPlay, onMulti, go }: { onPlay: () => void; onMulti: () => void
     { id: 'play', icon: 'play', label: 'JOUER / PLAY', action: onPlay, gold: true },
     { id: 'multi', icon: 'users', label: 'MULTIJOUEUR / MULTIPLAYER', action: onMulti },
     { id: 'roster', icon: 'roster', label: 'ROSTER / PERSONNAGES', action: () => {}, tag: 'BIENTÔT', disabled: true },
+    { id: 'achievements', icon: 'trophy', label: 'SUCCÈS / ACHIEVEMENTS', action: () => go('achievements') },
     { id: 'custom', icon: 'brush', label: 'PERSONNALISER / CUSTOMIZE', action: () => go('customize') },
     { id: 'controls', icon: 'pad', label: 'CONTROLES / CONTROLS', action: () => go('controls') },
     { id: 'options', icon: 'gear', label: 'OPTIONS', action: () => go('options') },
@@ -355,6 +363,41 @@ function Customize({ name, setName }: { name: string; setName: (n: string) => vo
             <span style={{ background: lookColour(i) }} />
           </button>
         ))}
+      </div>
+    </div>
+  )
+}
+
+/** The Succès: unlocked ones with their date, locked ones greyed out with how to get them (secret ones: ???) */
+function Achievements() {
+  const got = useAchievements((s) => s.got)
+  const n = ACHIEVEMENTS.filter((a) => got[a.id]).length
+  return (
+    <div className="sm-panel">
+      <div className="sm-panel-head">
+        <h2>
+          {n} / {ACHIEVEMENTS.length}
+        </h2>
+        <span className="sm-hint">Chaque succès donne de l’XP.</span>
+      </div>
+      <div className="sm-achs">
+        {ACHIEVEMENTS.map((a) => {
+          const at = got[a.id]
+          const hidden = a.secret && !at
+          return (
+            <div key={a.id} className={`sm-ach${at ? ' on' : ''}`}>
+              <span className="sm-ach-icon">{hidden ? '❔' : a.icon}</span>
+              <div className="sm-ach-body">
+                <div className="sm-ach-name">{hidden ? '???' : a.name}</div>
+                <div className="sm-ach-text">{hidden ? 'Succès secret' : a.text}</div>
+              </div>
+              <div className="sm-ach-side">
+                <span>+{a.xp} XP</span>
+                {at ? <small>{new Date(at).toLocaleDateString('fr-FR')}</small> : <Icon name="lock" size={14} />}
+              </div>
+            </div>
+          )
+        })}
       </div>
     </div>
   )

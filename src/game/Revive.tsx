@@ -1,6 +1,7 @@
 import { Html } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useRef, useState } from 'react'
+import { revived } from './achievements'
 import { useCombat } from './combat'
 import { PromptBubble } from './Interact'
 import { online, remotes, rules, useNet } from './net'
@@ -93,7 +94,10 @@ export function Revive() {
     }
     const active = !!target && held.current && !inMenu()
     reviving.target = active ? target : null
+    const before = progress.current
     progress.current = active ? Math.min(1, progress.current + dt / REVIVE_TIME) : 0
+    // full: their game gets them up at the same moment (counted for the Succès)
+    if (progress.current >= 1 && before < 1) revived()
     if (bar.current) bar.current.style.width = `${progress.current * 100}%`
 
     // ---- Being revived: a teammate next to us says they're on it ----

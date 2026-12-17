@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { create } from 'zustand'
+import { unlock } from './achievements'
 import { playerHit, useCombat } from './combat'
 import { CURB_HEIGHT, mapPixelToWorld, SPAWN_POINTS } from './constants'
 import { sfx } from './fx'
@@ -78,6 +79,7 @@ function record(killer: string | null, victim: string) {
   const team = teamOf(killer)
   const score = team >= 0 ? teamScore(kills, team) : kills[killer]
   if (score >= win) {
+    if (team >= 0 && teamOf(useNet.getState().id) === team) unlock('team_win')
     useUi.getState().showAlert(team >= 0 ? `Les ${TEAMS[team].name} gagnent la manche` : `${nameOf(killer)} gagne la manche`, `${win} K.O. · nouvelle manche`, '🏆', 4)
     usePvp.setState({ kills: {}, deaths: {} })
   }

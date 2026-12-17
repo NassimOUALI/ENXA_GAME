@@ -14,6 +14,8 @@ import { Tips } from './Tips'
 import { QuickSlots } from './QuickSlots'
 import { DownBanner, duration } from './RunMenus'
 import { useRun } from '../game/run'
+import { achievementOf, useAchievements } from '../game/achievements'
+import { useMenu } from '../game/menu'
 import './panels.css'
 
 export function Hud() {
@@ -66,6 +68,7 @@ export function Hud() {
       <Toasts />
       {/* not over the perk choice (which says the wave is over itself) */}
       {panel?.kind !== 'perks' && <BigAlert />}
+      <AchievementBanner />
       {!panel && <DownBanner />}
       {!panel && !atComputer && <QuickSlots />}
       {!panel && !atComputer && <Tips />}
@@ -310,6 +313,33 @@ function BigAlert() {
       {alert.icon && <div className="big-alert-icon">{alert.icon}</div>}
       <div className="big-alert-title">{alert.title}</div>
       {alert.text && <div className="big-alert-text">{alert.text}</div>}
+    </div>
+  )
+}
+
+/** s a Succès banner stays */
+const ACH_BANNER_S = 4
+
+/** A Succès just unlocked: one at a time, held back during the perk choice, the results and the start menu */
+function AchievementBanner() {
+  const id = useAchievements((s) => s.queue[0])
+  const busy = useUi((s) => s.panel?.kind === 'perks' || s.panel?.kind === 'results')
+  const inMenu = useMenu((s) => s.open)
+  const held = busy || inMenu
+  useEffect(() => {
+    if (!id || held) return
+    const t = setTimeout(() => useAchievements.setState((s) => ({ queue: s.queue.slice(1) })), ACH_BANNER_S * 1000)
+    return () => clearTimeout(t)
+  }, [id, held])
+  const a = id ? achievementOf(id) : undefined
+  if (!a || held) return null
+  return (
+    <div className="ach-banner glass" key={id} role="status">
+      <span className="ach-banner-icon">{a.icon}</span>
+      <div>
+        <div className="ach-banner-head">Succès débloqué · +{a.xp} XP</div>
+        <div className="ach-banner-name">{a.name}</div>
+      </div>
     </div>
   )
 }

@@ -172,6 +172,9 @@ export class Stats extends DurableObject<object> {
         if (typeof f.msg !== 'string') break
         this.sql.exec('INSERT INTO errors (day, msg, n, last) VALUES (?, ?, 1, ?) ON CONFLICT (day, msg) DO UPDATE SET n = n + 1, last = excluded.last', day, f.msg, now)
         break
+      case 'achievement':
+        if (typeof f.id === 'string') this.add(day, `ach:${f.id}`)
+        break
       case 'perf':
         if (typeof f.fps === 'string') this.add(day, `fps:${f.fps}`)
         break
