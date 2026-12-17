@@ -10,13 +10,15 @@ import { hasStatus } from './effects'
 import { usePlayer } from './stats'
 import { useTravel } from './travel'
 import { useUi } from './ui'
+import type { EliteMod } from './Enemy'
 
 // Co-op glue for the fights. The host's enemies are the real ones: they chase the nearest
 // player and send blows to whoever they hit. The others see copies (GhostEnemy) and send their
 // hits to the host. Rewards for a K.O. go to whoever landed it.
 
 /** What the host's enemies look like right now, sent to the others ~10 times a second */
-export type EnemySnapshot = { kind: string; x: number; y: number; z: number; yaw: number; action: CharacterAction; hp: number; max: number; flashAt: number }
+/** elite: its modifier (an elite enemy), armour: a Blindé's armour still holds */
+export type EnemySnapshot = { kind: string; x: number; y: number; z: number; yaw: number; action: CharacterAction; hp: number; max: number; flashAt: number; elite?: EliteMod; armour?: boolean }
 export const hostEnemies = new Map<number, EnemySnapshot>()
 
 /** Host side: a client's hit on one of our enemies, handled by that enemy (registered by key) */
@@ -50,6 +52,16 @@ export function nearestFoe(pos: THREE.Vector3): { id: string | null; position: T
 export function hurtPlayer(id: string | null, damage: number, from: THREE.Vector3, by: string, knock?: number) {
   if (id === null) useCombat.getState().hurt(damage, from, { by, knock })
   else send({ t: 'hurt', to: id, d: damage, f: [from.x, from.y, from.z], k: by, ...(knock ? { kn: knock } : {}) })
+}
+
+/** A blast (an Explosif elite): every standing student on this map within `radius` of `pos` is hurt */
+export function hurtPlayersNear(pos: THREE.Vector3, radius: number, damage: number, by: string) {
+  if (!useCombat.getState().down && playerPosition.distanceTo(pos) < radius) useCombat.getState().hurt(damage, pos, { by, knock: 9 })
+  const map = useTravel.getState().map
+  for (const [id, r] of remotes) {
+    if (r.map !== map || r.hp <= 0) continue
+    if (_r.set(r.target.x, r.target.y, r.target.z).distanceTo(pos) < radius) hurtPlayer(id, damage, pos, by, 9)
+  }
 }
 
 /** A big alert for everyone in the room (wave start and end), with an optional DH bonus each */

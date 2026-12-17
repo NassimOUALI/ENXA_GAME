@@ -2,7 +2,7 @@ import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, type RefObject } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { isFrozen } from '../fx'
+import { isFrozen, timeScale } from '../fx'
 import { CHARACTERS, ONE_SHOT, type CharacterAction, type CharacterDef, type CharacterId } from './characters'
 
 type Props = {
@@ -329,6 +329,10 @@ function targetPose(a: CharacterAction, t: number, p: number, o: Pose) {
       o.spineX = 0.12
       o.headX = 0.1
       break
+    case 'roll':
+      // dodge roll: tucked low, leaning into it, arms in (the body slides along the ground)
+      Object.assign(o, { hipsY: -0.42, spineX: -0.75, headX: -0.3, legL: -1.5, legR: -0.6, kneeL: 1.9, kneeR: 1.5, armL: -0.9, armR: -0.9, elbowL: -1.9, elbowR: -1.9 })
+      break
     case 'death':
       o.fall = THREE.MathUtils.smoothstep(t, 0.05, 0.75)
       o.armZ = 1.2
@@ -369,7 +373,7 @@ export function Character({ id, action, onFrame, materials, flashAt, held, actio
 
   useFrame((_, delta) => {
     // Hit-stop: everyone holds their pose for a moment on a hit
-    const dt = isFrozen() ? 0 : Math.min(delta, 0.1)
+    const dt = isFrozen() ? 0 : Math.min(delta, 0.1) * timeScale()
     const s = st.current
     if (flashAt) {
       const k = Math.max(0, 1 - (performance.now() / 1000 - (flashAt.current ?? -Infinity)) / 0.14)

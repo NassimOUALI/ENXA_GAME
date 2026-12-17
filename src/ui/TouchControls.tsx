@@ -7,7 +7,7 @@ const STICK = 60 // px, joystick radius
 
 /**
  * Phone controls. Left half of the screen: a joystick appears where the thumb lands (push it all
- * the way to run). Right half: drag to turn the camera. Buttons bottom right: jump, punch, and E
+ * the way to run). Right half: drag to turn the camera. Buttons bottom right: jump, punch, roll and E
  * (open doors, use the computer).
  */
 export function TouchControls() {
@@ -123,6 +123,7 @@ export function TouchControls() {
       )}
       {button('Saut', 78, 24, 34, () => (touchInput.jump = true), () => (touchInput.jump = false))}
       {button('Frapper', 64, 116, 24, () => (touchInput.punch = true))}
+      {button('Roulade', 56, 120, 104, () => (touchInput.roll = true))}
       {/* held down like the key: a tap uses things, holding it revives a teammate */}
       {button(
         'E',

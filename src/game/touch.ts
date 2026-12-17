@@ -14,6 +14,8 @@ export const touchInput = {
   jump: false,
   /** Set by the punch button, cleared by the player once it starts the punch */
   punch: false,
+  /** Set by the roll button, cleared by the player */
+  roll: false,
 }
 
 /** Pushing the joystick past this (0..1) runs instead of walking */

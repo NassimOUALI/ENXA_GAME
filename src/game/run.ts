@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { unlock } from './achievements'
 import { lastBlow, useCombat } from './combat'
 import { bestTime, saveBestTime, saveBestWave, bestWave, useMenu } from './menu'
 import { rules, useNet } from './net'
@@ -85,6 +86,11 @@ export function endRun(id: number, wave: number, { show = true, team = false, wo
   const record = saveBestWave(wave, mode)
   const of = rules().lastWave
   const timeRecord = won && saveBestTime(seconds, mode)
+  // Succès: the banner waits for the results to close
+  if (won && mode === 'examen') {
+    unlock('examen')
+    if (seconds < 300) unlock('examen_5min')
+  }
   const results: Results | null = show ? { wave, kos: r.kos, dh: r.dh, seconds, best: Math.max(before, wave), record, team, won, of, bestTime: bestTime(mode), timeRecord } : null
   useRun.setState({ id, kos: 0, dh: 0, startedAt: now(), results, respawn: r.respawn + 1, revive: { progress: 0, by: null } })
   // this run's perks go: back to the health and energy the gear gives

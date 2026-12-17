@@ -7,7 +7,7 @@ import { targets, type Target } from './combat'
 import { hitContext } from './effects'
 import { sendHit, type EnemySnapshot } from './coop'
 import { PLAYER } from './constants'
-import { enemyScale, ENEMY_TYPES, guardBlocks, RallyRing, type EnemyKind, type EnemyType } from './Enemy'
+import { ARMOUR_TAKEN, EliteMarks, ENRAGED_AT, enemyScale, ENEMY_TYPES, guardBlocks, RallyRing, type EliteInfo, type EnemyKind, type EnemyType } from './Enemy'
 import { hitStop, popup, sfx, shake } from './fx'
 import { reportBoss } from './projectiles'
 
@@ -23,7 +23,11 @@ const CENTRE = PLAYER.halfHeight + PLAYER.radius
 export function GhostEnemy({ netKey }: { netKey: number }) {
   const kind = ghosts.get(netKey)!.snap.kind as EnemyKind
   const def: EnemyType = ENEMY_TYPES[kind]
-  const centre = CENTRE * enemyScale(kind)
+  const size = enemyScale(kind)
+  const centre = CENTRE * size
+  // An elite's modifier comes with the enemy from the host (fixed for its life)
+  const elite = ghosts.get(netKey)!.snap.elite
+  const eliteInfo = useRef<EliteInfo>({ diedAt: -Infinity, enraged: false, armour: elite === 'blinde' })
   const group = useRef<THREE.Group>(null)
   const visual = useRef<THREE.Group>(null)
   const bar = useRef<THREE.Group>(null)
@@ -50,6 +54,8 @@ export function GhostEnemy({ netKey }: { netKey: number }) {
           damage = Math.max(1, Math.round(damage * 0.25))
           popup(target.position.clone().setY(target.position.y + 0.6), 'Bloqué', 'status')
         }
+        // A Blindé whose armour holds takes half (the host counts the hits that break it)
+        if (g?.snap.armour) damage = Math.max(1, Math.round(damage * ARMOUR_TAKEN))
         s.predictedHp = Math.max(0, s.predictedHp - damage)
         const ko = s.predictedHp === 0
         flashAt.current = performance.now() / 1000
@@ -96,6 +102,12 @@ export function GhostEnemy({ netKey }: { netKey: number }) {
     if (snap.hp > 0 || s.predictedHp > 0) s.predictedHp = Math.min(s.predictedHp, snap.hp)
     if (snap.hp > s.predictedHp && performance.now() / 1000 - flashAt.current > 0.6) s.predictedHp = snap.hp
     if (snap.hp <= 0) targets.delete(target)
+    // The elite marks: when it went down (Explosif's ring), enraged under 30%, a Blindé's armour
+    const ei = eliteInfo.current
+    if (snap.hp <= 0 && ei.diedAt === -Infinity) ei.diedAt = performance.now() / 1000
+    ei.enraged = elite === 'enrage' && snap.hp > 0 && snap.hp < snap.max * ENRAGED_AT
+    if (ei.armour && !snap.armour && snap.hp > 0) popup(g.pos.clone().setY(g.pos.y + 0.9), 'Armure brisée', 'status')
+    ei.armour = !!snap.armour
     // Flash when someone else's hit lands
     if (snap.flashAt !== s.lastHostFlash) {
       if (s.lastHostFlash !== -Infinity && performance.now() / 1000 - flashAt.current > 0.2) flashAt.current = performance.now() / 1000
@@ -119,6 +131,7 @@ export function GhostEnemy({ netKey }: { netKey: number }) {
         <Character id={def.model} action={action} materials={def.materials} flashAt={flashAt} />
       </group>
       {def.trait === 'rally' && <RallyRing y={-centre} ring={ring} />}
+      {elite && <EliteMarks elite={elite} centre={centre} size={size} info={eliteInfo} />}
       <group ref={bar} position-y={centre + 0.12} visible={false}>
         <mesh>
           <planeGeometry args={[0.84, 0.1]} />

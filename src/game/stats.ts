@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import { bought } from './achievements'
 import { playerHit, useCombat } from './combat'
 import { closestTarget, cooldownOf, dhGain, enemyStatusOf, targetsNear, type EnemyFx } from './effects'
 import { useUi } from './ui'
@@ -242,6 +243,7 @@ export const usePlayer = create<PlayerState>()(
           set({ dh: s.dh - price, bag })
           get().toast(`${item.name} acheté · -${price} DH`, '#64d2ff')
           track('buy', { item: item.id, shop: item.shop, price })
+          bought(item.id, item.shop)
           return null
         },
         use: (id) => {
