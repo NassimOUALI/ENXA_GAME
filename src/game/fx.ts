@@ -14,12 +14,23 @@ export const fx = {
   freezeUntil: 0,
   /** Camera shake strength, 0..1, decays by itself (see Player) */
   shake: 0,
+  /** Slow motion: enemies, throws and animations run at `slowScale` until this time */
+  slowUntil: 0,
+  slowScale: 1,
 }
 
 export function hitStop(seconds: number) {
   fx.freezeUntil = Math.max(fx.freezeUntil, now() + seconds)
 }
 export const isFrozen = () => now() < fx.freezeUntil
+
+/** Slow the world down to `scale` (0.4 = 40%) for a moment (a perfect dodge) */
+export function slowMo(seconds: number, scale: number) {
+  fx.slowUntil = now() + seconds
+  fx.slowScale = scale
+}
+/** How fast the world runs right now: 1, or less during slow motion */
+export const timeScale = () => (now() < fx.slowUntil ? fx.slowScale : 1)
 
 export function shake(amount: number) {
   fx.shake = Math.min(1, Math.max(fx.shake, amount))

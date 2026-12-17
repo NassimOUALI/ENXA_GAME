@@ -153,6 +153,10 @@ export class Stats extends DurableObject<object> {
         this.add(day, `boss:${f.boss}`)
         this.add(day, `boss_wave:${f.boss}`, Number(f.wave ?? 0))
         break
+      case 'dodge':
+        this.add(day, 'dodge')
+        if (f.perfect === true) this.add(day, 'perfect_dodge')
+        break
       case 'buy': {
         if (typeof f.item !== 'string') break
         const price = Number(f.price ?? 0)

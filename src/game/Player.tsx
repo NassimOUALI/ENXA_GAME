@@ -9,7 +9,7 @@ import type { Control } from './controls'
 import { Character } from './character/Character'
 import { PLAYER_LOOKS, type CharacterAction } from './character/characters'
 import { useProfile } from './profile'
-import { playerHit, strike, targetOnRay, useCombat } from './combat'
+import { dodgeRoll, playerHit, ROLL, strike, targetOnRay, useCombat } from './combat'
 import { fx, isFrozen, sfx, shake } from './fx'
 import { canSprint, itemOf, spendEnergy, stat, statRatio, usePlayer } from './stats'
 import { attackStyle, weaponModel, type AttackStyle } from './character/weapons'
@@ -25,6 +25,7 @@ import { reviving, useRun } from './run'
 import { useSettings } from './settings'
 import { afterHit, rollHit, targetsNear } from './effects'
 import { fireCoin } from './CoinShots'
+import { track } from './telemetry'
 
 /** Shared, mutable player position (read by the sun, later by the minimap and enemies). Not React state on purpose. */
 export const playerPosition = new THREE.Vector3(...PLAYER_SPAWN)
@@ -141,6 +142,8 @@ export function Player() {
   const seekerNow = useHs((s) => s.phase !== null && s.seeker !== null && s.seeker === useNet.getState().id)
   const look = seekerNow ? SEEKER_LOOK : ownLook
   const punch = useRef({ until: 0, start: 0, step: -1, requested: false, queuedAt: -Infinity, landed: true, lunge: 0, aim: new THREE.Vector3(), combo: COMBOS.fists })
+  /** The dodge roll: asked for (C, right click), its direction, when the next one is allowed, sent to the stats yet */
+  const roll = useRef({ requested: false, dir: new THREE.Vector3(), next: 0, tracked: true })
   const actionSpeed = useRef(1)
   const actionId = useRef(0)
   const sent = useRef(0)
@@ -191,12 +194,20 @@ export function Player() {
       const o = orbit.current
       o.distance = THREE.MathUtils.clamp(o.distance + e.deltaY * 0.01, CAMERA.minDistance, CAMERA.maxDistance)
     }
-    // Left click while the mouse is captured: punch
+    // Left click while the mouse is captured: punch; right click: dodge roll
     const onDown = (e: MouseEvent) => {
-      if (document.pointerLockElement === canvas && e.button === 0) punch.current.requested = true
+      if (document.pointerLockElement !== canvas) return
+      if (e.button === 0) punch.current.requested = true
+      else if (e.button === 2) roll.current.requested = true
     }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code === 'KeyC' && !e.repeat) roll.current.requested = true
+    }
+    const noMenu = (e: MouseEvent) => e.preventDefault()
     canvas.addEventListener('click', lock)
     canvas.addEventListener('mousedown', onDown)
+    canvas.addEventListener('contextmenu', noMenu)
+    window.addEventListener('keydown', onKeyDown)
     document.addEventListener('mousemove', onMove)
     canvas.addEventListener('wheel', onWheel, { passive: true })
     // The mouse let go (Échap, or switching window) with nothing else open: the pause menu
@@ -208,6 +219,8 @@ export function Player() {
     return () => {
       canvas.removeEventListener('click', lock)
       canvas.removeEventListener('mousedown', onDown)
+      canvas.removeEventListener('contextmenu', noMenu)
+      window.removeEventListener('keydown', onKeyDown)
       document.removeEventListener('mousemove', onMove)
       canvas.removeEventListener('wheel', onWheel)
       document.removeEventListener('pointerlockchange', onLockChange)
@@ -313,12 +326,47 @@ export function Player() {
     if (pu.requested) pu.queuedAt = now
     pu.requested = false
     const hitStopped = isFrozen()
-    if (now - pu.queuedAt < BUFFER && !frozen && !hitStopped && now >= pu.until && visual.current) {
+    const grounded = isGrounded(rb)
+
+    // Dodge roll: a dash in the direction walked (backwards standing still), untouchable for a
+    // moment (combat.ts). Not down, in a menu or mid-air; it cuts a punch short.
+    const ro = roll.current
+    const wantRoll = ro.requested || touchInput.roll
+    ro.requested = touchInput.roll = false
+    if (wantRoll && !frozen && grounded && !sp && now >= ro.next && visual.current) {
+      if (spendEnergy(ROLL.energy)) {
+        dodgeRoll.at = now
+        dodgeRoll.perfect = false
+        ro.next = now + ROLL.time + ROLL.cooldown
+        ro.tracked = false
+        if (_move.lengthSq() > 0) {
+          ro.dir.copy(_move).setY(0).normalize()
+          visual.current.quaternion.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, Math.atan2(ro.dir.x, ro.dir.z))
+        } else ro.dir.set(0, 0, -1).applyQuaternion(visual.current.quaternion).setY(0).normalize()
+        pu.until = now
+        pu.landed = true
+        actionId.current++
+        sfx('swing')
+      } else if (now - tiredToastAt > 2) {
+        tiredToastAt = now
+        usePlayer.getState().toast('Trop fatigué pour rouler', 'var(--yellow)')
+      }
+    }
+    const rolling = now - dodgeRoll.at < ROLL.time
+    // the stats hear about it once it's over (it may have turned into a perfect dodge)
+    if (!rolling && !ro.tracked) {
+      ro.tracked = true
+      track('dodge', { perfect: dodgeRoll.perfect })
+    }
+
+    if (now - pu.queuedAt < BUFFER && !frozen && !hitStopped && !rolling && now >= pu.until && visual.current) {
       pu.queuedAt = -Infinity
       // The combo of the weapon in hand (picked when a combo starts, kept until it ends)
       const chain = now - pu.until < CHAIN_WINDOW && pu.step < pu.combo.length - 1
       const combo = chain ? pu.combo : COMBOS[attackStyle(usePlayer.getState().equipped.weapon)]
-      let step = chain ? pu.step + 1 : 0
+      // Right after a perfect dodge: straight to the heavy finisher, free
+      const finisher = now < dodgeRoll.finisherUntil
+      let step = finisher ? combo.length - 1 : chain ? pu.step + 1 : 0
       // Basic hits are free; only the heavy finisher costs energy (more with heavy weapons).
       // Too tired for it: the combo starts over with a basic hit instead, never nothing.
       // The Coin Launcher: each shot costs DH; none left, no shot
@@ -329,7 +377,7 @@ export function Player() {
           tiredToastAt = now
           usePlayer.getState().toast('Plus de DH pour tirer', 'var(--yellow)')
         }
-      } else if (combo[step].heavy && !spendEnergy(Math.round(combo[step].energy * weaponTiming()))) {
+      } else if (combo[step].heavy && !finisher && !spendEnergy(Math.round(combo[step].energy * weaponTiming()))) {
         step = 0
         if (now - tiredToastAt > 2) {
           tiredToastAt = now
@@ -338,6 +386,7 @@ export function Player() {
       }
       const move = combo[step]
       if (!broke) {
+        dodgeRoll.finisherUntil = -Infinity
         pu.combo = combo
         pu.step = step
         pu.start = now
@@ -397,6 +446,8 @@ export function Player() {
       else _move.set(0, 0, 0)
     }
     if (hitStopped) _move.set(0, 0, 0)
+    // Rolling: a fixed dash, even through a hit-stop (it should cover the same ground every time)
+    if (rolling && !frozen) _move.copy(ro.dir).multiplyScalar(ROLL.distance / ROLL.time)
     // Pushed back when hit
     const kn = playerHit.knock
     if (kn.lengthSq() > 0.01) {
@@ -406,9 +457,8 @@ export function Player() {
 
     const vel = rb.linvel()
     let vy = vel.y
-    const grounded = isGrounded(rb)
-    if (jump && grounded && !punching) vy = PLAYER.jumpVelocity
-    action.current = down ? 'death' : punching ? move.action : !grounded && !a.settling && !sp ? 'jump' : _move.lengthSq() === 0 ? 'idle' : sprint ? 'run' : 'walk'
+    if (jump && grounded && !punching && !rolling) vy = PLAYER.jumpVelocity
+    action.current = down ? 'death' : rolling ? 'roll' : punching ? move.action : !grounded && !a.settling && !sp ? 'jump' : _move.lengthSq() === 0 ? 'idle' : sprint ? 'run' : 'walk'
     if (!sp) rb.setLinvel({ x: _move.x, y: vy, z: _move.z }, true)
 
     // Fell off the world, or knocked out: back to the spawn point with full health
@@ -464,7 +514,7 @@ export function Player() {
     if (visual.current) visual.current.visible = !shielded() || Math.floor(now / 0.12) % 2 === 0
 
     // Face the movement direction (a punch keeps its aim)
-    if (visual.current && _move.lengthSq() > 0 && !punching && kn.lengthSq() === 0) {
+    if (visual.current && _move.lengthSq() > 0 && !punching && !rolling && kn.lengthSq() === 0) {
       const targetAngle = Math.atan2(_move.x, _move.z)
       _q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, targetAngle)
       visual.current.quaternion.slerp(_q, 1 - Math.exp(-15 * dt))

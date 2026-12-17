@@ -3,12 +3,12 @@
 // cheap enough for older machines. To add one: add an entry here with its colours.
 
 export type CharacterAction =
-  | 'idle' | 'walk' | 'run' | 'jump' | 'windup' | 'death'
+  | 'idle' | 'walk' | 'run' | 'jump' | 'windup' | 'death' | 'roll'
   // attacks: fists, then one set per weapon style (see WEAPON_STYLES)
   | 'jab' | 'punch' | 'hook' | 'swing' | 'backswing' | 'chop' | 'slam' | 'bigslam' | 'thrust' | 'lunge' | 'whip' | 'spin'
 
 /** Actions that play once and hold their last pose instead of looping. */
-export const ONE_SHOT: CharacterAction[] = ['jab', 'punch', 'hook', 'swing', 'backswing', 'chop', 'slam', 'bigslam', 'thrust', 'lunge', 'whip', 'spin', 'windup', 'death']
+export const ONE_SHOT: CharacterAction[] = ['jab', 'punch', 'hook', 'swing', 'backswing', 'chop', 'slam', 'bigslam', 'thrust', 'lunge', 'whip', 'spin', 'windup', 'death', 'roll']
 
 export type Extra = 'backpack' | 'tie' | 'glasses' | 'jacket'
 

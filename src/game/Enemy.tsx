@@ -7,7 +7,7 @@ import { CHARACTERS, type CharacterAction, type CharacterId } from './character/
 import { targets, type Target } from './combat'
 import { enemyHitHandlers, hostEnemies, hurtPlayer, nearestFoe } from './coop'
 import { online, send } from './net'
-import { hitStop, isFrozen, popup, sfx, shake } from './fx'
+import { hitStop, isFrozen, popup, sfx, shake, timeScale } from './fx'
 import { worldPaused } from './pause'
 import { PLAYER } from './constants'
 import { usePlayer } from './stats'
@@ -512,7 +512,9 @@ export function Enemy({ type, spawn, onGone, netKey, buff = 1, relocate }: Enemy
       vz = (_to.x * sn + _to.z * c) * pace
     }
     if (rooted && !staggered) vx = vz = 0
-    rb.setLinvel({ x: vx, y: v.y, z: vz }, true)
+    // a perfect dodge's slow motion
+    const ts = timeScale()
+    rb.setLinvel({ x: vx * ts, y: v.y, z: vz * ts }, true)
 
     // Wave enemies never get stuck for good: not getting closer for a while (behind a wall, in a
     // corner, on a roof), or fallen through the floor, it comes in again at a spawn point
