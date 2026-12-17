@@ -4,7 +4,7 @@ import { useRapier } from '@react-three/rapier'
 import { useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useCombat } from './combat'
-import { sfx, shake } from './fx'
+import { sfx, shake, timeScale } from './fx'
 import { fromHost, num, onNet, online, send, vec3 } from './net'
 import { playerPosition } from './Player'
 import { type MapId, useTravel } from './travel'
@@ -248,7 +248,7 @@ export function Projectiles() {
   useFrame((_, delta) => {
     // Solo with a menu open: what's in the air waits too
     if (worldPaused()) return
-    const dt = Math.min(delta, 0.05)
+    const dt = Math.min(delta, 0.05) * timeScale()
     const now = performance.now() / 1000
     const map = useTravel.getState().map
     _chest.copy(playerPosition)
