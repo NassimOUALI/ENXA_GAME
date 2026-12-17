@@ -92,7 +92,10 @@ server instead, set `VITE_PARTYKIT_HOST` when building.
 | `public/` | Models and UI images served as they are |
 | `docs/` | Game design: story, items and assets list |
 
-## Contributing and deploying
+## Contributing
 
-Work goes on a branch, then into `dev`, then into `main`. Every pull request into `dev` or `main` must pass
-`npm run build`. Every push to `main` deploys the game to GitHub Pages.
+Want to help? Read **[CONTRIBUTING.md](CONTRIBUTING.md)**: how to set up the project, test your change, and get it
+into the game.
+
+In short: work goes on a branch, then into `dev` by pull request, then into `main`. Every pull request must pass
+`npm run build`, and every push to `main` deploys the game to GitHub Pages.
