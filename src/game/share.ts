@@ -68,6 +68,21 @@ export function dismissIosTip() {
   localStorage.setItem(TIP_KEY, '1')
 }
 
+// ---- Full screen ----
+/** Android phones and tablets (a touch screen, not an iPhone): the page may take the whole screen,
+ *  without the browser's bars. Not once installed: it opens without them already. */
+export function canFullscreen() {
+  return PHONE && !IOS && !installed() && typeof document.documentElement.requestFullscreen === 'function' && document.fullscreenEnabled !== false
+}
+/** iPhone Safari has no full screen for a game: putting it on the home screen gives it the whole screen */
+export function fullscreenByHomeScreen() {
+  return SAFARI && !installed()
+}
+export function toggleFullscreen() {
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
+  else document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {})
+}
+
 /** Lets Chrome offer to install the game: its install prompt wants a service worker (public/sw.js) */
 export function registerServiceWorker() {
   if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return
