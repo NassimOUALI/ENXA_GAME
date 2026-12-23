@@ -10,6 +10,8 @@ import { useUi } from '../game/ui'
 import { waveReached } from '../game/Waves'
 import { captureMouse } from '../game/windows'
 import { CloseButton } from './CloseButton'
+import { FullscreenChoice } from './Fullscreen'
+import { IS_TOUCH } from '../game/touch'
 import './panels.css'
 
 // The pause menu (P), the results of a run, and the "K.O." banner while down.
@@ -53,6 +55,7 @@ export function PauseMenu() {
           <button className="menu-btn primary wide" onClick={resume}>
             Reprendre
           </button>
+          <FullscreenChoice />
           <button className="menu-btn wide" onClick={() => quitToMenu(true)}>
             {multi ? 'Quitter la partie' : 'Menu principal'}
           </button>
@@ -169,7 +172,7 @@ export function DownBanner() {
   return (
     <div className="down-banner glass">
       <div className="down-title">K.O.</div>
-      <div className="down-text">{out ? 'Éliminé : tu regardes tes camarades jusqu’à la fin de la partie' : !coop ? 'Fin de la partie…' : by ? `${by} te relève…` : 'Un camarade peut te relever (E maintenu à côté de toi)'}</div>
+      <div className="down-text">{out ? 'Éliminé : tu regardes tes camarades jusqu’à la fin de la partie' : !coop ? 'Fin de la partie…' : by ? `${by} te relève…` : IS_TOUCH ? 'Un camarade peut te relever (bouton E maintenu à côté de toi)' : 'Un camarade peut te relever (E maintenu à côté de toi)'}</div>
       {coop && (
         <div className="down-track">
           <div style={{ width: `${revive.progress * 100}%` }} />

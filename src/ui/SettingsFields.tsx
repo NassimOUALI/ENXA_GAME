@@ -1,4 +1,5 @@
 import { SENSITIVITY, useSettings } from '../game/settings'
+import { IS_TOUCH } from '../game/touch'
 
 /** The player's settings (mouse sensitivity, volume, inverted camera): in the pause menu and the start menu's OPTIONS */
 export function SettingsFields() {
@@ -6,7 +7,8 @@ export function SettingsFields() {
   return (
     <>
       <label className="run-setting">
-        <span>Sensibilité de la souris</span>
+        {/* on a phone the finger turns the camera, not a mouse */}
+        <span>{IS_TOUCH ? 'Sensibilité de la caméra' : 'Sensibilité de la souris'}</span>
         <b>{sensitivity.toFixed(1)}×</b>
         <input type="range" min={SENSITIVITY.min} max={SENSITIVITY.max} step={0.1} value={sensitivity} onChange={(e) => useSettings.setState({ sensitivity: Number(e.target.value) })} />
       </label>

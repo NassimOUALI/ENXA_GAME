@@ -16,7 +16,38 @@ import { DownBanner, duration } from './RunMenus'
 import { useRun } from '../game/run'
 import { achievementOf, useAchievements } from '../game/achievements'
 import { useMenu } from '../game/menu'
+import { RoomBadge } from './Menu'
+import { HideSeekClock, HideSeekScore } from './HideSeekHud'
 import './panels.css'
+
+/*
+ * Where each HUD piece goes. One grid over the screen (.hud in panels.css), inside the safe area
+ * (notch, rounded corners, home bar), so the pieces stack instead of being pinned at guessed pixels:
+ *
+ *   PC, tablet, phone on its side           Phone held upright (portrait, up to 600 px wide)
+ *   ┌──────────┬────────────┬──────────┐    ┌──────────────┬────────┐
+ *   │ left     │  centre    │    right │    │ left         │  right │
+ *   │ health…  │ C-c clock  │ Sac  II  │    │ health…      │ Sac II │
+ *   │ room     │ boss bars  │ wave/PvP │    │ room         │ wave   │
+ *   │          │ toasts     │ kill feed│    ├──────────────┴────────┤
+ *   │          │ Succès     │          │    │ centre: clock, boss,  │
+ *   │          │ tip        │          │    │ toasts, Succès, tip   │
+ *   └──────────┴────────────┴──────────┘    └───────────────────────┘
+ *
+ * - left: health, energy, stress, DH, effects; the room badge under it (multiplayer).
+ * - centre (as wide as the space between the sides allows, at most 560 px): the Cache-cache clock,
+ *   the boss bars, the toasts, a Succès just unlocked, the first-run tip. It stops above the thumb
+ *   buttons and quick slots (cut at the bottom on a short screen). With a window open the toasts
+ *   move above it.
+ * - right: the phone's Sac and II buttons, then the wave badge (or the PvP or Cache-cache score),
+ *   the kill feed. Kept short: on a phone on its side the thumb buttons are right under it.
+ * - Not in the grid, pinned to the bottom: the keyboard hints (PC, bottom left), the quick slots
+ *   (PC bottom right; phone bottom centre, above the thumb buttons when upright), the touch buttons
+ *   (bottom right, TouchControls.tsx), the Cache-cache F button, the K.O. banner.
+ * - Over everything for a moment, centred: the big alert. In the 3D view: shop markers and enemy
+ *   arrows (they keep a margin from the edges).
+ * A new HUD piece goes in one of the three columns, or at the bottom away from the thumb buttons.
+ */
 
 export function Hud() {
   const atComputer = useComputer((c) => c.active)
@@ -51,45 +82,51 @@ export function Hud() {
           <i />
         </div>
       )}
-      {/* Health, energy, stress, money (not at a computer: its × goes there, and the computer shows the DH) */}
-      <div
-        className="glass"
-        style={{ position: 'fixed', left: 16, top: 16, width: 230, padding: '12px 14px 10px', borderRadius: 20, pointerEvents: 'none', display: atComputer ? 'none' : undefined }}
-      >
-        <Bar label="Santé" value={`${Math.round(hp)}`} ratio={hp / maxHp} color={hp > maxHp * 0.3 ? 'var(--green)' : 'var(--red)'} />
-        <Bar label="Énergie" value={`${Math.round(energy)}`} ratio={energy / energyMax()} color="var(--yellow)" />
-        <Bar label="Stress" value={`${Math.round(stress)}`} ratio={stress / STRESS.max} color={stress > 70 ? 'var(--red)' : 'var(--purple)'} />
-        <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginTop: 4 }}>
-          <span style={{ fontSize: 22, fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--yellow)', fontVariantNumeric: 'tabular-nums' }}>{dh}</span>
-          <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--label-2)' }}>DH</span>
+      <div className="hud">
+        <div className="hud-left">
+          {/* Health, energy, stress, money (not at a computer: its × goes there, and the computer shows the DH) */}
+          {!atComputer && (
+            <div className="glass hud-stats" style={{ pointerEvents: 'none' }}>
+              <Bar label="Santé" value={`${Math.round(hp)}`} ratio={hp / maxHp} color={hp > maxHp * 0.3 ? 'var(--green)' : 'var(--red)'} />
+              <Bar label="Énergie" value={`${Math.round(energy)}`} ratio={energy / energyMax()} color="var(--yellow)" />
+              <Bar label="Stress" value={`${Math.round(stress)}`} ratio={stress / STRESS.max} color={stress > 70 ? 'var(--red)' : 'var(--purple)'} />
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginTop: 4 }}>
+                <span style={{ fontSize: 22, fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--yellow)', fontVariantNumeric: 'tabular-nums' }}>{dh}</span>
+                <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--label-2)' }}>DH</span>
+              </div>
+              <Effects />
+            </div>
+          )}
+          {!atComputer && <RoomBadge />}
         </div>
-        <Effects />
+        <div className="hud-centre">
+          {hideSeek && <HideSeekClock />}
+          {waves && !panel && !atComputer && <BossBars />}
+          {!panel && <Toasts />}
+          <AchievementBanner />
+          {/* last: on a short screen the column is cut at the bottom, and the tip can wait */}
+          {!panel && !atComputer && <Tips />}
+        </div>
+        <div className="hud-right">
+          {IS_TOUCH && !panel && !atComputer && (
+            <div className="hud-buttons">
+              <button data-touch-ui className="glass hud-btn" onClick={() => useUi.getState().toggleInventory()}>
+                Sac
+              </button>
+              <button data-touch-ui className="glass hud-btn" aria-label="Pause" onClick={() => useUi.getState().open({ kind: 'pause' })}>
+                II
+              </button>
+            </div>
+          )}
+          {!panel && !atComputer && (hideSeek ? <HideSeekScore /> : waves ? <WaveBadge /> : <PvpScore />)}
+          {pvpHits && <KillFeed />}
+        </div>
       </div>
-      <Toasts />
+      {panel && <Toasts over />}
       {/* not over the perk choice (which says the wave is over itself) */}
       {panel?.kind !== 'perks' && <BigAlert />}
-      <AchievementBanner />
       {!panel && <DownBanner />}
       {!panel && !atComputer && <QuickSlots />}
-      {!panel && !atComputer && <Tips />}
-      {!panel && !atComputer && !hideSeek && (waves ? <WaveBadge /> : <PvpScore />)}
-      {waves && !panel && !atComputer && <BossBars />}
-      {pvpHits && <KillFeed />}
-      {IS_TOUCH && !panel && !atComputer && (
-        <button
-          data-touch-ui
-          className="glass"
-          onClick={() => useUi.getState().toggleInventory()}
-          style={{ position: 'fixed', right: 16, top: 16, padding: '10px 18px', borderRadius: 999, font: '600 15px var(--font)' }}
-        >
-          Sac
-        </button>
-      )}
-      {IS_TOUCH && !panel && !atComputer && (
-        <button data-touch-ui className="glass pause-btn" aria-label="Pause" onClick={() => useUi.getState().open({ kind: 'pause' })}>
-          II
-        </button>
-      )}
       <div
         style={{
           position: 'fixed',
@@ -101,10 +138,7 @@ export function Hud() {
         }}
       />
       {!atComputer && !IS_TOUCH && !panel && (
-        <div
-          className="glass"
-          style={{ position: 'fixed', left: 16, bottom: 16, padding: '10px 14px', borderRadius: 16, fontSize: 12, lineHeight: 1.7, color: 'var(--label-2)', pointerEvents: 'none' }}
-        >
+        <div className="glass key-hints">
           <Keys k="Clic" t="caméra" /> <Keys k="P" t="pause" /> <Keys k="C" t="roulade" />
           <br />
           <Keys k="ZQSD / WASD" t="marcher" /> <Keys k="Maj" t="courir" /> <Keys k="Espace" t="sauter" /> <Keys k="Clic gauche" t="frapper" />
@@ -169,7 +203,7 @@ function Effects() {
   return (
     <div style={{ marginTop: 8, display: 'flex', flexWrap: 'wrap', gap: 4 }}>
       {[...rows].map(([name, until]) => (
-        <span key={name} style={{ padding: '3px 9px', borderRadius: 999, background: 'var(--fill)', color: bad.has(name) ? 'var(--red)' : 'var(--green)', fontSize: 11, fontWeight: 600 }}>
+        <span key={name} style={{ padding: '3px 9px', borderRadius: 999, background: 'var(--fill)', color: bad.has(name) ? 'var(--red)' : 'var(--green)', fontSize: 12, fontWeight: 600 }}>
           {name} · {Math.max(0, Math.ceil(until - t))} s
         </span>
       ))}
@@ -177,7 +211,6 @@ function Effects() {
   )
 }
 
-/** Short messages ("+12 DH", "Msemen acheté"...) as glass capsules at the top of the screen */
 /** The teachers' health, across the top of the screen while they're on the field */
 function BossBars() {
   const [list, setList] = useState<BossInfo[]>([])
@@ -217,8 +250,8 @@ function WaveBadge() {
       {phase === 'fighting' ? (
         <div className="wave-sub">{`${left} ennemi${left > 1 ? 's' : ''} restant${left > 1 ? 's' : ''}`}</div>
       ) : canStart ? (
-        <button className="wave-start" onClick={startWave}>
-          Lancer <kbd>Entrée</kbd>
+        <button className="wave-start" data-touch-ui onClick={startWave}>
+          Lancer {!IS_TOUCH && <kbd>Entrée</kbd>}
         </button>
       ) : (
         <div className="wave-sub">en attente de l'hôte</div>
@@ -320,10 +353,11 @@ function BigAlert() {
 /** s a Succès banner stays */
 const ACH_BANNER_S = 4
 
-/** A Succès just unlocked: one at a time, held back during the perk choice, the results and the start menu */
+/** A Succès just unlocked: one at a time, held back while a window or the start menu is open */
 function AchievementBanner() {
   const id = useAchievements((s) => s.queue[0])
-  const busy = useUi((s) => s.panel?.kind === 'perks' || s.panel?.kind === 'results')
+  // any window: the banner sits under it, and its few seconds would run out unseen
+  const busy = useUi((s) => !!s.panel)
   const inMenu = useMenu((s) => s.open)
   const held = busy || inMenu
   useEffect(() => {
@@ -344,16 +378,14 @@ function AchievementBanner() {
   )
 }
 
-function Toasts() {
+/** Short messages ("+12 DH", "Msemen acheté"...) as glass capsules: in the HUD's centre column, or above an open window */
+function Toasts({ over }: { over?: boolean }) {
   const toasts = usePlayer((s) => s.toasts)
+  if (!toasts.length) return null
   return (
-    <div style={{ position: 'fixed', top: 16, left: '50%', transform: 'translateX(-50%)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, pointerEvents: 'none', zIndex: 9 }}>
+    <div className={`toasts${over ? ' over' : ''}`}>
       {toasts.map((t) => (
-        <div
-          key={t.id}
-          className="glass"
-          style={{ padding: '9px 18px', borderRadius: 999, color: t.color, font: '600 14px var(--font)', boxShadow: '0 8px 24px rgba(0,0,0,0.3)', animation: 'pop-in 0.25s cubic-bezier(0.2,0.9,0.3,1.2)' }}
-        >
+        <div key={t.id} className="glass toast" style={{ color: t.color }}>
           {t.text}
         </div>
       ))}

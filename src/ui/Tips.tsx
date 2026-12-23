@@ -6,6 +6,7 @@ import { rules } from '../game/net'
 import { inMenu } from '../game/pause'
 import { usePlayer } from '../game/stats'
 import { useWaves } from '../game/Waves'
+import { IS_TOUCH } from '../game/touch'
 
 // First-run tips: three short cards, one at a time, each shown once ever (saved in the browser).
 //  - wave:  as soon as you're in the game, how to start a wave
@@ -14,7 +15,11 @@ import { useWaves } from '../game/Waves'
 
 type TipId = 'wave' | 'dh' | 'shops'
 const TIPS: Record<TipId, { icon: string; title: string; text: string }> = {
-  wave: { icon: '⚔️', title: 'Lance la vague', text: 'Appuie sur Entrée, ou sur « Lancer » en haut à droite, quand tu es prêt. Rien ne vient avant.' },
+  wave: {
+    icon: '⚔️',
+    title: 'Lance la vague',
+    text: IS_TOUCH ? 'Touche « Lancer » en haut à droite quand tu es prêt. Rien ne vient avant.' : 'Appuie sur Entrée, ou sur « Lancer » en haut à droite, quand tu es prêt. Rien ne vient avant.',
+  },
   dh: { icon: '🪙', title: 'Les DH', text: "Chaque ennemi K.O. et chaque vague finie te rapportent des DH. Ils servent à manger, te soigner et t'armer." },
   shops: { icon: '🛒', title: 'Où dépenser', text: 'Cafétéria 🍞 : de quoi manger et boire. Imprimerie 🖨️ : armes et protections. Les repères à l’écran te guident.' },
 }

@@ -7,6 +7,7 @@ import { IS_TOUCH } from '../game/touch'
 
 // Cache-cache on screen: who you are and the clock (top centre), the score (top right), the
 // teacher's black screen while the students hide, the F ability, and the round's result.
+// The clock and the score sit in the HUD's columns (Hud.tsx); the rest is here.
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
@@ -17,52 +18,80 @@ export function HideSeekHud() {
   return <HideSeekScreens />
 }
 
-function HideSeekScreens() {
-  const s = useHs()
-  const me = useNet((n) => n.id)
-  const players = useNet((n) => n.players)
-  const isHost = useNet((n) => n.id === n.host)
+/** Redraws a few times a second (the clocks) and gives the time now, in s */
+function useTicking() {
   const [, tick] = useState(0)
   useEffect(() => {
     const id = setInterval(() => tick((n) => n + 1), 250)
     return () => clearInterval(id)
   }, [])
-  const t = performance.now() / 1000
+  return performance.now() / 1000
+}
+
+/** Everyone in the room, me first, with their points (best first) */
+function useRows() {
+  const s = useHs()
+  const me = useNet((n) => n.id)
+  const players = useNet((n) => n.players)
+  const ids = [...(me ? [me] : []), ...Object.keys(players)]
+  return { ids, me, rows: ids.map((id) => ({ id, n: s.scores[id] ?? 0 })).sort((a, b) => b.n - a.n) }
+}
+
+/** Who you are and the round's clock (the HUD's centre column) */
+export function HideSeekClock() {
+  const s = useHs()
+  const { ids, me } = useRows()
+  const t = useTicking()
+  if (s.phase !== 'hide' && s.phase !== 'seek') return null
+  const seeker = amSeeker()
+  const caughtMe = !!me && s.caught.includes(me)
+  const hiding = ids.filter((id) => id !== s.seeker && !s.caught.includes(id)).length
+  const role = seeker ? 'Tu es le prof' : caughtMe ? 'Attrapé : tu regardes' : 'Tu te caches'
+  const what = s.phase === 'hide' ? (seeker ? 'Le prof compte' : 'Cache-toi') : `${hiding} caché${hiding > 1 ? 's' : ''}`
+  return (
+    <div className="glass hs-top">
+      <div className="hs-role">{role}</div>
+      <div className="hs-clock">{clock(Math.max(0, s.endsAt - t))}</div>
+      <div className="hs-what">
+        Manche {s.round}/{s.rounds} · {what}
+      </div>
+    </div>
+  )
+}
+
+/** The points (the HUD's right column, where the wave badge is in the other modes) */
+export function HideSeekScore() {
+  const s = useHs()
+  const { rows, me } = useRows()
+  if (!s.phase) return null
+  return (
+    <div className="glass wave-badge pvp-score">
+      <div className="wave-title">Cache-cache</div>
+      <div className="wave-sub">{s.phase === 'over' ? 'partie terminée' : `prof : ${nameOf(s.seeker)}`}</div>
+      {rows.map((r) => (
+        <div key={r.id} className={`pvp-row${r.id === me ? ' me' : ''}`}>
+          <span className="pvp-name">
+            {s.phase === 'over' ? '' : r.id === s.seeker ? '👨‍🏫 ' : s.caught.includes(r.id) ? '🫣 ' : ''}
+            {nameOf(r.id)}
+          </span>
+          <span className="pvp-kd">{r.n}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function HideSeekScreens() {
+  const s = useHs()
+  const isHost = useNet((n) => n.id === n.host)
+  const { rows, me } = useRows()
+  const t = useTicking()
   const left = Math.max(0, s.endsAt - t)
   const seeker = amSeeker()
-  const ids = [...(me ? [me] : []), ...Object.keys(players)]
-  const hiding = ids.filter((id) => id !== s.seeker && !s.caught.includes(id)).length
   const caughtMe = !!me && s.caught.includes(me)
-  const rows = ids.map((id) => ({ id, n: s.scores[id] ?? 0 })).sort((a, b) => b.n - a.n)
-
-  const role = seeker ? 'Tu es le prof' : caughtMe ? 'Attrapé : tu regardes' : 'Tu te caches'
-  const what = s.phase === 'hide' ? (seeker ? 'Le prof compte' : 'Cache-toi') : s.phase === 'seek' ? `${hiding} caché${hiding > 1 ? 's' : ''}` : ''
 
   return (
     <>
-      {(s.phase === 'hide' || s.phase === 'seek') && (
-        <div className="glass hs-top">
-          <div className="hs-role">{role}</div>
-          <div className="hs-clock">{clock(left)}</div>
-          <div className="hs-what">
-            Manche {s.round}/{s.rounds} · {what}
-          </div>
-        </div>
-      )}
-
-      <div className="glass wave-badge pvp-score">
-        <div className="wave-title">Cache-cache</div>
-        <div className="wave-sub">{s.phase === 'over' ? 'partie terminée' : `prof : ${nameOf(s.seeker)}`}</div>
-        {rows.map((r) => (
-          <div key={r.id} className={`pvp-row${r.id === me ? ' me' : ''}`}>
-            <span className="pvp-name">
-              {s.phase === 'over' ? '' : r.id === s.seeker ? '👨‍🏫 ' : s.caught.includes(r.id) ? '🫣 ' : ''}
-              {nameOf(r.id)}
-            </span>
-            <span className="pvp-kd">{r.n}</span>
-          </div>
-        ))}
-      </div>
 
       {/* The teacher can't see while the students hide */}
       {seeker && s.phase === 'hide' && (
@@ -115,10 +144,12 @@ function AbilityButton({ seeker, t }: { seeker: boolean; t: number }) {
   const wait = Math.max(0, s.flairReadyAt - t)
   const ready = seeker ? s.phase === 'seek' && wait === 0 : s.papers > 0
   const label = seeker ? (s.phase === 'hide' ? 'Flair' : wait > 0 ? `Flair · ${Math.ceil(wait)} s` : 'Flair · prêt') : `Copies · ${s.papers}`
-  const tip = seeker ? `Montre les étudiants proches à travers les murs (toutes les ${FLAIR_EVERY} s)` : 'Pose une pile de copies : le prof qui marche dessus ralentit'
+  // written under the label, not in a tooltip: a phone has no hover
+  const tip = seeker ? `Voit les étudiants proches à travers les murs (toutes les ${FLAIR_EVERY} s)` : 'Pile de copies : le prof qui marche dessus ralentit'
   return (
-    <button className={`glass hs-ability${ready ? ' ready' : ''}`} title={tip} onClick={hsAbility}>
+    <button className={`glass hs-ability${ready ? ' ready' : ''}`} onClick={hsAbility}>
       {!IS_TOUCH && <kbd>F</kbd>} {label}
+      <small>{tip}</small>
     </button>
   )
 }

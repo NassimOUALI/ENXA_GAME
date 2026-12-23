@@ -235,7 +235,8 @@ function HostWaves() {
     }
     {
       const bonus = 15 * w.wave
-      announce(`Vague ${w.wave} terminée`, `+${bonus} DH · Entrée pour lancer la vague ${w.wave + 1}`, '🏆', 3.5, bonus, `Vague ${w.wave} terminée`)
+      // no key in the text: it goes to the other players too, on a PC or a phone; the wave badge says how to start
+      announce(`Vague ${w.wave} terminée`, `+${bonus} DH · prochaine : vague ${w.wave + 1}`, '🏆', 3.5, bonus, `Vague ${w.wave} terminée`)
       useWaves.setState({ wave: w.wave + 1, phase: 'waiting', nextAt: Infinity })
     }
   }
