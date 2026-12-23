@@ -17,6 +17,11 @@
   --yellow: #ffd60a;
   --red: #ff453a;
   --purple: #bf5af2;
+  /* The notch, rounded corners and home bar (index.html sets viewport-fit=cover): everything pinned to an edge adds these */
+  --sat: env(safe-area-inset-top, 0px);
+  --sar: env(safe-area-inset-right, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
 }
 
 .panel-backdrop {
@@ -33,6 +38,7 @@
 .panel {
   width: min(860px, 94vw);
   max-height: 88vh;
+  max-height: 88dvh;
   display: flex;
   flex-direction: column;
   background: var(--glass-strong);
@@ -87,6 +93,7 @@
 .panel-list {
   overflow-y: auto;
   max-height: 60vh;
+  max-height: 60dvh;
   padding: 6px;
   border-radius: 16px;
   background: var(--fill-2);
@@ -102,6 +109,7 @@
   background: none;
   color: inherit;
   font: inherit;
+  min-height: 44px;
   font-size: 15px;
   text-align: left;
   cursor: pointer;
@@ -161,6 +169,7 @@
   gap: 10px;
   overflow-y: auto;
   max-height: 60vh;
+  max-height: 60dvh;
 }
 .panel-detail h3 {
   margin: 0;
@@ -218,6 +227,7 @@
   font-size: 14px;
 }
 .panel-btn {
+  min-height: 44px;
   padding: 11px 22px;
   border: 0;
   border-radius: 999px;
@@ -277,6 +287,7 @@
 }
 .slot button {
   margin-top: 6px;
+  min-height: 32px;
   padding: 0;
   border: 0;
   background: none;
@@ -293,20 +304,6 @@
   from {
     opacity: 0;
     transform: scale(0.96);
-  }
-}
-@media (max-width: 640px) {
-  .panel {
-    border-radius: 22px;
-  }
-  .panel-body {
-    grid-template-columns: 1fr;
-  }
-  .panel-list {
-    max-height: 32vh;
-  }
-  .panel-detail {
-    max-height: 38vh;
   }
 }
 
@@ -394,10 +391,12 @@
 .big-alert {
   position: fixed;
   left: 50%;
-  top: 34%;
+  /* under the HUD's top columns (boss bars, a tip), over the student */
+  top: 42%;
   transform: translate(-50%, -50%);
-  min-width: 340px;
+  min-width: min(340px, 84vw);
   max-width: min(520px, 90vw);
+  box-sizing: border-box;
   padding: 22px 34px 24px;
   border-radius: 26px;
   text-align: center;
@@ -423,11 +422,8 @@
   font: 500 16px/1.35 var(--font);
   color: var(--label-2);
 }
-/* A Succès unlocked (Hud AchievementBanner): on the right, out of the way of the wave alerts */
+/* A Succès unlocked (Hud AchievementBanner): in the HUD's centre column, under the tips and toasts */
 .ach-banner {
-  position: fixed;
-  right: 16px;
-  top: 38%;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -445,7 +441,7 @@
   line-height: 1;
 }
 .ach-banner-head {
-  font: 700 11px var(--font);
+  font: 700 12px var(--font);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--yellow);
@@ -456,10 +452,10 @@
   color: var(--label);
 }
 @keyframes ach-in {
-  from { opacity: 0; transform: translateX(40px); }
+  from { opacity: 0; transform: translateY(-12px); }
 }
 @keyframes ach-out {
-  to { opacity: 0; transform: translateX(20px); }
+  to { opacity: 0; transform: translateY(-8px); }
 }
 @keyframes alert-in {
   from { opacity: 0; transform: translate(-50%, -50%) scale(0.85); }
@@ -472,7 +468,7 @@
 /* ---- section title inside a panel list (filière groups in the shop) ---- */
 .panel-group {
   padding: 12px 12px 4px;
-  font: 700 11px var(--font);
+  font: 700 12px var(--font);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--label-3);
@@ -507,31 +503,28 @@
 
 /* ---- wave badge (Hud) ---- */
 .wave-badge {
-  position: fixed;
-  right: 16px;
-  top: 16px;
   padding: 10px 18px 11px;
   border-radius: 18px;
   text-align: right;
   pointer-events: none;
 }
 .wave-title {
+  white-space: nowrap;
   font: 800 20px/1.1 var(--font);
   letter-spacing: -0.01em;
   color: var(--label);
 }
 .wave-sub {
   margin-top: 2px;
+  white-space: nowrap;
   font: 600 13px var(--font);
   color: var(--label-2);
   font-variant-numeric: tabular-nums;
 }
-@media (pointer: coarse) {
-  .wave-badge { top: 64px; }
-}
 .wave-badge { pointer-events: auto; }
 .wave-start {
   margin-top: 6px;
+  min-height: 36px;
   padding: 6px 12px;
   border: 0;
   border-radius: 10px;
@@ -547,7 +540,7 @@
   padding: 1px 5px;
   border-radius: 5px;
   background: rgba(255, 255, 255, 0.22);
-  font: 600 11px var(--font);
+  font: 600 12px var(--font);
 }
 
 /* Start menu */
@@ -685,37 +678,49 @@
 
 /* Co-op room, top left in game */
 .room-badge {
-  position: fixed;
-  top: 184px;
-  left: 16px;
-  width: 230px;
   box-sizing: border-box;
   padding: 10px 12px;
   border-radius: 14px;
   font-size: 13px;
-  z-index: 5;
+  pointer-events: auto;
 }
 .room-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px 8px;
+  margin-bottom: 6px;
+}
+/* the mode and code on one line with the count, the buttons on the next (.room-actions) */
+.room-code {
+  flex: 1;
+  min-width: 0;
+}
+.room-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
   margin-bottom: 6px;
 }
 .room-code {
   font-weight: 700;
   letter-spacing: 0.04em;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .room-count {
   color: var(--label-2);
   font-variant-numeric: tabular-nums;
 }
 .room-copy {
-  margin-left: auto;
-  padding: 3px 10px;
+  min-height: 30px;
+  padding: 3px 12px;
   border: none;
   border-radius: 999px;
-  background: var(--fill);
-  color: var(--blue);
+  /* solid, so it reads over a bright campus */
+  background: var(--blue);
+  color: #fff;
   font: 600 12px var(--font);
   cursor: pointer;
 }
@@ -762,9 +767,6 @@
   font-weight: 500;
 }
 .kill-feed {
-  position: fixed;
-  right: 16px;
-  top: 190px;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -781,11 +783,7 @@
 
 /* Boss health, top centre */
 .boss-bars {
-  position: fixed;
-  top: 16px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(560px, 60vw);
+  width: 100%;
   display: grid;
   gap: 10px;
   pointer-events: none;
@@ -816,15 +814,12 @@
   border-radius: 5px;
   transition: width 0.15s ease-out;
 }
-@media (max-width: 700px) {
-  .boss-bars { top: 116px; width: 80vw; }
-}
 
 /* Quick slots: food and drinks on keys 1-4, bottom centre */
 .quick-slots {
   position: fixed;
-  right: 16px;
-  bottom: 16px;
+  right: calc(16px + var(--sar));
+  bottom: calc(16px + var(--sab));
   display: flex;
   gap: 8px;
   pointer-events: auto;
@@ -845,26 +840,28 @@
   position: absolute;
   left: 7px;
   top: 5px;
-  font: 700 11px var(--font);
+  font: 700 12px var(--font);
   color: var(--label-2);
 }
+/* The whole name shows (on two lines if it must): there's no hover on a phone to read the rest */
 .quick-name {
-  display: block;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   font: 600 12px/1.2 var(--font);
-  white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 .quick-count {
   display: block;
   margin-top: 3px;
-  font: 600 11px var(--font);
+  font: 600 12px var(--font);
   color: var(--label-2);
   font-variant-numeric: tabular-nums;
 }
 @media (pointer: coarse) {
   .quick-slots { right: auto; left: 50%; transform: translateX(-50%); }
-  .quick-slot { width: 70px; }
+  .quick-slot { width: 70px; padding-top: 8px; }
 }
 
 /* Pause menu and run results (RunMenus.tsx): the start menu's card over the game */
@@ -896,6 +893,7 @@
 .run-check {
   display: flex;
   align-items: center;
+  min-height: 44px;
   gap: 10px;
   margin-top: 16px;
   font-size: 14px;
@@ -991,13 +989,18 @@
   background: var(--green);
   transition: width 0.1s linear;
 }
-.pause-btn {
-  position: fixed;
-  right: 92px;
-  top: 16px;
-  padding: 10px 16px;
+/* Phone buttons at the top of the HUD's right column: Sac and II (pause) */
+.hud-buttons {
+  display: flex;
+  gap: 8px;
+}
+.hud-btn {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 10px 18px;
   border-radius: 999px;
-  font: 700 15px var(--font);
+  font: 600 15px var(--font);
+  pointer-events: auto;
 }
 
 /* Arrows to the last enemies of a wave, at the edge of the screen (EnemyArrows.tsx) */
@@ -1112,6 +1115,7 @@
   flex-wrap: wrap;
 }
 .shop-tabs button {
+  min-height: 36px;
   border: none;
   border-radius: 999px;
   padding: 5px 12px;
@@ -1155,15 +1159,11 @@
   opacity: 0.75;
 }
 .tip-card {
-  position: fixed;
-  left: 50%;
-  top: 16px;
-  transform: translateX(-50%);
-  z-index: 6;
   display: flex;
   align-items: center;
   gap: 12px;
-  max-width: min(520px, calc(100vw - 32px));
+  box-sizing: border-box;
+  max-width: min(520px, 100%);
   padding: 12px 14px 12px 16px;
   border-radius: 18px;
   background: rgba(28, 28, 30, 0.78);
@@ -1186,6 +1186,9 @@
   font-size: 24px;
 }
 .tip-card button {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
   border: none;
   border-radius: 999px;
   padding: 6px 14px;
@@ -1199,7 +1202,7 @@
 @keyframes tip-in {
   from {
     opacity: 0;
-    transform: translate(-50%, -8px);
+    transform: translateY(-8px);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1212,16 +1215,14 @@
 .menu-title + .menu-kicker {
   margin: -18px 0 24px;
 }
-.room-vis {
-  margin-top: 6px;
-}
 /* The room's QR code (share.ts), under the badge's head */
 .room-copy.room-qr-btn {
-  margin-left: 0;
+  background: rgba(255, 255, 255, 0.9);
+  color: #111;
 }
 .room-copy.room-qr-btn.on {
-  background: var(--blue);
-  color: #fff;
+  background: var(--yellow);
+  color: #111;
 }
 .room-qr {
   display: block;
@@ -1270,8 +1271,8 @@
 /* On the computer it sits top left of the screen */
 .x-close.fixed {
   position: fixed;
-  top: 18px;
-  left: 18px;
+  top: calc(18px + var(--sat));
+  left: calc(18px + var(--sal));
   z-index: 21;
 }
 /* "Clique pour reprendre": the browser wouldn't give the mouse back without a click */
@@ -1291,10 +1292,6 @@
 
 /* ---- Cache-cache (HideSeekHud) ---- */
 .hs-top {
-  position: fixed;
-  left: 50%;
-  top: 14px;
-  transform: translateX(-50%);
   padding: 8px 22px 10px;
   border-radius: 18px;
   text-align: center;
@@ -1338,9 +1335,10 @@
 .hs-ability {
   position: fixed;
   left: 50%;
-  bottom: 96px;
+  bottom: calc(96px + var(--sab));
   transform: translateX(-50%);
   min-height: 44px;
+  max-width: min(320px, 80vw);
   padding: 8px 18px;
   border-radius: 14px;
   font: 600 15px/1 var(--font);
@@ -1357,13 +1355,20 @@
   border-radius: 6px;
   background: var(--fill);
 }
+.hs-ability small {
+  display: block;
+  margin-top: 4px;
+  font: 500 12px/1.2 var(--font);
+  color: var(--label-2);
+}
 .hs-panel {
   position: fixed;
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
-  min-width: 300px;
+  min-width: min(300px, 84vw);
   max-width: min(440px, 90vw);
+  box-sizing: border-box;
   padding: 22px 28px;
   border-radius: 24px;
   text-align: center;
@@ -1388,4 +1393,363 @@
   min-height: 44px;
   padding: 8px 28px;
   font-size: 16px;
+}
+
+/* ---- The HUD's layout (Hud.tsx explains which piece goes where) ---- */
+.hud {
+  position: fixed;
+  inset: 0;
+  /* over the 3D view's markers and enemy arrows (6), under the windows (8) */
+  z-index: 7;
+  display: grid;
+  grid-template-columns: 1fr minmax(0, 560px) 1fr;
+  grid-template-areas: 'left centre right';
+  align-items: start;
+  align-content: start;
+  gap: 12px;
+  padding: calc(16px + var(--sat)) calc(16px + var(--sar)) 0 calc(16px + var(--sal));
+  pointer-events: none;
+}
+.hud-left,
+.hud-centre,
+.hud-right {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+/* The sides keep their content's width (the stats card, the score); the centre takes what is left */
+.hud-centre {
+  min-width: 0;
+}
+.hud-left {
+  grid-area: left;
+  align-items: flex-start;
+}
+.hud-centre {
+  grid-area: centre;
+  align-items: center;
+}
+.hud-right {
+  grid-area: right;
+  align-items: flex-end;
+}
+.hud-stats {
+  width: 230px;
+  box-sizing: border-box;
+  padding: 12px 14px 10px;
+  border-radius: 20px;
+}
+.hud-left .room-badge {
+  width: 230px;
+}
+.toasts {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+/* Over a window (a toast for what was just bought): on its own at the top, above the window */
+.toasts.over {
+  position: fixed;
+  top: calc(16px + var(--sat));
+  left: 50%;
+  z-index: 9;
+  transform: translateX(-50%);
+}
+.toast {
+  padding: 9px 18px;
+  border-radius: 999px;
+  font: 600 14px var(--font);
+  text-align: center;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+  animation: pop-in 0.25s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+.key-hints {
+  position: fixed;
+  left: calc(16px + var(--sal));
+  bottom: calc(16px + var(--sab));
+  padding: 10px 14px;
+  border-radius: 16px;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--label-2);
+  pointer-events: none;
+}
+.down-banner {
+  bottom: calc(22% + var(--sab));
+}
+
+/* A tall phone: health and the wave side by side at the top, the centre column (boss, tips, toasts)
+   under them across the whole width; quick slots and the Cache-cache button above the thumb buttons */
+@media (orientation: portrait) and (max-width: 600px) {
+  .hud {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'left right' 'centre centre';
+    gap: 8px;
+    padding-top: calc(10px + var(--sat));
+    padding-left: calc(10px + var(--sal));
+    padding-right: calc(10px + var(--sar));
+  }
+  .hud-stats,
+  .hud-left .room-badge {
+    width: 100%;
+    max-width: 230px;
+  }
+  .hud-stats {
+    padding: 10px 12px 8px;
+  }
+  .hud-btn {
+    padding: 10px 14px;
+  }
+  .hud-right .wave-badge {
+    padding: 8px 14px 9px;
+  }
+  .hud-right .pvp-score {
+    min-width: 0;
+  }
+}
+@media (orientation: portrait) and (max-width: 600px) {
+  .big-alert {
+    top: 50%;
+  }
+}
+@media (orientation: portrait) and (max-width: 600px) and (pointer: coarse) {
+  .quick-slots {
+    bottom: calc(200px + var(--sab));
+  }
+  .down-banner {
+    bottom: calc(340px + var(--sab));
+  }
+}
+
+/* ---- Windows on a phone: the whole screen, scrolling inside; on a PC or a tablet they stay centred cards ---- */
+@media (max-width: 640px), (max-height: 500px) {
+  .panel-backdrop {
+    place-items: stretch;
+    background: rgba(0, 0, 0, 0.55);
+  }
+  .panel,
+  .panel-backdrop > .menu-card,
+  .perk-pick {
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    max-height: none;
+    box-sizing: border-box;
+    border: 0;
+    border-radius: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+  }
+  .panel {
+    padding: var(--sat) var(--sar) var(--sab) var(--sal);
+  }
+  .panel > * {
+    flex-shrink: 0;
+  }
+  .panel .x-close {
+    top: calc(12px + var(--sat));
+    left: calc(12px + var(--sal));
+  }
+  /* Pause, results, the perk choice: the content in a readable column in the middle */
+  .panel-backdrop > .menu-card,
+  .perk-pick {
+    padding: calc(24px + var(--sat)) max(calc(20px + var(--sar)), calc(50% - 280px)) calc(24px + var(--sab)) max(calc(20px + var(--sal)), calc(50% - 280px));
+  }
+  .panel-backdrop > .menu-card.with-close {
+    padding-top: calc(66px + var(--sat));
+  }
+  .panel-backdrop > .menu-card .x-close {
+    top: calc(12px + var(--sat));
+    left: calc(12px + var(--sal));
+  }
+  .perk-pick {
+    background: rgba(10, 14, 22, 0.82);
+  }
+  .panel-body {
+    flex: none;
+  }
+  .perk-cards {
+    gap: 10px;
+    margin-top: 14px;
+  }
+  .perk-card {
+    padding: 14px 12px 12px;
+  }
+}
+/* Phone held upright: the list, then the details under it, the whole window scrolls */
+@media (max-width: 640px) {
+  .panel-body {
+    grid-template-columns: 1fr;
+  }
+  .panel-list,
+  .panel-detail {
+    max-height: none;
+  }
+}
+/* Phone on its side: list and details side by side, each as tall as the screen */
+@media (max-height: 500px) and (min-width: 641px) {
+  .panel-head {
+    padding-top: 14px;
+  }
+  /* list and details both fit under the window's head, nothing to scroll but themselves */
+  .panel-list,
+  .panel-detail {
+    max-height: calc(100dvh - 120px - var(--sat) - var(--sab));
+  }
+  .perk-title {
+    font-size: 24px;
+  }
+  .run-stats {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .run-stat.big {
+    grid-column: auto;
+  }
+  .run-stat.big b {
+    font-size: 20px;
+  }
+}
+/* Short screens (a phone on its side): the big alert and the HUD's text smaller, so they don't cover the fight */
+@media (max-height: 500px) {
+  .big-alert {
+    top: 50%;
+    padding: 12px 22px 14px;
+  }
+  .big-alert-icon {
+    font-size: 26px;
+    margin-bottom: 4px;
+  }
+  .big-alert-title {
+    font-size: 22px;
+  }
+  .big-alert-text {
+    margin-top: 4px;
+    font-size: 14px;
+  }
+  .hud {
+    padding-top: calc(10px + var(--sat));
+    gap: 10px;
+  }
+  .hud-stats {
+    padding: 8px 12px 6px;
+  }
+  .wave-badge {
+    padding: 8px 14px 9px;
+  }
+  .wave-title {
+    font-size: 17px;
+  }
+  .tip-card {
+    padding: 8px 10px 8px 12px;
+  }
+  .tip-card p {
+    font-size: 12px;
+  }
+  /* the centre column stops above the quick slots and the thumb buttons */
+  .hud-centre {
+    max-height: calc(100dvh - 110px - var(--sat) - var(--sab));
+    overflow: hidden;
+  }
+  /* no room for a first-run tip under the teachers' bars (rare: the tips come in the first waves, the teachers later) */
+  .hud-centre:has(.boss-bars) .tip-card {
+    display: none;
+  }
+  .boss-bars {
+    gap: 4px;
+  }
+  .boss-name {
+    font-size: 13px;
+    margin-bottom: 3px;
+  }
+  .boss-track {
+    height: 8px;
+  }
+}
+
+/* Fingers: the small HUD buttons at least 44 px tall */
+@media (pointer: coarse) {
+  .room-copy,
+  .wave-start,
+  .shop-tabs button,
+  .slot button {
+    min-height: 44px;
+  }
+  .run-setting input[type='range'] {
+    height: 32px;
+  }
+}
+.run-fullscreen-tip {
+  margin-top: 2px;
+  text-align: center;
+}
+/* The perk cards have no window round them: a darker backdrop so they read over a bright campus */
+.panel-backdrop:has(> .perk-pick) {
+  background: rgba(0, 0, 0, 0.55);
+}
+
+/* Short screens (a phone on its side): a compact room badge, the players on one line, a smaller QR code */
+@media (max-height: 500px) {
+  .room-badge {
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+  .room-head {
+    margin-bottom: 2px;
+  }
+  .room-player {
+    display: inline;
+    padding: 0;
+  }
+  .room-player + .room-player::before {
+    content: ' · ';
+    color: var(--label-3);
+  }
+  .room-actions {
+    margin-bottom: 3px;
+  }
+  .room-qr {
+    width: 110px;
+    height: 110px;
+  }
+  /* the end of a Cache-cache round: small enough to leave the badge, the score and the buttons visible */
+  .hs-panel {
+    max-width: min(360px, 56vw);
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+    padding: 12px 18px;
+  }
+  .hs-panel-title {
+    font-size: 18px;
+    margin-bottom: 4px;
+  }
+  .hs-panel-text,
+  .hs-panel .pvp-row {
+    font-size: 13px;
+    margin-top: 4px;
+  }
+  .pvp-row {
+    margin-top: 2px;
+    font-size: 12px;
+  }
+}
+/* Phone on its side: the right column (score, kill feed) stops above the E button */
+@media (max-height: 500px) and (pointer: coarse) {
+  .hud-right {
+    /* max-content: a clipping box would otherwise let the grid squeeze the column to nothing */
+    min-width: max-content;
+    max-height: calc(100dvh - var(--sat) - var(--sab) - 10px - 196px);
+    overflow: hidden;
+  }
+}
+/* Upright phone: the Cache-cache button low, above the thumb buttons (above the quick slots when there are some) */
+@media (orientation: portrait) and (max-width: 600px) and (pointer: coarse) {
+  .hs-ability {
+    bottom: calc(200px + var(--sab));
+  }
+  :root:has(.quick-slots) .hs-ability {
+    bottom: calc(270px + var(--sab));
+  }
 }

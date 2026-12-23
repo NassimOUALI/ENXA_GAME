@@ -3,6 +3,7 @@ import { useComputer } from '../game/computer'
 import { closeWindow } from '../game/windows'
 import { CloseButton } from './CloseButton'
 import './computer.css'
+import { IS_TOUCH } from '../game/touch'
 
 // What the library laptop shows once the camera has zoomed in. Laid out at a fixed resolution and
 // scaled to cover the laptop's screen exactly. Everything needs the campus network, which is down,
@@ -45,7 +46,7 @@ function Os() {
         <button className="pc-power" onClick={() => setPower('booting')} title="Allumer">
           ⏻
         </button>
-        <div className="pc-off-hint">Cliquez pour allumer</div>
+        <div className="pc-off-hint">{IS_TOUCH ? 'Touchez pour allumer' : 'Cliquez pour allumer'}</div>
       </div>
     )
   if (power === 'booting')

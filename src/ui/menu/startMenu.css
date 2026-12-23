@@ -10,8 +10,18 @@
   overflow: hidden auto;
   font-family: var(--font);
   color: #fff;
-  background: #1b2430 center / cover no-repeat;
+  background: #1b2430;
   animation: fade-in 0.25s ease-out;
+}
+/* The campus picture (an <img> so the browser can pick a size from its srcset) */
+.sm-bg {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  user-select: none;
 }
 .sm-shade {
   position: fixed;
@@ -23,16 +33,16 @@
   position: relative;
   display: block;
   width: min(300px, 70vw);
-  margin: 28px 0 0 52px;
+  margin: calc(28px + var(--sat)) 0 0 calc(52px + var(--sal));
   filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.45));
 }
 .sm-left {
   position: relative;
   width: 300px;
-  margin: 18px 0 70px 52px;
+  margin: 18px 0 calc(70px + var(--sab)) calc(52px + var(--sal));
 }
 .sm-left.wide {
-  width: min(560px, calc(100vw - 104px));
+  width: min(560px, calc(100vw - 104px - var(--sal) - var(--sar)));
 }
 
 /* The main buttons */
@@ -45,7 +55,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  height: 42px;
+  height: 44px;
   padding: 0 16px;
   border: 1px solid var(--slate-line);
   border-radius: 8px;
@@ -78,7 +88,7 @@
   border-radius: 5px;
   background: var(--gold);
   color: #2a1a00;
-  font: 800 10px var(--font);
+  font: 800 12px var(--font);
   font-style: normal;
   letter-spacing: 0.04em;
 }
@@ -158,7 +168,7 @@
   flex: 1;
 }
 .sm-btn {
-  height: 42px;
+  height: 44px;
   padding: 0 16px;
   border: 1px solid var(--slate-line);
   border-radius: 8px;
@@ -204,7 +214,7 @@
   cursor: pointer;
 }
 .sm-input {
-  height: 42px;
+  height: 44px;
   padding: 0 12px;
   border: 1px solid var(--slate-line);
   border-radius: 8px;
@@ -423,6 +433,7 @@
   display: grid;
   gap: 6px;
   max-height: max(240px, calc(100vh - 400px));
+  max-height: max(240px, calc(100dvh - 400px));
   overflow-y: auto;
   margin-right: -6px;
   padding-right: 6px;
@@ -507,8 +518,8 @@
 /* Profile card */
 .sm-profile {
   position: absolute;
-  top: 18px;
-  right: 22px;
+  top: calc(18px + var(--sat));
+  right: calc(22px + var(--sar));
   display: flex;
   align-items: center;
   gap: 12px;
@@ -539,9 +550,21 @@
   color: var(--label-2);
   font-weight: 500;
 }
+.sm-xp-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 5px;
+}
+.sm-xp-row small {
+  flex: none;
+  color: var(--label-2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
 .sm-xp {
+  flex: 1;
   height: 6px;
-  margin-top: 6px;
   border-radius: 3px;
   background: rgba(255, 255, 255, 0.16);
   overflow: hidden;
@@ -580,7 +603,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 4px 18px;
-  padding: 7px 16px;
+  padding: 7px calc(16px + var(--sar)) calc(7px + var(--sab)) calc(16px + var(--sal));
   background: rgba(10, 14, 22, 0.85);
   color: var(--label-2);
   font-size: 12px;
@@ -593,17 +616,17 @@
   }
   .sm-logo {
     width: min(200px, 56vw);
-    margin: 70px auto 0;
+    margin: calc(76px + var(--sat)) auto 0;
   }
   .sm-left,
   .sm-left.wide {
     width: auto;
-    margin: 16px 14px 80px;
+    margin: 16px calc(14px + var(--sar)) calc(80px + var(--sab)) calc(14px + var(--sal));
   }
   .sm-profile {
-    top: 10px;
-    left: 10px;
-    right: 10px;
+    top: calc(10px + var(--sat));
+    left: calc(10px + var(--sal));
+    right: calc(10px + var(--sar));
     gap: 8px;
     padding: 6px 8px;
   }
@@ -618,17 +641,75 @@
   .sm-footer span:nth-child(n + 3) {
     display: none;
   }
+  /* the page scrolls already: no second scroll box inside it */
+  .sm-achs {
+    max-height: none;
+    overflow: visible;
+  }
 }
-@media (max-height: 560px) and (min-width: 721px) {
+/* Short and wide (a phone on its side): a small logo, the buttons in two columns so they fit without
+   scrolling, still 44 px tall for a thumb */
+@media (max-height: 560px) and (orientation: landscape) {
   .sm-logo {
-    width: 210px;
-    margin-top: 14px;
+    width: 150px;
+    margin: calc(10px + var(--sat)) 0 0 calc(24px + var(--sal));
+  }
+  .sm-left,
+  .sm-left.wide {
+    width: auto;
+    max-width: 760px;
+    margin: 10px calc(24px + var(--sar)) calc(44px + var(--sab)) calc(24px + var(--sal));
+  }
+  .sm-left.wide {
+    max-width: 640px;
   }
   .sm-buttons {
-    gap: 7px;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
   }
-  .sm-main {
-    height: 36px;
+  .sm-best {
+    grid-column: 1 / -1;
+  }
+  .sm-profile {
+    top: calc(10px + var(--sat));
+    left: auto;
+    right: calc(14px + var(--sar));
+    gap: 10px;
+    padding: 6px 8px;
+  }
+  .sm-who {
+    flex: none;
+    min-width: 150px;
+  }
+  .sm-portrait {
+    display: none;
+  }
+  .sm-footer span:nth-child(n + 3) {
+    display: none;
+  }
+  /* a fixed footer would take a seventh of the screen: it goes at the end of the page instead (at the
+     bottom when the page is shorter than the screen) */
+  .sm {
+    display: flex;
+    flex-direction: column;
+  }
+  .sm > * {
+    flex-shrink: 0;
+  }
+  .sm-footer {
+    position: relative;
+    margin-top: auto;
+  }
+  .sm-left,
+  .sm-left.wide {
+    margin-bottom: 14px;
+  }
+  /* the screens under the buttons need the height more than the logo: the × and the title go to the top */
+  .sm-in-sub .sm-logo {
+    display: none;
+  }
+  .sm-in-sub .sm-left {
+    margin-top: calc(16px + var(--sat));
   }
 }
 
@@ -658,7 +739,7 @@
 .sm-tip {
   position: fixed;
   left: 50%;
-  bottom: 44px;
+  bottom: calc(44px + var(--sab));
   z-index: 3;
   display: flex;
   align-items: center;
@@ -679,12 +760,25 @@
 }
 .sm-tip-close {
   flex: none;
-  width: 30px;
-  height: 30px;
+  width: 44px;
+  height: 44px;
   border: none;
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.08);
   color: #fff;
   font-size: 18px;
   cursor: pointer;
+}
+
+/* Fingers: every small button at least 44 px tall (the mouse keeps the compact ones) */
+@media (pointer: coarse) {
+  .sm-btn.small,
+  .sm-chip,
+  .sm-seg button {
+    min-height: 44px;
+  }
+  .sm-icon-btn {
+    width: 44px;
+    height: 44px;
+  }
 }

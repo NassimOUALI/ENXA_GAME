@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useItems, type Item } from '../game/items'
 import { inMenu } from '../game/pause'
 import { usePlayer } from '../game/stats'
+import { IS_TOUCH } from '../game/touch'
 
 // Keys 1-4: eat or drink from the bag without opening it. The slots fill by themselves with the
 // food and drinks the student carries (in shop order); tap a tile on a phone.
@@ -52,8 +53,9 @@ export function QuickSlots() {
       {slots.map((item, i) => {
         const wait = Math.ceil((cooldowns[item.id] ?? 0) - now)
         return (
-          <button key={item.id} className={`glass quick-slot${wait > 0 ? ' cooling' : ''}`} onClick={() => useSlot(i)} title={item.name}>
-            <span className="quick-key">{i + 1}</span>
+          <button key={item.id} className={`glass quick-slot${wait > 0 ? ' cooling' : ''}`} onClick={() => useSlot(i)}>
+            {/* the key on a PC; a phone taps the tile */}
+            {!IS_TOUCH && <span className="quick-key">{i + 1}</span>}
             <span className="quick-name">{item.name}</span>
             <span className="quick-count">{wait > 0 ? `${wait} s` : `×${bag[item.id]}`}</span>
           </button>

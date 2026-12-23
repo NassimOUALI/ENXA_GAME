@@ -26,6 +26,7 @@ import { useSettings } from './settings'
 import { afterHit, rollHit, targetsNear } from './effects'
 import { fireCoin } from './CoinShots'
 import { track } from './telemetry'
+import { view } from './view'
 
 /** Shared, mutable player position (read by the sun, later by the minimap and enemies). Not React state on purpose. */
 export const playerPosition = new THREE.Vector3(...PLAYER_SPAWN)
@@ -546,7 +547,8 @@ export function Player() {
     if (respawning) _camT.set(...spawn)
     else visual.current?.getWorldPosition(_camT)
     _camT.y += 0.8
-    placeCamera(dt, _camT, distance, respawning, rb)
+    // a little further back on a phone held upright (view.ts)
+    placeCamera(dt, _camT, distance * view.pull, respawning, rb)
   })
 
   /**

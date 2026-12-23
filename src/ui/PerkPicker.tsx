@@ -6,6 +6,7 @@ import { energyMax, usePlayer } from '../game/stats'
 import { useUi } from '../game/ui'
 import { useWaves } from '../game/Waves'
 import { resume } from './RunMenus'
+import { IS_TOUCH } from '../game/touch'
 import './panels.css'
 
 // After each wave: pick one of three perks for the rest of the run. The next wave can't start
@@ -68,7 +69,7 @@ export function PerkPicker() {
               <span className="perk-icon">{p.icon}</span>
               <b>{p.title}</b>
               <span>{p.text}</span>
-              <kbd>{i + 1}</kbd>
+              {!IS_TOUCH && <kbd>{i + 1}</kbd>}
             </button>
           ))}
         </div>

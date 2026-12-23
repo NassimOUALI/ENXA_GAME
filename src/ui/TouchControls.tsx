@@ -8,7 +8,8 @@ const STICK = 60 // px, joystick radius
 /**
  * Phone controls. Left half of the screen: a joystick appears where the thumb lands (push it all
  * the way to run). Right half: drag to turn the camera. Buttons bottom right: jump, punch, roll and E
- * (open doors, use the computer).
+ * (open doors, use the computer), in the right thumb's reach whichever way the phone is held, and
+ * clear of the home bar and the rounded corners (safe area).
  */
 export function TouchControls() {
   const atComputer = useComputer((c) => c.active)
@@ -27,7 +28,7 @@ export function TouchControls() {
           t.move = p.identifier
           t.ox = p.clientX
           t.oy = p.clientY
-          setStick({ x: p.clientX, y: p.clientY, dx: 0, dy: 0 })
+          setStick({ x: t.ox, y: t.oy, dx: 0, dy: 0 })
         } else if (p.clientX >= innerWidth / 2 && t.look === null) {
           t.look = p.identifier
           t.lastX = p.clientX
@@ -68,11 +69,26 @@ export function TouchControls() {
         } else if (p.identifier === t.look) t.look = null
       }
     }
+    // Turning the phone: the browser may not say the fingers lifted, so let go of the joystick and
+    // the camera drag, or the next touch would find them taken and the student would keep walking
+    const reset = () => {
+      t.move = null
+      t.look = null
+      touchInput.moveX = 0
+      touchInput.moveY = 0
+      touchInput.jump = false
+      setStick(null)
+    }
+    const orientation = typeof screen !== 'undefined' ? screen.orientation : undefined
+    if (orientation) orientation.addEventListener('change', reset)
+    else addEventListener('orientationchange', reset)
     addEventListener('touchstart', start, { passive: true })
     addEventListener('touchmove', move, { passive: false })
     addEventListener('touchend', end)
     addEventListener('touchcancel', end)
     return () => {
+      if (orientation) orientation.removeEventListener('change', reset)
+      else removeEventListener('orientationchange', reset)
       removeEventListener('touchstart', start)
       removeEventListener('touchmove', move)
       removeEventListener('touchend', end)
@@ -93,8 +109,8 @@ export function TouchControls() {
       onTouchCancel={() => onUp?.()}
       style={{
         position: 'fixed',
-        right,
-        bottom,
+        right: `calc(${right}px + var(--sar))`,
+        bottom: `calc(${bottom}px + var(--sab))`,
         width: size,
         height: size,
         borderRadius: '50%',
@@ -117,7 +133,8 @@ export function TouchControls() {
   return (
     <>
       {stick && (
-        <div style={{ position: 'fixed', left: stick.x - STICK, top: stick.y - STICK, width: STICK * 2, height: STICK * 2, borderRadius: '50%', background: 'rgba(255,255,255,0.12)', border: '2px solid rgba(255,255,255,0.4)', pointerEvents: 'none', zIndex: 5 }}>
+        // drawn whole even for a thumb right at the edge (the input still counts from where it landed)
+        <div style={{ position: 'fixed', left: Math.max(4, stick.x - STICK), top: Math.min(innerHeight - 2 * STICK - 4, Math.max(4, stick.y - STICK)), width: STICK * 2, height: STICK * 2, borderRadius: '50%', background: 'rgba(255,255,255,0.12)', border: '2px solid rgba(255,255,255,0.4)', pointerEvents: 'none', zIndex: 5 }}>
           <div style={{ position: 'absolute', left: STICK + stick.dx - 26, top: STICK + stick.dy - 26, width: 52, height: 52, borderRadius: '50%', background: 'rgba(255,255,255,0.55)' }} />
         </div>
       )}
