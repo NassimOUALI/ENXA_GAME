@@ -406,6 +406,15 @@ function StudyTables({ a }: { a: Assets }) {
 const _v = new THREE.Vector3()
 const _n = new THREE.Vector3()
 const SCREEN = { w: 0.33, h: 0.2 }
+/** Look straight at the screen from close enough that it fills most of the view: 72% of its height,
+ *  or 90% of its width on a narrow (upright phone) view, where the height rule would cut its sides off */
+function viewOf(screen: THREE.Mesh, camera: THREE.PerspectiveCamera) {
+  const target = screen.getWorldPosition(new THREE.Vector3())
+  _n.set(0, 0, 1).applyQuaternion(screen.getWorldQuaternion(new THREE.Quaternion()))
+  const t = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)
+  const dist = Math.max(SCREEN.h / 2 / (0.72 * t), SCREEN.w / 2 / (0.9 * t * camera.aspect))
+  return { pos: target.clone().addScaledVector(_n, dist), target }
+}
 function Laptop({ m }: { m: M }) {
   const root = useRef<THREE.Group>(null)
   const screen = useRef<THREE.Mesh>(null)
@@ -417,16 +426,15 @@ function Laptop({ m }: { m: M }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.code !== 'KeyE' || e.repeat || !nearRef.current || useComputer.getState().active || !screen.current) return
-      // Look straight at the screen from close enough that it fills most of the view
-      const target = screen.current.getWorldPosition(new THREE.Vector3())
-      _n.set(0, 0, 1).applyQuaternion(screen.current.getWorldQuaternion(new THREE.Quaternion()))
-      const fov = THREE.MathUtils.degToRad((camera as THREE.PerspectiveCamera).fov)
-      const dist = SCREEN.h / 2 / (0.72 * Math.tan(fov / 2))
-      useComputer.getState().open({ pos: target.clone().addScaledVector(_n, dist), target })
+      useComputer.getState().open(viewOf(screen.current, camera as THREE.PerspectiveCamera))
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [camera])
+  // The window resized or the phone turned while sitting here: zoom again so the screen still fits
+  useEffect(() => {
+    if (active && screen.current) useComputer.setState({ view: viewOf(screen.current, camera as THREE.PerspectiveCamera) })
+  }, [active, camera, size.width, size.height])
 
   useFrame(() => {
     if (!root.current) return

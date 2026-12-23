@@ -21,7 +21,6 @@ import { ComputerScreen } from './ui/ComputerScreen'
 import { Hud } from './ui/Hud'
 import { Inventory } from './ui/Inventory'
 import { LoadingScreen } from './ui/LoadingScreen'
-import { RoomBadge } from './ui/Menu'
 import { Shop } from './ui/Shop'
 import { TouchControls } from './ui/TouchControls'
 import { PauseMenu, RunResults } from './ui/RunMenus'
@@ -36,6 +35,8 @@ import { ResumeHint } from './ui/ResumeHint'
 import { useRules } from './game/net'
 import { HideSeekWorld } from './game/HideSeekWorld'
 import { HideSeekHud } from './ui/HideSeekHud'
+import { BASE_FOV, fovFor, setAspect } from './game/view'
+import * as THREE from 'three'
 
 // Interior maps load only when the player first goes in
 const Library = lazy(() => import('./game/Library').then((m) => ({ default: m.Library })))
@@ -69,7 +70,8 @@ export default function App() {
   }, [])
   return (
     <KeyboardControls map={keyMap}>
-      <Canvas shadows dpr={IS_TOUCH ? [1, 1.5] : [1, 2]} camera={{ fov: 60, near: 0.1, far: 1000 }}>
+      <Canvas shadows dpr={IS_TOUCH ? [1, 1.5] : [1, 2]} camera={{ fov: BASE_FOV, near: 0.1, far: 1000 }}>
+        <ScreenShape />
         {map === 'campus' && (
           <>
             {night ? <color attach="background" args={['#070b16']} /> : <Sky sunPosition={[40, 100, 60]} />}
@@ -108,10 +110,23 @@ export default function App() {
       <ResumeHint />
       <RunResults />
       <LoadingScreen />
-      <RoomBadge />
       <HideSeekHud />
     </KeyboardControls>
   )
+}
+
+/** Fits the camera to the screen's shape (view.ts), again on every resize and turn of the phone, mid-run too */
+function ScreenShape() {
+  const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera
+  const width = useThree((s) => s.size.width)
+  const height = useThree((s) => s.size.height)
+  useEffect(() => {
+    const aspect = width / Math.max(1, height)
+    camera.fov = fovFor(aspect)
+    camera.updateProjectionMatrix()
+    setAspect(aspect)
+  }, [camera, width, height])
+  return null
 }
 
 /** Dev only: window.__gl is the renderer (gl.info has draw calls and triangles per frame) */
