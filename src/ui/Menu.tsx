@@ -6,7 +6,9 @@ import { bestTime, bestWave, cleanName, LINK_ROOM, NAME_MAX, saveName, savedName
 import { createRoom, disconnect, joinRoom, checkRoom, seatIn, setVisibility, useNet, type CreateOptions } from '../game/net'
 import { levelOf, setLook, useProfile } from '../game/profile'
 import { ACHIEVEMENTS, useAchievements } from '../game/achievements'
-import { dismissIosTip, installed, inviteToRoom, qrCode, roomLink, showIosTip } from '../game/share'
+import { canFullscreen, dismissIosTip, installed, inviteToRoom, qrCode, roomLink, showIosTip, toggleFullscreen } from '../game/share'
+import { IS_TOUCH } from '../game/touch'
+import { useFullscreen } from './Fullscreen'
 import { lookColour, PLAYER_LOOKS } from '../game/character/characters'
 import { Icon, Portrait, type IconName } from './menu/icons'
 import { CreateRoom, JoinByCode, REFUSAL_TEXT, RoomList, UNREACHABLE, WaitingRoom } from './menu/Multiplayer'
@@ -189,24 +191,25 @@ export function Menu() {
     content = (
       <Sub title="Contrôles" onBack={() => back()}>
         <div className="sm-panel">
+          {/* the keys on a PC (a PC with a touch screen too), the buttons on a phone or tablet */}
           <table className="sm-controls">
             <thead>
               <tr>
                 <th />
-                <th>Clavier / souris</th>
-                <th>Téléphone</th>
+                <th>{IS_TOUCH ? 'Téléphone' : 'Clavier / souris'}</th>
               </tr>
             </thead>
             <tbody>
-              {CONTROLS_HELP.map((c) => (
+              {CONTROLS_HELP.filter((c) => !IS_TOUCH || c.touch).map((c) => (
                 <tr key={c.label}>
                   <td>{c.label}</td>
                   <td>
-                    {c.keys.map((k) => (
-                      <kbd key={k}>{k}</kbd>
-                    ))}
+                    {IS_TOUCH
+                      ? c.touch
+                      : c.keys.map((k) => (
+                          <kbd key={k}>{k}</kbd>
+                        ))}
                   </td>
-                  <td>{c.touch ?? '—'}</td>
                 </tr>
               ))}
             </tbody>
@@ -228,7 +231,10 @@ export function Menu() {
     )
 
   return (
-    <div className="sm" style={{ backgroundImage: `url(${BASE}ui/menu-background.webp)` }}>
+    <div className={`sm${screen === 'home' && !waiting ? '' : ' sm-in-sub'}`}>
+      {/* The campus behind. srcSet: a larger picture can be listed here later (…-2x.webp 2688w) and big
+          screens will take it, while phones keep this one */}
+      <img className="sm-bg" src={`${BASE}ui/menu-background.webp`} srcSet={`${BASE}ui/menu-background.webp 1344w`} sizes="100vw" alt="" draggable={false} />
       <div className="sm-shade" />
       <img className="sm-logo" src={`${BASE}ui/logo.svg`} alt="ENXA GAME — The fight for Agadir" />
       <ProfileCard onSettings={() => setScreen('options')} />
@@ -252,6 +258,7 @@ type Item = { id: string; icon: IconName; label: string; action: () => void; gol
 
 /** The column of buttons; arrows and Enter move and pick, the focused one is gold */
 function Home({ onPlay, onMulti, go }: { onPlay: () => void; onMulti: () => void; go: (s: Screen) => void }) {
+  const full = useFullscreen()
   const items: Item[] = [
     { id: 'play', icon: 'play', label: 'JOUER / PLAY', action: onPlay, gold: true },
     { id: 'multi', icon: 'users', label: 'MULTIJOUEUR / MULTIPLAYER', action: onMulti },
@@ -260,6 +267,8 @@ function Home({ onPlay, onMulti, go }: { onPlay: () => void; onMulti: () => void
     { id: 'custom', icon: 'brush', label: 'PERSONNALISER / CUSTOMIZE', action: () => go('customize') },
     { id: 'controls', icon: 'pad', label: 'CONTROLES / CONTROLS', action: () => go('controls') },
     { id: 'options', icon: 'gear', label: 'OPTIONS', action: () => go('options') },
+    // Android: hide the browser's bars (an iPhone gets the home screen tip instead, IosTip)
+    ...(canFullscreen() ? [{ id: 'fullscreen', icon: 'expand' as const, label: full ? 'QUITTER LE PLEIN ÉCRAN' : 'PLEIN ÉCRAN / FULL SCREEN', action: toggleFullscreen }] : []),
     ...(CAN_QUIT ? [{ id: 'quit', icon: 'exit' as const, label: 'QUITTER / QUIT', action: () => window.close() }] : []),
   ]
   const usable = items.map((it, i) => (it.disabled ? -1 : i)).filter((i) => i >= 0)
@@ -290,7 +299,6 @@ function Home({ onPlay, onMulti, go }: { onPlay: () => void; onMulti: () => void
           key={it.id}
           className={`sm-main${focus === i ? ' focused' : ''}`}
           disabled={it.disabled}
-          title={it.disabled ? 'Bientôt' : undefined}
           onMouseEnter={() => !it.disabled && setFocus(i)}
           onFocus={() => !it.disabled && setFocus(i)}
           onClick={it.action}
@@ -412,15 +420,21 @@ function ProfileCard({ onSettings }: { onSettings: () => void }) {
   const name = savedName() || 'Étudiant'
   return (
     <div className="sm-profile">
-      <div className="sm-level" title={`Niveau ${level}`}>
+      <div className="sm-level" aria-label={`Niveau ${level}`}>
         {level}
       </div>
       <div className="sm-who">
         <div className="sm-name">
           {name.toUpperCase()} {amHost && <span>(Hôte)</span>}
         </div>
-        <div className="sm-xp" title={`${into} / ${need} XP`}>
-          <i style={{ width: `${(into / need) * 100}%` }} />
+        {/* the XP in numbers too, not only in a tooltip (a phone has no hover) */}
+        <div className="sm-xp-row">
+          <div className="sm-xp">
+            <i style={{ width: `${(into / need) * 100}%` }} />
+          </div>
+          <small>
+            {into} / {need} XP
+          </small>
         </div>
       </div>
       <div className="sm-dh">
@@ -464,12 +478,20 @@ export function RoomBadge() {
           {vis === 'private' ? ' (privée)' : ''} · {room}
         </span>
         <span className="room-count">{status === 'online' ? `${others.length + 1}/${rules.maxPlayers}` : 'reconnexion…'}</span>
-        <button className="room-copy" onClick={invite}>
+      </div>
+      {/* the buttons on one row of their own; data-touch-ui: a tap here doesn't also start the joystick */}
+      <div className="room-actions">
+        <button className="room-copy" data-touch-ui onClick={invite}>
           {copied ? 'Lien copié' : 'Inviter'}
         </button>
-        <button className={`room-copy room-qr-btn${qr ? ' on' : ''}`} aria-label="QR code de la partie" onClick={() => setQr(!qr)}>
+        <button className={`room-copy room-qr-btn${qr ? ' on' : ''}`} data-touch-ui aria-label="QR code de la partie" onClick={() => setQr(!qr)}>
           QR
         </button>
+        {host === id && status === 'online' && (
+          <button className="room-copy" data-touch-ui onClick={() => setVisibility(vis === 'public' ? 'private' : 'public')}>
+            Rendre {vis === 'public' ? 'privée' : 'publique'}
+          </button>
+        )}
       </div>
       {qr && <img className="room-qr" src={qrCode(roomLink(room))} alt={`QR code pour rejoindre la partie ${room}`} />}
       <div className="room-player">
@@ -481,11 +503,6 @@ export function RoomBadge() {
           {pid === host && <span className="room-you"> · hôte</span>}
         </div>
       ))}
-      {host === id && status === 'online' && (
-        <button className="room-copy room-vis" onClick={() => setVisibility(vis === 'public' ? 'private' : 'public')}>
-          Rendre {vis === 'public' ? 'privée' : 'publique'}
-        </button>
-      )}
     </div>
   )
 }
